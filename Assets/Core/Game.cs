@@ -11,6 +11,13 @@ namespace Snowstar.Core
 
         public float VelocityX, VelocityZ, WalkX, WalkZ;
         public bool InHeat { get; private set; }
+        /// <summary>How much of a new ball is rolled, 0 to 1.</summary>
+        public float Making { get; private set; }
+        /// <summary>Unit direction in which the ball is being pushed. The player stands on the other side.</summary>
+        public float HeadingX { get; private set; }
+        public float HeadingZ { get; private set; }
+        /// <summary>For the development menu.</summary>
+        public bool NoMelt;
         /// <summary>The player has hold of the ball.</summary>
         public bool Pushing { get; private set; }
         /// <summary>Pushing at full tilt: faster, and able to absorb bigger props.</summary>
@@ -18,10 +25,14 @@ namespace Snowstar.Core
         public float Stamina { get; private set; }
 
         public event Action<int> Absorbed, Blocked, PropReturned, MilestoneReached;
+        /// <summary>A fire was put out by rolling into it.</summary>
+        public event Action<int> Doused;
+        /// <summary>A prop was hit or kicked: its index and the speed it got in metres per second.</summary>
+        public event Action<int, float> Shoved;
         public event Action<double> Deposited;
-        public event Action Won;
+        public event Action Won, Made;
 
-        bool basinArmed, spent;
+        bool basinArmed, spent, gripUsed;
         float freeX, freeZ;
 
         public Game(GameState state)
@@ -31,6 +42,8 @@ namespace Snowstar.Core
             KeepInside();
             basinArmed = !TouchesBasin();
             Stamina = MaxStamina;
+            HeadingZ = 1f;
+            MoveFires(0f);
             freeX = S.BallX; freeZ = S.BallZ;
             Walk(0f, 0f, 0f, false);
         }
@@ -44,17 +57,21 @@ namespace Snowstar.Core
         public float Density { get { return Tuning.BaseDensity * (1f + 0.12f * Level(Upgrade.Density)) * (1f + 0.25f * Count(Ornament.Gingerbread)); } }
         public float MeltRate { get { return Tuning.MeltPerSecond * Pow(0.9f, Level(Upgrade.Cold)) * Pow(0.75f, Count(Ornament.Icicle)); } }
         public float MagnetReach { get { return S.BallDiameter * (0.08f * Level(Upgrade.Magnet) + 0.2f * Count(Ornament.CandyCane)); } }
-        public float RespawnTime { get { return Tuning.RespawnSeconds * Pow(0.7f, Count(Ornament.Candle)); } }
-        public float RollGain { get { return Tuning.RollGain * (1f + Count(Ornament.PaperFlake)); } }
+        public float RespawnTime { get { return Tuning.RespawnSeconds * Pow(0.7f, Count(Ornament.Candle)) * Pow(0.92f, Level(Upgrade.JustInTime)); } }
+        public float RollGain { get { return Tuning.RollGain * (1f + 0.15f * Level(Upgrade.Rolling)) * (1f + 0.5f * Count(Ornament.PaperFlake)); } }
+        public float HeatShare { get { return Pow(0.88f, Level(Upgrade.FireSafety)); } }
+        /// <summary>Degrees per second.</summary>
+        public float TurnRate { get { return Tuning.TurnRate / (1f + 0.02f * S.BallDiameter) * (1f + 0.15f * Level(Upgrade.Steering)); } }
+        public float ShuttleKeeps { get { return Math.Min(1f, Tuning.ShuttleKeeps + 0.05f * Level(Upgrade.ShuttleCard)); } }
         public float StartDiameter { get { return StartDiameterAt(Level(Upgrade.StartSize)); } }
         public double SeedMultiplier { get { return 1 + Tuning.SeedBonus * S.Seeds; } }
         public double DepositMultiplier { get { return Tuning.CheerPerCubicMetre * Math.Pow(1.22, Level(Upgrade.Yield)) * (1 + 0.5 * Count(Ornament.Bauble)) * SeedMultiplier; } }
-        public double GnomeRate { get { return S.BestDeposit * Tuning.GnomeShare * Level(Upgrade.Gnomes) * (1 + Count(Ornament.Bell)); } }
+        public double GnomeRate { get { return S.BestDeposit * Tuning.GnomeShare * Level(Upgrade.Gnomes) * (1 + Count(Ornament.Bell)) * (1 + 0.2 * Level(Upgrade.GnomeManagement)); } }
 
         /// <summary>What the ball would pay if deposited now.</summary>
         public double DepositValue
         {
-            get { return Math.Max(0, Cube(S.BallDiameter) - Cube(StartDiameter)) * DepositMultiplier; }
+            get { return !S.HasBall ? 0 : Math.Max(0, Cube(S.BallDiameter) - Cube(StartDiameter)) * DepositMultiplier; }
         }
 
         public int OpenRing
@@ -67,6 +84,19 @@ namespace Snowstar.Core
             }
         }
 
+        /// <summary>The largest ball an area allows.</summary>
+        public float Cap(int ring) { return Tuning.RingCap[ring] * (1f + 0.04f * Level(Upgrade.Zoning)); }
+
+        /// <summary>Index of the milestone that opens the next area, or -1 when all are open.</summary>
+        public int NextArea
+        {
+            get
+            {
+                for (int i = S.Milestones; i < Tuning.MilestoneOpensRing.Length; i++) if (Tuning.MilestoneOpensRing[i] > 0) return i;
+                return -1;
+            }
+        }
+
         public bool CanReplant { get { return Height >= Tuning.ReplantHeight; } }
         public int SeedsOnReplant { get { return Tuning.SeedsFor(Height); } }
 
@@ -74,7 +104,8 @@ namespace Snowstar.Core
         public int Count(Ornament o) { return S.Ornaments[(int)o]; }
         public bool IsMaxed(Upgrade u) { return Level(u) >= Tuning.UpgradeMax[(int)u]; }
         public double Cost(Upgrade u) { return Tuning.Cost(u, Level(u)); }
-        public bool CanBuy(Upgrade u) { return !IsMaxed(u) && S.Cheer >= Cost(u); }
+        public bool IsUnlocked(Upgrade u) { return Math.Max(S.BestHeight, Height) >= Tuning.UpgradeUnlock[(int)u] || Level(u) > 0; }
+        public bool CanBuy(Upgrade u) { return IsUnlocked(u) && !IsMaxed(u) && S.Cheer >= Cost(u); }
         public bool CanAbsorb(int prop) { return Props[prop].Size <= S.BallDiameter * (Charging ? Tuning.ChargeAbsorbRatio : Tuning.AbsorbRatio); }
 
         public static float RequiredDiameter(int tier) { return Tuning.TierSize[tier] / Tuning.AbsorbRatio; }
@@ -91,23 +122,45 @@ namespace Snowstar.Core
         public bool CanPush(float lookX, float lookZ)
         {
             float dx = S.BallX - S.PlayerX, dz = S.BallZ - S.PlayerZ, d = Distance(dx, dz);
-            return d <= S.BallDiameter * 0.5f + Tuning.Reach && dx * lookX + dz * lookZ >= 0.5f * d;
+            return S.HasBall && d <= S.BallDiameter * 0.5f + Tuning.Reach && dx * lookX + dz * lookZ >= 0.5f * d;
         }
 
         // ---- World step ----
 
-        /// <summary>
-        /// Advances the world for a player on foot. Move is a world direction with length 0 to 1, look a unit direction.
-        /// Holding push next to the ball steers the ball; otherwise the player walks and the ball rolls out.
-        /// </summary>
-        public void Drive(float dt, float moveX, float moveZ, float lookX, float lookZ, bool push, bool fast)
+        /// <summary>Whether there is room for a new ball in front of the player.</summary>
+        public bool CanMake(float lookX, float lookZ)
         {
-            Pushing = push && (Pushing || CanPush(lookX, lookZ));
-            bool moving = moveX * moveX + moveZ * moveZ > 0.01f;
+            float x, z;
+            NewBallSpot(lookX, lookZ, out x, out z);
+            return !S.HasBall && Fits(x, z) && Distance(x, z) > Tuning.BasinRadius + StartDiameter * 0.5f + 0.2f;
+        }
+
+        void NewBallSpot(float lookX, float lookZ, out float x, out float z)
+        {
+            float gap = StartDiameter * 0.5f + Tuning.PushGap;
+            x = S.PlayerX + lookX * gap;
+            z = S.PlayerZ + lookZ * gap;
+        }
+
+        /// <summary>
+        /// Advances the world. Forward and side are -1 to 1 as seen by the player, look is a unit direction.
+        /// Holding push beside the ball: forward pushes it, side steers it, and it can never be pulled.
+        /// Holding push without a ball rolls a new one. Otherwise the player walks and the ball rolls out.
+        /// </summary>
+        public void Drive(float dt, float forward, float side, float lookX, float lookZ, bool push, bool fast)
+        {
+            // The push that delivered a ball must not start the next one.
+            if (!push) gripUsed = false;
+            bool making = push && !gripUsed && CanMake(lookX, lookZ);
+            Making = making ? Making + dt / Tuning.MakeSeconds : 0f;
+            if (Making >= 1f) MakeBall(lookX, lookZ);
+
+            bool held = Pushing;
+            Pushing = push && !gripUsed && (Pushing || CanPush(lookX, lookZ));
+            if (Pushing && !held) Face(S.BallX - S.PlayerX, S.BallZ - S.PlayerZ);
             // Once empty, the key has to be released before the next charge.
             if (!fast) spent = false;
-            Charging = Pushing && fast && moving && !spent;
-            bool sprinting = !Pushing && fast && moving;
+            Charging = Pushing && fast && forward > 0.1f && !spent;
             if (Charging)
             {
                 Stamina = Math.Max(0f, Stamina - dt);
@@ -118,11 +171,37 @@ namespace Snowstar.Core
             if (!Pushing)
             {
                 Step(dt, 0f, 0f);
-                Walk(dt, moveX, moveZ, sprinting);
+                float slow = making ? 0.15f : 1f, moveX = (lookX * forward + lookZ * side) * slow, moveZ = (lookZ * forward - lookX * side) * slow;
+                Walk(dt, moveX, moveZ, fast && moveX * moveX + moveZ * moveZ > 0.01f);
                 return;
             }
-            Step(dt, moveX, moveZ);
-            StandBehind(lookX, lookZ);
+            // Without a push the player only shuffles around the ball.
+            double turn = side * TurnRate * (forward > 0.1f ? 1f : 0.6f) * dt * Math.PI / 180;
+            float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
+            Face(HeadingX * cos + HeadingZ * sin, HeadingZ * cos - HeadingX * sin);
+            forward = Math.Max(0f, Math.Min(1f, forward));
+            Step(dt, HeadingX * forward, HeadingZ * forward);
+            if (S.HasBall) StandBehind(HeadingX, HeadingZ);
+            else Pushing = Charging = false;
+        }
+
+        void Face(float x, float z)
+        {
+            float d = Distance(x, z);
+            if (d < 1e-4f) return;
+            HeadingX = x / d; HeadingZ = z / d;
+        }
+
+        void MakeBall(float lookX, float lookZ)
+        {
+            NewBallSpot(lookX, lookZ, out S.BallX, out S.BallZ);
+            S.BallDiameter = StartDiameter;
+            S.HasBall = true;
+            VelocityX = VelocityZ = 0f;
+            freeX = S.BallX; freeZ = S.BallZ;
+            basinArmed = true;
+            Making = 0f;
+            if (Made != null) Made();
         }
 
         /// <summary>Puts the player on the free spot around the ball that is closest to straight behind it.</summary>
@@ -163,12 +242,26 @@ namespace Snowstar.Core
             S.PlayerX += WalkX * dt;
             S.PlayerZ += WalkZ * dt;
             for (int i = 0; i < Props.Length; i++)
-                if (Props[i].Present && Props[i].Size > Tuning.StepOver)
-                    KeepOut(Props[i].X, Props[i].Z, Props[i].Size * 0.5f);
-            KeepOut(S.BallX, S.BallZ, S.BallDiameter * 0.5f);
+            {
+                if (!Props[i].Present) continue;
+                if (Props[i].Size > Tuning.StepOver) KeepOut(Props[i].X, Props[i].Z, Props[i].Size * 0.5f);
+                else Kick(i);
+            }
+            if (S.HasBall) KeepOut(S.BallX, S.BallZ, S.BallDiameter * 0.5f);
             KeepOut(0f, 0f, Tuning.BasinRadius);
             float r = Distance(S.PlayerX, S.PlayerZ), max = Tuning.RingOuter[OpenRing] - Tuning.PlayerRadius;
             if (r > max) { S.PlayerX *= max / r; S.PlayerZ *= max / r; }
+        }
+
+        /// <summary>Small things fly away from the player's boots.</summary>
+        void Kick(int i)
+        {
+            float dx = Props[i].X - S.PlayerX, dz = Props[i].Z - S.PlayerZ, d = Distance(dx, dz), pace = Distance(WalkX, WalkZ);
+            if (d >= Props[i].Size * 0.5f + Tuning.PlayerRadius || d < 1e-4f || pace < 0.5f || (dx * WalkX + dz * WalkZ) <= 0f) return;
+            float speed = pace * (1.5f - 0.6f * Props[i].Size);
+            if (Distance(Props[i].SpeedX, Props[i].SpeedZ) >= speed) return;
+            Props[i].SpeedX = dx / d * speed; Props[i].SpeedZ = dz / d * speed;
+            if (Shoved != null) Shoved(i, speed);
         }
 
         /// <summary>Moves the player out of a circle.</summary>
@@ -185,6 +278,17 @@ namespace Snowstar.Core
         public void Step(float dt, float inputX, float inputZ)
         {
             S.PlaySeconds += dt;
+            MoveFires(dt);
+            SlideProps(dt);
+            if (S.HasBall) RollBall(dt, inputX, inputZ);
+            else MeetProps(dt);
+
+            double gnomes = GnomeRate * dt;
+            if (gnomes > 0) Earn(gnomes);
+        }
+
+        void RollBall(float dt, float inputX, float inputZ)
+        {
             float length = (float)Math.Sqrt(inputX * inputX + inputZ * inputZ);
             if (length > 1f) { inputX /= length; inputZ /= length; }
 
@@ -202,14 +306,62 @@ namespace Snowstar.Core
             else FindRoom();
             // Only real movement collects snow.
             Grow(RollGain * S.BallDiameter * S.BallDiameter * Math.Min(Distance(S.BallX - oldX, S.BallZ - oldZ), Speed * Tuning.ChargeSpeed * dt));
-            Melt(dt);
+            if (!NoMelt) Melt(dt);
             S.BiggestBall = Math.Max(S.BiggestBall, S.BallDiameter);
 
             if (TouchesBasin()) { if (basinArmed) Deposit(); }
             else basinArmed = true;
+        }
 
-            double gnomes = GnomeRate * dt;
-            if (gnomes > 0) Earn(gnomes);
+        void MoveFires(float dt)
+        {
+            for (int i = 0; i < Braziers.Length; i++)
+            {
+                Braziers[i].Out = Math.Max(0f, Braziers[i].Out - dt);
+                Braziers[i].MoveTo(S.PlaySeconds);
+            }
+        }
+
+        /// <summary>Kicked and shoved props slide, bump into each other and come to rest.</summary>
+        void SlideProps(float dt)
+        {
+            for (int i = 0; i < Props.Length; i++)
+            {
+                if (Props[i].SpeedX == 0f && Props[i].SpeedZ == 0f) continue;
+                if (!Props[i].Present) { Props[i].SpeedX = Props[i].SpeedZ = 0f; continue; }
+                float keep = (float)Math.Exp(-Tuning.SlideFriction * dt);
+                Props[i].SpeedX *= keep; Props[i].SpeedZ *= keep;
+                if (Distance(Props[i].SpeedX, Props[i].SpeedZ) < 0.05f) { Props[i].SpeedX = Props[i].SpeedZ = 0f; continue; }
+                Props[i].X += Props[i].SpeedX * dt;
+                Props[i].Z += Props[i].SpeedZ * dt;
+                float half = Props[i].Size * 0.5f;
+                for (int k = 0; k < Props.Length; k++)
+                {
+                    if (k == i || !Props[k].Present) continue;
+                    float dx = Props[k].X - Props[i].X, dz = Props[k].Z - Props[i].Z, touch = half + Props[k].Size * 0.5f;
+                    if (dx * dx + dz * dz < touch * touch) Bump(i, k, dx, dz);
+                }
+                // Every prop stays in its own area: the ice walls stand on the borders.
+                float r = Distance(Props[i].X, Props[i].Z), min = Props[i].Ring == 0 ? Tuning.BasinRadius + 1f : Tuning.RingOuter[Props[i].Ring - 1];
+                float to = Math.Max(min + half, Math.Min(Tuning.RingOuter[Props[i].Ring] - half, r));
+                if (to == r) continue;
+                float nx = Props[i].X / r, nz = Props[i].Z / r, into = Props[i].SpeedX * nx + Props[i].SpeedZ * nz;
+                Props[i].X = nx * to; Props[i].Z = nz * to;
+                if (into * (r - to) > 0f) { Props[i].SpeedX -= nx * into * (1f + Tuning.ShoveBounce); Props[i].SpeedZ -= nz * into * (1f + Tuning.ShoveBounce); }
+            }
+        }
+
+        /// <summary>Prop i slides into prop k, which lies in direction (dx, dz).</summary>
+        void Bump(int i, int k, float dx, float dz)
+        {
+            float d = Math.Max(1e-4f, Distance(dx, dz)), nx = dx / d, nz = dz / d;
+            float into = (Props[i].SpeedX - Props[k].SpeedX) * nx + (Props[i].SpeedZ - Props[k].SpeedZ) * nz;
+            if (into <= 0f) return;
+            float a = Cube(Props[i].Size), b = Cube(Props[k].Size);
+            float share = Props[k].Size > Tuning.ShoveMax ? 0f : a / (a + b), push = into * (1f + Tuning.ShoveBounce);
+            Props[i].SpeedX -= nx * push * (1f - share); Props[i].SpeedZ -= nz * push * (1f - share);
+            Props[k].SpeedX += nx * push * share; Props[k].SpeedZ += nz * push * share;
+            if (Shoved != null && push * share > 0.4f) Shoved(k, push * share);
         }
 
         void MeetProps(float dt)
@@ -222,21 +374,31 @@ namespace Snowstar.Core
                 float d2 = dx * dx + dz * dz;
                 if (!Props[i].Present)
                 {
+                    // It comes back at home, wherever it was picked up.
+                    if (Props[i].X != Props[i].HomeX || Props[i].Z != Props[i].HomeZ)
+                    {
+                        Props[i].X = Props[i].HomeX; Props[i].Z = Props[i].HomeZ;
+                        dx = S.BallX - Props[i].X; dz = S.BallZ - Props[i].Z; d2 = dx * dx + dz * dz;
+                    }
                     float left = Props[i].Respawn - dt;
                     // Never return underneath the ball or the player.
                     float room = Props[i].Size * 0.5f + Tuning.PlayerRadius * 2f;
-                    if (left <= 0f && (d2 < touch * touch || Distance(S.PlayerX - Props[i].X, S.PlayerZ - Props[i].Z) < room)) left = 0.01f;
+                    if (left <= 0f && ((S.HasBall && d2 < touch * touch) || Distance(S.PlayerX - Props[i].X, S.PlayerZ - Props[i].Z) < room)) left = 0.01f;
                     Props[i].Respawn = left;
                     if (left <= 0f && PropReturned != null) PropReturned(i);
                     continue;
                 }
+                if (!S.HasBall) continue;
                 if (CanAbsorb(i))
                 {
                     float reach = touch + MagnetReach;
                     if (d2 >= reach * reach) continue;
                     Props[i].Respawn = RespawnTime;
                     S.PropsAbsorbed++;
+                    float share = Props[i].Size / S.BallDiameter;
                     Grow(Density * Cube(Props[i].Size));
+                    double cash = S.BestDeposit * Tuning.PettyCashShare * Level(Upgrade.PettyCash) * share * share;
+                    if (cash > 0) Earn(cash);
                     if (Absorbed != null) Absorbed(i);
                 }
                 else if (d2 < touch * touch)
@@ -246,11 +408,15 @@ namespace Snowstar.Core
                     S.BallX = Props[i].X + nx * touch;
                     S.BallZ = Props[i].Z + nz * touch;
                     float into = VelocityX * nx + VelocityZ * nz;
-                    if (into < 0f)
-                    {
-                        VelocityX -= nx * into; VelocityZ -= nz * into;
-                        if (Blocked != null && into < -Speed * 0.4f) Blocked(i);
-                    }
+                    if (into >= 0f) continue;
+                    if (Blocked != null && into < -Speed * 0.4f) Blocked(i);
+                    // Snow is light: what does not fit in is shoved along slowly, buildings not at all.
+                    float ball = 0.35f * Cube(S.BallDiameter), share = Props[i].Size > Tuning.ShoveMax ? 0f : ball / (ball + Cube(Props[i].Size));
+                    VelocityX -= nx * into * (1f - share); VelocityZ -= nz * into * (1f - share);
+                    float speed = -into * share, now = -(Props[i].SpeedX * nx + Props[i].SpeedZ * nz);
+                    if (speed <= now) continue;
+                    Props[i].SpeedX -= nx * (speed - now); Props[i].SpeedZ -= nz * (speed - now);
+                    if (Shoved != null && speed - now > 0.4f) Shoved(i, speed);
                 }
             }
         }
@@ -259,7 +425,7 @@ namespace Snowstar.Core
         bool Fits(float x, float z)
         {
             float radius = S.BallDiameter * 0.5f, r = Distance(x, z), min = Tuning.TrunkRadius + radius;
-            if (r < min - 0.01f || r > Math.Max(min, Tuning.RingOuter[OpenRing] - Tuning.WallGap - radius) + 0.01f) return false;
+            if (r < min - 0.01f || r > Math.Max(min, Tuning.RingOuter[OpenRing] - radius) + 0.01f) return false;
             for (int i = 0; i < Props.Length; i++)
             {
                 if (!Props[i].Present || CanAbsorb(i)) continue;
@@ -290,7 +456,7 @@ namespace Snowstar.Core
         {
             float r = Distance(S.BallX, S.BallZ);
             float min = Tuning.TrunkRadius + S.BallDiameter * 0.5f;
-            float max = Math.Max(min, Tuning.RingOuter[OpenRing] - Tuning.WallGap - S.BallDiameter * 0.5f);
+            float max = Math.Max(min, Tuning.RingOuter[OpenRing] - S.BallDiameter * 0.5f);
             if (r < 1e-4f) { S.BallX = 0f; S.BallZ = -min; return; }
             float to = r < min ? min : r > max ? max : r;
             if (to == r) return;
@@ -300,28 +466,46 @@ namespace Snowstar.Core
 
         void Grow(float volume)
         {
-            float cap = Tuning.RingCap[RingAt(S.BallX, S.BallZ)];
+            float cap = Cap(RingAt(S.BallX, S.BallZ));
             if (S.BallDiameter >= cap) return;
             S.BallDiameter = Math.Min(cap, Root(Cube(S.BallDiameter) + volume));
         }
 
         void Melt(float dt)
         {
-            InHeat = NearHeat();
+            float heat = Heat();
+            InHeat = heat > 0f;
             float start = Cube(StartDiameter);
             float collected = Math.Max(0f, Cube(S.BallDiameter) - start);
-            float rate = MeltRate * (InHeat ? Tuning.HeatMeltFactor : 1f);
-            S.BallDiameter = Root(start + collected * (float)Math.Exp(-rate * dt));
+            S.BallDiameter = Root(start + collected * (float)Math.Exp(-MeltRate * (1f + heat * HeatShare) * dt));
         }
 
-        bool NearHeat()
+        /// <summary>Extra melting from the fires and cottages around the ball. Rolling into a fire puts it out, at a price.</summary>
+        float Heat()
         {
-            foreach (Brazier b in Braziers)
-                if (Distance(S.BallX - b.X, S.BallZ - b.Z) < b.Radius) return true;
+            float heat = 0f, radius = S.BallDiameter * 0.5f;
+            for (int i = 0; i < Braziers.Length; i++)
+            {
+                if (!Braziers[i].Burning) continue;
+                float gap = Distance(S.BallX - Braziers[i].X, S.BallZ - Braziers[i].Z) - radius, reach = Braziers[i].Radius;
+                if (gap >= reach) continue;
+                // A small fire hardly bothers a huge ball.
+                float bite = Math.Min(1f, 1.2f * reach / S.BallDiameter);
+                if (gap < reach * Tuning.FireBowl)
+                {
+                    float start = Cube(StartDiameter), collected = Math.Max(0f, Cube(S.BallDiameter) - start);
+                    S.BallDiameter = Root(start + collected * (1f - Tuning.DouseLoss * bite * HeatShare));
+                    Braziers[i].Out = Tuning.DousedSeconds;
+                    if (Doused != null) Doused(i);
+                    continue;
+                }
+                float near = 1f - (gap - reach * Tuning.FireBowl) / (reach * (1f - Tuning.FireBowl));
+                heat = Math.Max(heat, bite * (Tuning.FireEdgeHeat + (Tuning.FireCoreHeat - Tuning.FireEdgeHeat) * near));
+            }
             for (int i = 0; i < Props.Length; i++)
                 if (Props[i].Tier == Tuning.CottageTier && Props[i].Present
-                    && Distance(S.BallX - Props[i].X, S.BallZ - Props[i].Z) < Props[i].Size * 0.75f + S.BallDiameter * 0.5f) return true;
-            return false;
+                    && Distance(S.BallX - Props[i].X, S.BallZ - Props[i].Z) < Props[i].Size * 0.75f + S.BallDiameter * 0.5f) heat = Math.Max(heat, Tuning.CottageHeat);
+            return heat;
         }
 
         bool TouchesBasin()
@@ -337,6 +521,10 @@ namespace Snowstar.Core
             if (gain < 0.005) return;
             basinArmed = false;
             S.BallDiameter = StartDiameter;
+            // The snow is sold. The next ball is rolled by hand.
+            S.HasBall = false;
+            gripUsed = true;
+            VelocityX = VelocityZ = 0f;
             S.BestDeposit = Math.Max(S.BestDeposit, gain);
             Earn(gain);
             if (Deposited != null) Deposited(gain);
@@ -392,7 +580,8 @@ namespace Snowstar.Core
             float before = Cube(StartDiameter);
             S.Upgrades[(int)u]++;
             // The carried ball grows with the starting size, so the collected snow keeps its value.
-            S.BallDiameter = Root(Cube(S.BallDiameter) + Cube(StartDiameter) - before);
+            if (S.HasBall) S.BallDiameter = Root(Cube(S.BallDiameter) + Cube(StartDiameter) - before);
+            else S.BallDiameter = StartDiameter;
             KeepInside();
             return true;
         }
@@ -400,8 +589,9 @@ namespace Snowstar.Core
         /// <summary>Brings the ball to just outside the basin for a share of the collected snow.</summary>
         public void Shuttle()
         {
+            if (!S.HasBall) return;
             float start = Cube(StartDiameter);
-            S.BallDiameter = Root(start + Math.Max(0f, Cube(S.BallDiameter) - start) * Tuning.ShuttleKeeps);
+            S.BallDiameter = Root(start + Math.Max(0f, Cube(S.BallDiameter) - start) * ShuttleKeeps);
             PlaceBesideTree();
         }
 
@@ -413,6 +603,7 @@ namespace Snowstar.Core
             freeX = S.BallX; freeZ = S.BallZ;
             VelocityX = VelocityZ = 0f;
             Pushing = Charging = false;
+            Face(0f, 1f);
             StandBehind(0f, 1f);
             basinArmed = true;
         }
@@ -427,9 +618,14 @@ namespace Snowstar.Core
             Array.Clear(S.Ornaments, 0, S.Ornaments.Length);
             S.Milestones = 0;
             S.Pending.Clear();
-            for (int i = 0; i < Props.Length; i++) Props[i].Respawn = 0f;
+            for (int i = 0; i < Props.Length; i++)
+            {
+                Props[i].Respawn = Props[i].SpeedX = Props[i].SpeedZ = 0f;
+                Props[i].X = Props[i].HomeX; Props[i].Z = Props[i].HomeZ;
+            }
             S.BallDiameter = StartDiameter;
             PlaceBesideTree();
+            S.HasBall = false;
             return true;
         }
 

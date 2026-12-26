@@ -14,7 +14,7 @@ namespace Snowstar.Core
     [Serializable]
     public class GameState
     {
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
         public static readonly int UpgradeCount = Enum.GetValues(typeof(Upgrade)).Length;
         public static readonly int OrnamentCount = Enum.GetValues(typeof(Ornament)).Length;
 
@@ -27,6 +27,8 @@ namespace Snowstar.Core
         public int[] Ornaments = new int[OrnamentCount];
         public int Milestones;
         public List<OrnamentChoice> Pending = new List<OrnamentChoice>();
+        /// <summary>False after a delivery, until the player rolls a new ball.</summary>
+        public bool HasBall;
         public float BallDiameter = Tuning.BaseStartDiameter, BallX, BallZ = -6f;
         public float PlayerX, PlayerZ = -7.4f;
 
@@ -34,6 +36,8 @@ namespace Snowstar.Core
         public int Seeds;
         public bool Won;
         public int HintsSeen;
+        /// <summary>The gnomes have been introduced.</summary>
+        public bool GnomesMet;
 
         // Statistics
         public double PlaySeconds, TotalCheer, BestHeight, WonAtSeconds;
@@ -45,10 +49,13 @@ namespace Snowstar.Core
         {
             if (Version < 1 || Version > CurrentVersion) return false;
             if (Upgrades == null || Upgrades.Length < 7 || Upgrades.Length > UpgradeCount) return false;
-            // Saves from before the stamina upgrade are one entry short.
+            // Older saves know fewer upgrades.
             Array.Resize(ref Upgrades, UpgradeCount);
             if (Ornaments == null || Ornaments.Length != OrnamentCount) return false;
-            if (Version == 1) { PlayerX = BallX; PlayerZ = BallZ; Version = CurrentVersion; }
+            if (Version == 1) { PlayerX = BallX; PlayerZ = BallZ; }
+            // There was always a ball before version 3.
+            if (Version < 3) { HasBall = true; GnomesMet = Upgrades[(int)Upgrade.Gnomes] > 0 || Replants > 0; }
+            Version = CurrentVersion;
             if (Pending == null) Pending = new List<OrnamentChoice>();
             Pending.RemoveAll(c => c == null || !Valid(c.A) || !Valid(c.B) || !Valid(c.C));
             for (int i = 0; i < UpgradeCount; i++) Upgrades[i] = Clamp(Upgrades[i], 0, Tuning.UpgradeMax[i]);

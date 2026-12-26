@@ -43,7 +43,7 @@ namespace Snowstar
         // A click that closed a menu must not grab the ball.
         bool gripReady;
 
-        /// <summary>What the player wants: a walking or pushing direction in the world, holding on, and hurrying.</summary>
+        /// <summary>What the player wants: x to the side and y ahead as the player sees it, holding on, and hurrying.</summary>
         public struct Intent { public Vector2 Move; public bool Push, Fast; }
 
         /// <summary>Set by the development tools to replace the player's input.</summary>
@@ -437,7 +437,7 @@ namespace Snowstar
                 {
                     accumulator -= StepSeconds;
                     Settle();
-                    Game.Drive(StepSeconds, want.Move.x, want.Move.y, Mathf.Sin(yaw), Mathf.Cos(yaw), want.Push, want.Fast);
+                    Game.Drive(StepSeconds, want.Move.y, want.Move.x, Mathf.Sin(yaw), Mathf.Cos(yaw), want.Push, want.Fast);
                 }
                 autosaveIn -= Time.deltaTime;
                 if (autosaveIn <= 0) { autosaveIn = AutosaveSeconds; Save(); }
@@ -504,8 +504,7 @@ namespace Snowstar
             if (keys.sKey.isPressed || keys.downArrowKey.isPressed) direction.y -= 1;
             if (keys.aKey.isPressed || keys.leftArrowKey.isPressed) direction.x -= 1;
             if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) direction.x += 1;
-            Vector3 world = Quaternion.Euler(0, Player.Yaw, 0) * new Vector3(direction.x, 0, direction.y).normalized;
-            want.Move = new Vector2(world.x, world.z);
+            want.Move = direction;
             want.Fast = keys.leftShiftKey.isPressed;
             if (keys.rKey.wasPressedThisFrame) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); }
             return want;

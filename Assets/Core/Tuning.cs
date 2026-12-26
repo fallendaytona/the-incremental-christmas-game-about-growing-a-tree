@@ -2,7 +2,7 @@ using System;
 
 namespace Snowstar.Core
 {
-    public enum Upgrade { Speed, Density, Cold, Yield, Magnet, StartSize, Gnomes, Stamina }
+    public enum Upgrade { Speed, Density, Cold, Yield, Magnet, StartSize, Gnomes, Stamina, Rolling, FireSafety, Steering, ShuttleCard, PettyCash, JustInTime, Zoning, GnomeManagement }
 
     public enum Ornament { Bauble, Tinsel, CandyCane, Bell, Icicle, Gingerbread, PaperFlake, Candle }
 
@@ -15,10 +15,29 @@ namespace Snowstar.Core
         public const float BaseSpeed = 5f;
         public const float Acceleration = 4f;
         public const float BaseDensity = 0.3f;
-        public const float RollGain = 0.002f;
+        /// <summary>Snow picked up per metre rolled, per square metre of ball size. Rolling is the main source, props are the boost.</summary>
+        public const float RollGain = 0.02f;
         public const float MeltPerSecond = 0.015f;
-        public const float HeatMeltFactor = 4f;
+        /// <summary>Extra melting beside a cottage, at the edge of a fire's warmth, and right at the flames.</summary>
+        public const float CottageHeat = 3f, FireEdgeHeat = 3f, FireCoreHeat = 16f;
+        /// <summary>Share of the collected snow lost by rolling into a fire. That puts the fire out for a while.</summary>
+        public const float DouseLoss = 0.3f;
+        public const float DousedSeconds = 40f;
+        /// <summary>Size of the fire bowl that the ball can hit, per unit of heat radius.</summary>
+        public const float FireBowl = 0.3f;
         public const float ShuttleKeeps = 0.7f;
+
+        // Making and steering
+        /// <summary>Seconds of holding on to roll a new ball out of the snow.</summary>
+        public const float MakeSeconds = 1.1f;
+        /// <summary>Degrees per second a small ball can be steered. Bigger balls turn more slowly.</summary>
+        public const float TurnRate = 75f;
+
+        // Shoving
+        /// <summary>Props above this size stand firm; the others can be kicked and shoved around.</summary>
+        public const float ShoveMax = 4f;
+        public const float SlideFriction = 2.2f;
+        public const float ShoveBounce = 0.45f;
 
         // Player
         public const float PlayerRadius = 0.35f;
@@ -29,8 +48,6 @@ namespace Snowstar.Core
         public const float Reach = 1.4f;
         /// <summary>Gap between the player's centre and the snow while pushing.</summary>
         public const float PushGap = 0.45f;
-        /// <summary>Gap the ball keeps to a closed ice wall, so the player fits behind it.</summary>
-        public const float WallGap = 0.9f;
         /// <summary>Props up to this size do not stop a walking player.</summary>
         public const float StepOver = 1f;
 
@@ -51,8 +68,10 @@ namespace Snowstar.Core
         // Props
         public const float RespawnSeconds = 45f;
         public static readonly string[] TierNames =
-            { "Pebble", "Mitten", "Bucket", "Sled", "Fence", "Snowman", "Cart", "Shed", "Cottage", "Church", "Pine hill" };
-        public static readonly float[] TierSize = { 0.3f, 0.45f, 0.7f, 1.1f, 1.6f, 2.4f, 3.6f, 5.5f, 8.5f, 13f, 20f };
+            { "Pebble", "Mitten", "Bucket", "Sled", "Fence", "Snowman", "Cart", "Shed", "Cottage", "Church", "Pine hill",
+                "Pine cone", "Bauble", "Coffee mug", "Candy cane", "Gift", "Lantern", "Traffic cone", "Nutcracker", "Office chair", "Filing cabinet" };
+        public static readonly float[] TierSize = { 0.3f, 0.45f, 0.7f, 1.1f, 1.6f, 2.4f, 3.6f, 5.5f, 8.5f, 13f, 20f,
+            0.25f, 0.32f, 0.36f, 0.42f, 0.6f, 0.65f, 0.75f, 0.95f, 1.2f, 1.45f };
         public const int CottageTier = 8;
 
         // Rings, from the tree outwards
@@ -66,9 +85,13 @@ namespace Snowstar.Core
         public static readonly int[] MilestoneOpensRing = { 0, 1, 0, 2, 0, 3, 0, 4, 0, 0, 0 };
 
         // Upgrades
-        public static readonly double[] UpgradeBaseCost = { 10, 12, 15, 20, 30, 40, 80, 18 };
-        public static readonly double[] UpgradeGrowth = { 3.0, 2.6, 2.6, 2.3, 3.5, 3.5, 2.8, 3.2 };
-        public static readonly int[] UpgradeMax = { 15, 20, 15, 40, 10, 12, 20, 10 };
+        public static readonly double[] UpgradeBaseCost = { 10, 12, 15, 20, 30, 40, 80, 18, 14, 60, 400, 900, 3e3, 2e4, 2e5, 1e6 };
+        public static readonly double[] UpgradeGrowth = { 3.0, 2.6, 2.6, 2.3, 3.5, 3.5, 2.8, 3.2, 2.7, 2.6, 4, 5, 2.9, 4, 8, 3 };
+        public static readonly int[] UpgradeMax = { 15, 20, 15, 40, 10, 12, 20, 10, 15, 10, 5, 6, 15, 8, 5, 15 };
+        /// <summary>Tallest tree so far that puts the upgrade on the order sheet. It stays there after replanting.</summary>
+        public static readonly double[] UpgradeUnlock = { 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 9, 9, 18, 32, 55, 90 };
+        /// <summary>Share of the best deposit paid for a prop as big as the ball, per level.</summary>
+        public const double PettyCashShare = 0.004;
 
         // Gnomes, offline, replanting
         public const double GnomeShare = 0.0004;

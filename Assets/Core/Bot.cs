@@ -71,7 +71,7 @@ namespace Snowstar.Core
             {
                 int best = -1;
                 for (int i = 0; i < GameState.UpgradeCount; i++)
-                    if (!G.IsMaxed((Upgrade)i) && (best < 0 || G.Cost((Upgrade)i) < G.Cost((Upgrade)best))) best = i;
+                    if (!G.IsMaxed((Upgrade)i) && G.IsUnlocked((Upgrade)i) && (best < 0 || G.Cost((Upgrade)i) < G.Cost((Upgrade)best))) best = i;
                 if (best < 0 || !G.Buy((Upgrade)best)) return;
                 Mark();
             }
@@ -116,11 +116,48 @@ namespace Snowstar.Core
             else { tx = G.Props[target].X; tz = G.Props[target].Z; }
             float dx = tx - s.BallX, dz = tz - s.BallZ;
             float d = (float)Math.Sqrt(dx * dx + dz * dz) + 1e-4f;
-            // Facing the ball takes hold again after the shuttle or a replant.
-            float lookX = G.Pushing ? dx / d : s.BallX - s.PlayerX, lookZ = G.Pushing ? dz / d : s.BallZ - s.PlayerZ;
-            float l = (float)Math.Sqrt(lookX * lookX + lookZ * lookZ) + 1e-4f;
             bool rested = G.Charging || G.Stamina > G.MaxStamina * 0.95f;
-            G.Drive(Dt, dx / d * effort, dz / d * effort, lookX / l, lookZ / l, true, charge && rested && G.Stamina > Dt);
+            if (!G.Pushing)
+            {
+                // Rolls a new ball away from the tree, or takes hold of the one that is there.
+                float lookX = s.HasBall ? s.BallX - s.PlayerX : s.PlayerX, lookZ = s.HasBall ? s.BallZ - s.PlayerZ : s.PlayerZ;
+                float l = (float)Math.Sqrt(lookX * lookX + lookZ * lookZ) + 1e-4f;
+                G.Drive(Dt, 0f, 0f, lookX / l, lookZ / l, now >= nextGrip, false);
+                if (now >= nextGrip + 4) nextGrip = now + 0.2;
+                return;
+            }
+            nextGrip = now;
+            Dodge(ref dx, ref dz, d);
+            double turn = Math.Atan2(dx, dz) - Math.Atan2(G.HeadingX, G.HeadingZ);
+            turn = Math.Atan2(Math.Sin(turn), Math.Cos(turn));
+            float side = (float)Math.Max(-1, Math.Min(1, turn * 4)), ahead = Math.Abs(turn) < 1.2 ? effort : 0f;
+            G.Drive(Dt, ahead, side, G.HeadingX, G.HeadingZ, true, charge && rested && G.Stamina > Dt);
+            if (!s.HasBall) nextGrip = now + 0.2;
+        }
+
+        double nextGrip;
+
+        bool Hot(float x, float z, float margin)
+        {
+            foreach (Brazier b in G.Braziers)
+                if (b.Burning && (x - b.X) * (x - b.X) + (z - b.Z) * (z - b.Z) < (b.Radius * 0.7f + margin) * (b.Radius * 0.7f + margin)) return true;
+            return false;
+        }
+
+        /// <summary>Goes around a fire that is in the way.</summary>
+        void Dodge(ref float dx, ref float dz, float d)
+        {
+            GameState s = G.S;
+            float ux = dx / d, uz = dz / d;
+            foreach (Brazier b in G.Braziers)
+            {
+                float fx = b.X - s.BallX, fz = b.Z - s.BallZ, along = fx * ux + fz * uz, across = fx * uz - fz * ux;
+                float room = s.BallDiameter * 0.5f + b.Radius * 0.75f;
+                if (!b.Burning || along < 0f || along > Math.Min(d, room * 3f) || Math.Abs(across) > room) continue;
+                float shift = across > 0 ? -1f : 1f;
+                dx = ux + uz * shift; dz = uz - ux * shift;
+                return;
+            }
         }
 
         void Think()
@@ -134,7 +171,8 @@ namespace Snowstar.Core
                 Prop p = G.Props[i];
                 if (!p.Present || p.Ring > open || !G.CanAbsorb(i)) continue;
                 if (i == avoid && s.PlaySeconds < avoidUntil) continue;
-                if (s.BallDiameter >= Tuning.RingCap[p.Ring] * 0.98f) continue;
+                if (Hot(p.X, p.Z, s.BallDiameter * 0.3f)) continue;
+                if (s.BallDiameter >= G.Cap(p.Ring) * 0.98f) continue;
                 float dx = p.X - s.BallX, dz = p.Z - s.BallZ;
                 float time = (float)Math.Sqrt(dx * dx + dz * dz) / speed + 0.3f;
                 float value = p.Size * p.Size * p.Size / time;
@@ -144,13 +182,13 @@ namespace Snowstar.Core
             double collected = Math.Pow(s.BallDiameter, 3) - Math.Pow(G.StartDiameter, 3);
             if (collected > lastCollected * 1.1) { lastCollected = collected; lastGrowth = s.PlaySeconds; }
             bool stalled = s.PlaySeconds - lastGrowth > 12;
-            if (target < 0 || stalled || s.BallDiameter >= Tuning.RingCap[open] * 0.95f)
+            if (target < 0 || stalled || s.BallDiameter >= G.Cap(open) * 0.95f)
             {
                 if (!goHome) homeSince = s.PlaySeconds;
                 goHome = true;
             }
             // Lost behind something: use the shuttle, as a player would.
-            if (goHome && s.PlaySeconds - homeSince > 45)
+            if (goHome && s.HasBall && s.PlaySeconds - homeSince > 45)
             {
                 homeSince = s.PlaySeconds;
                 Shuttles++;
