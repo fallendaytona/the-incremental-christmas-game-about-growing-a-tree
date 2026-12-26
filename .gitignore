@@ -20,3 +20,5 @@ test-results.xml
 *.key
 *.pfx
 *.keystore
+# Rebuilt by the graphify commit hook
+graphify-out/
