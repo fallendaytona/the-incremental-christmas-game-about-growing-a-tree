@@ -1,0 +1,22 @@
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+*.csproj
+*.sln
+*.slnx
+*.log
+test-results.xml
+.vs/
+.idea/
+.vscode/
+# Installed agent skills; skills-lock.json says which.
+.claude/
+# Local environment and keys
+.env*
+*.pem
+*.key
+*.pfx
+*.keystore

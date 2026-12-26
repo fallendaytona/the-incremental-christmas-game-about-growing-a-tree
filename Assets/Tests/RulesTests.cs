@@ -1,0 +1,578 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Snowstar.Core;
+
+public class RulesTests
+{
+    const float Dt = 0.02f;
+
+    static Game NewGame(Action<GameState> setup = null)
+    {
+        var s = new GameState();
+        if (setup != null) setup(s);
+        return new Game(s);
+    }
+
+    /// <summary>A state just below the given height, with the milestones below it already claimed.</summary>
+    static void AtHeight(GameState s, double height)
+    {
+        s.Water = Tuning.WaterFor(height);
+        s.Milestones = Tuning.MilestoneHeights.Count(h => h <= height);
+    }
+
+    static void PutAtBasin(Game g) { g.S.BallX = 0; g.S.BallZ = -(Tuning.BasinRadius + g.S.BallDiameter * 0.5f - 0.1f); }
+    static void PutAway(Game g) { g.S.BallX = 0; g.S.BallZ = -7f - g.S.BallDiameter; }
+
+    static int FirstOfTier(Game g, int tier) { return Array.FindIndex(g.Props, p => p.Tier == tier); }
+
+    // ---- Ball ----
+
+    [Test]
+    public void SmallPropIsAbsorbedAndGrowsTheBall()
+    {
+        Game g = NewGame();
+        int i = FirstOfTier(g, 0);
+        g.S.BallX = g.Props[i].X; g.S.BallZ = g.Props[i].Z;
+        float before = g.S.BallDiameter;
+        g.Step(Dt, 0, 0);
+        Assert.IsFalse(g.Props[i].Present);
+        Assert.Greater(g.S.BallDiameter, before);
+        Assert.AreEqual(1, g.S.PropsAbsorbed);
+    }
+
+    [Test]
+    public void BigPropBlocksAndPushesTheBallOut()
+    {
+        Game g = NewGame();
+        int i = FirstOfTier(g, 3);
+        g.S.BallX = g.Props[i].X + 0.05f; g.S.BallZ = g.Props[i].Z;
+        g.Step(Dt, 0, 0);
+        g.Step(Dt, 0, 0);
+        Assert.IsTrue(g.Props[i].Present);
+        double d = Math.Sqrt(Math.Pow(g.S.BallX - g.Props[i].X, 2) + Math.Pow(g.S.BallZ - g.Props[i].Z, 2));
+        Assert.Greater(d, (g.Props[i].Size + g.S.BallDiameter) * 0.5f * 0.95f);
+    }
+
+    [Test]
+    public void AbsorbedPropComesBackButNotUnderTheBall()
+    {
+        Game g = NewGame();
+        int i = FirstOfTier(g, 0);
+        g.S.BallX = g.Props[i].X; g.S.BallZ = g.Props[i].Z;
+        g.Step(Dt, 0, 0);
+        for (float t = 0; t < Tuning.RespawnSeconds + 5; t += Dt) g.Step(Dt, 0, 0);
+        Assert.IsFalse(g.Props[i].Present, "returned under the ball");
+        PutAway(g);
+        g.Step(Dt, 0, 0);
+        g.Step(Dt, 0, 0);
+        Assert.IsTrue(g.Props[i].Present);
+    }
+
+    [Test]
+    public void MeltShrinksTowardsTheStartSizeAndColdSlowsIt()
+    {
+        Game warm = NewGame(s => { s.BallDiameter = 1.5f; });
+        Game cold = NewGame(s => { s.BallDiameter = 1.5f; s.Upgrades[(int)Upgrade.Cold] = 10; });
+        foreach (Game g in new[] { warm, cold })
+            foreach (int i in Enumerable.Range(0, g.Props.Length)) g.Props[i].Respawn = 1e6f;
+        PutAway(warm); PutAway(cold);
+        for (int n = 0; n < 500; n++) { warm.Step(Dt, 0, 0); cold.Step(Dt, 0, 0); }
+        Assert.Less(warm.S.BallDiameter, 1.5f);
+        Assert.Less(warm.S.BallDiameter, cold.S.BallDiameter);
+        for (int n = 0; n < 200000; n++) warm.Step(0.05f, 0, 0);
+        Assert.AreEqual(warm.StartDiameter, warm.S.BallDiameter, 0.01f);
+    }
+
+    [Test]
+    public void RingCapStopsGrowthButNeverShrinksABall()
+    {
+        Game g = NewGame(s => { AtHeight(s, 40); s.BallDiameter = 9f; });
+        g.S.BallX = 0; g.S.BallZ = -20f;
+        float before = g.S.BallDiameter;
+        g.Step(Dt, 0, -1);
+        Assert.AreEqual(before, g.S.BallDiameter, 0.02f);
+
+        Game small = NewGame(s => { s.BallDiameter = Tuning.RingCap[0] - 0.001f; s.Upgrades[(int)Upgrade.Density] = 20; });
+        int i = FirstOfTier(small, 3);
+        small.S.BallX = small.Props[i].X; small.S.BallZ = small.Props[i].Z;
+        small.Step(Dt, 0, 0);
+        Assert.LessOrEqual(small.S.BallDiameter, Tuning.RingCap[0] + 1e-4f);
+    }
+
+    [Test]
+    public void ClosedIceWallHoldsTheBall()
+    {
+        Game g = NewGame();
+        g.S.BallX = 0; g.S.BallZ = -25;
+        for (int n = 0; n < 1000; n++) g.Step(Dt, 0, -1);
+        Assert.LessOrEqual(Math.Sqrt(g.S.BallX * g.S.BallX + g.S.BallZ * g.S.BallZ), Tuning.RingOuter[0]);
+    }
+
+    [Test]
+    public void ShuttleReturnsTheBallAndCostsCollectedSnow()
+    {
+        Game g = NewGame(s => { s.BallDiameter = 2f; s.BallX = 20; s.BallZ = 5; });
+        double before = g.DepositValue;
+        g.Shuttle();
+        Assert.AreEqual(before * Tuning.ShuttleKeeps, g.DepositValue, before * 0.001);
+        Assert.Less(Math.Abs(g.S.BallX) + Math.Abs(g.S.BallZ), 9f);
+    }
+
+    // ---- Deposit ----
+
+    [Test]
+    public void DepositPaysOnceAndRearmsOnlyAfterLeaving()
+    {
+        Game g = NewGame(s => { s.BallDiameter = 2f; PutAwayState(s); });
+        int deposits = 0;
+        g.Deposited += _ => deposits++;
+        PutAtBasin(g);
+        double expected = g.DepositValue;
+        g.Step(Dt, 0, 0);
+        Assert.AreEqual(1, deposits);
+        Assert.AreEqual(expected, g.S.Cheer, expected * 0.05);
+        Assert.AreEqual(g.S.Cheer, g.S.Water, 1e-9);
+
+        g.S.BallDiameter = 2f;
+        PutAtBasin(g);
+        for (int n = 0; n < 50; n++) g.Step(Dt, 0, 0);
+        Assert.AreEqual(1, deposits, "paid again without leaving the basin");
+
+        PutAway(g); g.Step(Dt, 0, 0);
+        PutAtBasin(g); g.Step(Dt, 0, 0);
+        Assert.AreEqual(2, deposits);
+    }
+
+    static void PutAwayState(GameState s) { s.BallX = 0; s.BallZ = -15; }
+
+    [Test]
+    public void UnchangedBallPaysNothing()
+    {
+        Game g = NewGame();
+        for (int n = 0; n < 20; n++)
+        {
+            g.S.BallDiameter = g.StartDiameter;
+            PutAway(g); g.Step(1e-5f, 0, 0);
+            g.S.BallDiameter = g.StartDiameter;
+            PutAtBasin(g); g.Step(1e-5f, 0, 0);
+        }
+        Assert.Less(g.S.Cheer, 0.01);
+    }
+
+    [Test]
+    public void BuyingStartSizeMidRollKeepsTheCollectedSnow()
+    {
+        Game g = NewGame(s => { s.BallDiameter = 0.55f; s.Cheer = 1e9; PutAwayState(s); });
+        double before = g.DepositValue;
+        Assert.IsTrue(g.Buy(Upgrade.StartSize));
+        Assert.IsTrue(g.Buy(Upgrade.StartSize));
+        Assert.AreEqual(before, g.DepositValue, before * 0.01);
+        Assert.GreaterOrEqual(g.S.BallDiameter, g.StartDiameter);
+    }
+
+    [Test]
+    public void BuyingSpendsCheerButNeverShrinksTheTree()
+    {
+        Game g = NewGame(s => { s.Cheer = 10; s.Water = 500; });
+        double height = g.Height;
+        Assert.IsTrue(g.Buy(Upgrade.Speed));
+        Assert.AreEqual(0, g.S.Cheer, 1e-9);
+        Assert.IsFalse(g.Buy(Upgrade.Speed));
+        Assert.AreEqual(height, g.Height);
+    }
+
+    [Test]
+    public void UpgradesStopAtTheirMaximum()
+    {
+        Game g = NewGame(s => s.Cheer = 1e300);
+        foreach (Upgrade u in Enum.GetValues(typeof(Upgrade)))
+        {
+            while (g.Buy(u)) { }
+            Assert.AreEqual(Tuning.UpgradeMax[(int)u], g.Level(u));
+        }
+    }
+
+    // ---- Milestones, ornaments, replanting ----
+
+    [Test]
+    public void OneDepositCanCrossSeveralMilestones()
+    {
+        Game g = NewGame(s => { AtHeight(s, 39); s.BallDiameter = 12f; s.Milestones = 0; });
+        PutAway(g); g.Step(Dt, 0, 0);
+        PutAtBasin(g); g.Step(Dt, 0, 0);
+        int expected = Tuning.MilestoneHeights.Count(h => h <= g.Height);
+        Assert.Greater(expected, 1);
+        Assert.AreEqual(expected, g.S.Milestones);
+        Assert.AreEqual(expected, g.S.Pending.Count);
+        while (g.ChooseOrnament(1)) { }
+        Assert.AreEqual(expected, g.S.Ornaments.Sum());
+    }
+
+    [Test]
+    public void OffersHaveThreeDifferentOrnamentsAndCannotBeRerolled()
+    {
+        Func<GameState> play = () =>
+        {
+            Game g = NewGame(s => { AtHeight(s, 999); s.Milestones = 0; s.Upgrades[(int)Upgrade.Gnomes] = 1; s.BestDeposit = 1; });
+            g.Step(Dt, 0, 0);
+            return g.S;
+        };
+        GameState a = play(), b = play();
+        Assert.AreEqual(Tuning.MilestoneHeights.Length, a.Pending.Count);
+        for (int i = 0; i < a.Pending.Count; i++)
+        {
+            OrnamentChoice c = a.Pending[i];
+            Assert.AreEqual(3, new[] { c.A, c.B, c.C }.Distinct().Count());
+            Assert.AreEqual(c.A, b.Pending[i].A);
+        }
+    }
+
+    [Test]
+    public void ReplantResetsTheRunAndKeepsThePermanentPart()
+    {
+        Game g = NewGame(s =>
+        {
+            AtHeight(s, 300); s.Cheer = 1e6; s.BestDeposit = 5000; s.BallDiameter = 20f; s.BallX = 150; s.BallZ = 40;
+            s.Upgrades[0] = 5; s.Ornaments[2] = 3; s.Won = true; s.Seeds = 4;
+            s.Pending.Add(new OrnamentChoice { A = 0, B = 1, C = 2 });
+        });
+        g.Props[0].Respawn = 30;
+        int seeds = g.SeedsOnReplant;
+        Assert.Greater(seeds, 0);
+        Assert.IsTrue(g.Replant());
+        Assert.AreEqual(4 + seeds, g.S.Seeds);
+        Assert.AreEqual(1, g.S.Replants);
+        Assert.IsTrue(g.S.Won);
+        Assert.AreEqual(0, g.S.Water + g.S.Cheer + g.S.BestDeposit);
+        Assert.AreEqual(0, g.S.Upgrades.Sum() + g.S.Ornaments.Sum() + g.S.Milestones + g.S.Pending.Count);
+        Assert.AreEqual(0, g.OpenRing);
+        Assert.AreEqual(Tuning.BaseStartDiameter, g.S.BallDiameter, 1e-4);
+        Assert.IsTrue(g.Props.All(p => p.Present));
+        Assert.IsFalse(g.Replant(), "too low to replant again");
+        g.Step(Dt, 0, 0);
+        Assert.Less(g.S.Cheer, 0.01, "old snow reached the new run");
+    }
+
+    [Test]
+    public void ReachingTheStarWinsOnce()
+    {
+        Game g = NewGame(s =>
+        {
+            AtHeight(s, 999.999); s.Upgrades[(int)Upgrade.Gnomes] = 20; s.BestDeposit = Tuning.WaterFor(1000);
+        });
+        int wins = 0;
+        g.Won += () => wins++;
+        for (int n = 0; n < 200; n++) g.Step(Dt, 0, 0);
+        Assert.AreEqual(1, wins, "gnome income must be able to win, once");
+    }
+
+    // ---- Offline ----
+
+    static Game WithGnomes(double height)
+    {
+        return NewGame(s => { AtHeight(s, height); s.Upgrades[(int)Upgrade.Gnomes] = 10; s.BestDeposit = 1000; });
+    }
+
+    [Test]
+    public void OfflineGainIsCappedAndNeverNegative()
+    {
+        double cap = WithGnomes(20).ApplyOffline(Tuning.OfflineCapSeconds);
+        Assert.Greater(cap, 0);
+        Assert.AreEqual(cap, WithGnomes(20).ApplyOffline(1e9), 1e-6);
+        Assert.AreEqual(0, WithGnomes(20).ApplyOffline(-500));
+        Assert.AreEqual(0, WithGnomes(20).ApplyOffline(double.NaN));
+        Assert.AreEqual(0, NewGame().ApplyOffline(3600), "no gnomes, no income");
+    }
+
+    [Test]
+    public void OfflineCannotWinAndNeverLowersWater()
+    {
+        Game g = WithGnomes(990);
+        g.S.BestDeposit = 1e30;
+        g.ApplyOffline(1e9);
+        Assert.IsFalse(g.S.Won);
+        Assert.Less(g.Height, Tuning.StarHeight);
+
+        Game close = WithGnomes(999.9);
+        double water = close.S.Water;
+        close.ApplyOffline(1e9);
+        Assert.AreEqual(water, close.S.Water);
+
+        Game after = WithGnomes(1500);
+        after.S.Won = true;
+        water = after.S.Water;
+        Assert.Greater(after.ApplyOffline(3600), 0);
+        Assert.Greater(after.S.Water, water);
+    }
+
+    // ---- Layout ----
+
+    [Test]
+    public void EveryPropLeavesTheAvenuesFree()
+    {
+        foreach (Prop p in NewGame().Props)
+        {
+            float toAxis = Math.Min(Math.Abs(p.X), Math.Abs(p.Z));
+            float largestBlocked = p.Size / Tuning.AbsorbRatio;
+            Assert.GreaterOrEqual(toAxis - p.Size * 0.5f, largestBlocked * 0.75f - 1e-3f, "tier " + p.Tier);
+        }
+    }
+
+    [Test]
+    public void LayoutIsTheSameEveryTime()
+    {
+        Game a = NewGame(), b = NewGame();
+        CollectionAssert.AreEqual(a.Props, b.Props);
+    }
+
+    // ---- Save ----
+
+    string folder;
+
+    [SetUp] public void MakeFolder() { folder = Path.Combine(Path.GetTempPath(), "snowstar-test-" + Guid.NewGuid()); Directory.CreateDirectory(folder); }
+    [TearDown] public void RemoveFolder() { Directory.Delete(folder, true); }
+    string SavePath { get { return Path.Combine(folder, "save.json"); } }
+
+    [Test]
+    public void SaveRoundTripKeepsPendingChoices()
+    {
+        var file = new SaveFile(SavePath);
+        var s = new GameState { Water = 1.23456789e14, Seeds = 7, Won = true, BallDiameter = 3.5f };
+        s.Upgrades[3] = 9;
+        s.Pending.Add(new OrnamentChoice { A = 4, B = 5, C = 6 });
+        file.Write(s, DateTime.UtcNow);
+        GameState back;
+        Assert.AreEqual(LoadResult.Loaded, new SaveFile(SavePath).Load(out back));
+        Assert.AreEqual(s.Water, back.Water, 1);
+        Assert.AreEqual(9, back.Upgrades[3]);
+        Assert.AreEqual(5, back.Pending[0].B);
+        Assert.AreEqual(3.5f, back.BallDiameter);
+        Assert.IsTrue(back.Won);
+    }
+
+    [Test]
+    public void DamagedSaveFallsBackThenIsKeptAside()
+    {
+        var file = new SaveFile(SavePath);
+        GameState back;
+        Assert.AreEqual(LoadResult.None, file.Load(out back));
+        file.Write(new GameState { Seeds = 1 }, DateTime.UtcNow);
+        file.Write(new GameState { Seeds = 2 }, DateTime.UtcNow);
+        File.WriteAllText(SavePath, "{ not json");
+        Assert.AreEqual(LoadResult.FromBackup, file.Load(out back));
+        Assert.AreEqual(1, back.Seeds);
+
+        File.WriteAllText(SavePath, "");
+        File.WriteAllText(SavePath + ".bak", "garbage");
+        Assert.AreEqual(LoadResult.Damaged, file.Load(out back));
+        Assert.IsNull(back);
+        Assert.GreaterOrEqual(Directory.GetFiles(folder, "*.damaged-*").Length, 3);
+    }
+
+    [Test]
+    public void SaveValuesAreRepaired()
+    {
+        var s = new GameState { Water = double.NaN, Cheer = -5, Seeds = -1, BallDiameter = float.NaN, BallX = float.PositiveInfinity, Milestones = 99, HintsSeen = -1, Replants = -3, PropsAbsorbed = -2 };
+        s.Upgrades[0] = 5000;
+        Assert.IsTrue(s.Sanitise());
+        Assert.AreEqual(0, s.Water + s.Cheer + s.Seeds + s.HintsSeen + s.Replants + s.PropsAbsorbed);
+        Assert.AreEqual(Tuning.UpgradeMax[0], s.Upgrades[0]);
+        Assert.AreEqual(Tuning.BaseStartDiameter, s.BallDiameter);
+        Assert.IsFalse(new GameState { Version = 99 }.Sanitise());
+        Assert.IsFalse(new GameState { Upgrades = new int[2] }.Sanitise());
+    }
+
+    [Test]
+    public void OfflineTimeIsNotCreditedTwice()
+    {
+        var file = new SaveFile(SavePath);
+        DateTime start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), back = start.AddHours(1);
+        file.Write(WithGnomes(20).S, start);
+        GameState s;
+        file.Load(out s);
+        Assert.AreEqual(3600, SaveFile.SecondsAway(s, back), 0.01);
+        Assert.AreEqual(0, SaveFile.SecondsAway(s, start.AddHours(-3)), "clock moved back");
+        new Game(s).ApplyOffline(SaveFile.SecondsAway(s, back));
+        file.Write(s, back);
+        file.Load(out s);
+        Assert.AreEqual(0, SaveFile.SecondsAway(s, back), 0.01);
+    }
+
+    [Test]
+    public void BallThatGrowsBetweenTwoBlockersComesFree()
+    {
+        Game g = NewGame(s => AtHeight(s, 200));
+        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+        int a = FirstOfTier(g, 10), b = a + 1;
+        g.Props[a].X = 80; g.Props[a].Z = 100; g.Props[b].X = 80 + 20 + 3; g.Props[b].Z = 100;
+        g.Props[a].Respawn = g.Props[b].Respawn = 0;
+        g.S.BallDiameter = 2.9f; g.S.BallX = 80 + 11.5f; g.S.BallZ = 100;
+        g.Step(Dt, 0, 0);
+        Assert.AreEqual(100, g.S.BallZ, 0.1f, "fits between them");
+        g.S.BallDiameter = 6;
+        g.Step(Dt, 0, 0);
+        foreach (int i in new[] { a, b })
+            Assert.GreaterOrEqual(Math.Sqrt(Math.Pow(g.S.BallX - g.Props[i].X, 2) + Math.Pow(g.S.BallZ - g.Props[i].Z, 2)), 13 * 0.97);
+        float z = g.S.BallZ;
+        for (int i = 0; i < 100; i++) g.Step(Dt, 0, Math.Sign(z - 100));
+        Assert.Greater(Math.Abs(g.S.BallZ - z), 3, "can move again");
+    }
+
+    // ---- Player ----
+
+    /// <summary>A game with the ball on the free south avenue and the player just behind it.</summary>
+    static Game BesideBall(float diameter = 0.5f, Action<GameState> setup = null)
+    {
+        return NewGame(s =>
+        {
+            s.BallDiameter = diameter; s.BallX = 0; s.BallZ = -12;
+            s.PlayerX = 0; s.PlayerZ = -12 - diameter * 0.5f - 0.6f;
+            if (setup != null) setup(s);
+        });
+    }
+
+    static float Gap(Game g)
+    {
+        float x = g.S.PlayerX - g.S.BallX, z = g.S.PlayerZ - g.S.BallZ;
+        return (float)Math.Sqrt(x * x + z * z) - g.S.BallDiameter * 0.5f;
+    }
+
+    [Test]
+    public void WalkingLeavesTheBallAlone()
+    {
+        Game g = BesideBall();
+        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, -1, 0, 1, false, false);
+        Assert.Less(g.S.PlayerZ, -18);
+        Assert.AreEqual(-12, g.S.BallZ, 0.001f);
+        Assert.IsFalse(g.CanPush(0, 1));
+        g.Drive(Dt, 0, 1, 0, 1, true, false);
+        Assert.IsFalse(g.Pushing, "out of reach");
+    }
+
+    [Test]
+    public void HoldingPushMovesTheBallAndReleasingLetsItRollOut()
+    {
+        Game g = BesideBall();
+        Assert.IsTrue(g.CanPush(0, 1));
+        Assert.IsFalse(g.CanPush(0, -1), "facing away");
+        for (int i = 0; i < 50; i++) g.Drive(Dt, 0, -1, 0, i == 0 ? 1 : -1, true, false);
+        Assert.IsTrue(g.Pushing);
+        Assert.Less(g.S.BallZ, -13);
+        Assert.AreEqual(Tuning.PushGap, Gap(g), 0.001f, "the player stays behind the ball");
+        Assert.Greater(g.S.PlayerZ, g.S.BallZ, "on the side opposite the view");
+        float z = g.S.BallZ;
+        for (int i = 0; i < 200; i++) g.Drive(Dt, 0, 0, 0, -1, false, false);
+        Assert.IsFalse(g.Pushing);
+        Assert.Less(g.S.BallZ, z - 0.1f, "momentum");
+        Assert.AreEqual(0, g.VelocityZ, 0.001f);
+    }
+
+    [Test]
+    public void PlayerIsStoppedByBallBasinPropsAndWall()
+    {
+        Game g = BesideBall(2);
+        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, 1, 0, 1, false, false);
+        Assert.GreaterOrEqual(Gap(g), Tuning.PlayerRadius - 0.01f);
+
+        g = BesideBall(0.5f, s => s.PlayerZ = -5);
+        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, 1, 0, 1, false, false);
+        Assert.GreaterOrEqual(Math.Sqrt(g.S.PlayerX * g.S.PlayerX + g.S.PlayerZ * g.S.PlayerZ), Tuning.BasinRadius + Tuning.PlayerRadius - 0.01f);
+
+        g = BesideBall();
+        for (int i = 0; i < 2000; i++) g.Drive(Dt, 0, -1, 0, 1, false, true);
+        Assert.AreEqual(-(Tuning.RingOuter[0] - Tuning.PlayerRadius), g.S.PlayerZ, 0.05f);
+
+        g = BesideBall(0.5f, s => AtHeight(s, 20));
+        int fence = FirstOfTier(g, 4);
+        g.S.PlayerX = g.Props[fence].X + 0.1f; g.S.PlayerZ = g.Props[fence].Z;
+        g.Drive(Dt, 0, 0, 0, 1, false, false);
+        Assert.GreaterOrEqual(Math.Abs(g.S.PlayerX - g.Props[fence].X), g.Props[fence].Size * 0.5f);
+    }
+
+    [Test]
+    public void ChargingIsFasterStrongerAndLimited()
+    {
+        Game slow = BesideBall(1), fast = BesideBall(1);
+        for (int i = 0; i < 100; i++) { float look = i == 0 ? 1 : -1; slow.Drive(Dt, 0, -1, 0, look, true, false); fast.Drive(Dt, 0, -1, 0, look, true, true); }
+        Assert.IsTrue(fast.Charging);
+        Assert.Less(fast.S.BallZ, slow.S.BallZ - 1);
+        fast.S.BallDiameter = 0.7f / 0.8f;
+        int bucket = FirstOfTier(fast, 2);
+        Assert.IsTrue(fast.CanAbsorb(bucket));
+        slow.S.BallDiameter = fast.S.BallDiameter;
+        Assert.IsFalse(slow.CanAbsorb(bucket));
+
+        Game g = BesideBall(1);
+        int charging = 0;
+        for (int i = 0; i < 1000; i++) { g.Drive(Dt, i % 100 < 50 ? 1 : -1, 0, 0, 1, true, true); if (g.Charging) charging++; }
+        Assert.AreEqual(Tuning.BaseStamina, charging * Dt, 0.1f, "holding the key does not start a second charge");
+        for (int i = 0; i < 500; i++) g.Drive(Dt, 0, 0, 0, 1, false, false);
+        Assert.AreEqual(g.MaxStamina, g.Stamina, 0.001f);
+    }
+
+    /// <summary>Pushes in many directions and lets go at every step; the player must never be inside anything.</summary>
+    [Test]
+    public void PushingPlayerIsNeverInsideAnything()
+    {
+        foreach (float size in new[] { 0.6f, 2f, 6f })
+        {
+            Game g = BesideBall(size, s => AtHeight(s, 100));
+            var random = new System.Random(7);
+            float move = 0, look = 0;
+            int stuck = 0;
+            for (int i = 0; i < 6000; i++)
+            {
+                if (i % 60 == 0) move = (float)random.NextDouble() * 6.28f;
+                look += 0.05f;
+                g.S.BallDiameter = size;
+                bool push = i % 200 < 180;
+                float lx = (float)Math.Cos(look), lz = (float)Math.Sin(look);
+                if (!g.Pushing) { float d = Gap(g) + size * 0.5f; lx = (g.S.BallX - g.S.PlayerX) / d; lz = (g.S.BallZ - g.S.PlayerZ) / d; }
+                g.Drive(Dt, (float)Math.Cos(move), (float)Math.Sin(move), lx, lz, push, false);
+                float r = (float)Math.Sqrt(g.S.PlayerX * g.S.PlayerX + g.S.PlayerZ * g.S.PlayerZ);
+                bool inside = r > Tuning.RingOuter[g.OpenRing] + 0.01f || r < Tuning.BasinRadius || Gap(g) < 0;
+                foreach (Prop p in g.Props)
+                    if (p.Present && p.Size > Tuning.StepOver && Math.Pow(p.X - g.S.PlayerX, 2) + Math.Pow(p.Z - g.S.PlayerZ, 2) < p.Size * p.Size * 0.24f) inside = true;
+                stuck = inside ? stuck + 1 : 0;
+                Assert.Less(stuck, 5, "ball " + size + " step " + i);
+            }
+        }
+    }
+
+    [Test]
+    public void PropsDoNotReturnOnTopOfThePlayer()
+    {
+        Game g = BesideBall(0.5f, s => AtHeight(s, 100));
+        int cottage = FirstOfTier(g, 8);
+        g.Props[cottage].Respawn = 0.05f;
+        g.S.PlayerX = g.Props[cottage].X; g.S.PlayerZ = g.Props[cottage].Z;
+        for (int i = 0; i < 20; i++) g.Drive(Dt, 0, 0, 0, 1, false, false);
+        Assert.IsFalse(g.Props[cottage].Present);
+        g.S.PlayerX = 0; g.S.PlayerZ = -8;
+        for (int i = 0; i < 20; i++) g.Drive(Dt, 0, 0, 0, 1, false, false);
+        Assert.IsTrue(g.Props[cottage].Present);
+    }
+
+    [Test]
+    public void ShuttleBringsThePlayerToo()
+    {
+        Game g = BesideBall();
+        g.S.PlayerZ = -25;
+        g.Shuttle();
+        Assert.IsTrue(g.CanPush(0, 1));
+        Assert.IsFalse(g.Pushing);
+    }
+
+    [Test]
+    public void SaveFromBeforeStaminaStillLoads()
+    {
+        var old = new GameState { Version = 1, Water = 5000, BallX = 0, BallZ = -20, BallDiameter = 1.5f, Upgrades = new[] { 3, 2, 1, 4, 0, 1, 2 } };
+        Assert.IsTrue(old.Sanitise());
+        Assert.AreEqual(4, old.Upgrades[3]);
+        Assert.AreEqual(0, old.Upgrades[(int)Upgrade.Stamina]);
+        Assert.AreEqual(GameState.CurrentVersion, old.Version);
+        Assert.IsTrue(new Game(old).CanPush(0, 1));
+    }
+}

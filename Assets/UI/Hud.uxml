@@ -1,0 +1,120 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Hud.uss" />
+    <ui:VisualElement name="tags" picking-mode="Ignore" class="fill" />
+    <ui:VisualElement name="hud" picking-mode="Ignore" class="fill fade">
+        <ui:VisualElement name="dot" picking-mode="Ignore" />
+        <ui:VisualElement name="order" class="panel" picking-mode="Ignore">
+            <ui:Label text="WORK ORDER" class="caption" />
+            <ui:VisualElement class="row base" picking-mode="Ignore">
+                <ui:Label name="height" class="big" />
+                <ui:Label name="goal" class="quiet" />
+            </ui:VisualElement>
+            <ui:VisualElement class="bar" picking-mode="Ignore"><ui:VisualElement name="bar-fill" class="bar-fill" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:Label name="next" class="quiet" />
+        </ui:VisualElement>
+        <ui:VisualElement name="money" picking-mode="Ignore">
+            <ui:Label text="CHEER" class="caption" />
+            <ui:Label name="cheer" />
+            <ui:Label name="income" class="quiet" />
+        </ui:VisualElement>
+        <ui:VisualElement name="snowball" class="panel" picking-mode="Ignore">
+            <ui:Label text="SNOWBALL" class="caption" />
+            <ui:VisualElement class="row base" picking-mode="Ignore">
+                <ui:Label name="ball" class="big" />
+                <ui:Label name="payout" class="quiet" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row stamina-row" picking-mode="Ignore">
+                <ui:Label text="Stamina" class="quiet" />
+                <ui:VisualElement class="bar" picking-mode="Ignore"><ui:VisualElement name="stamina" class="bar-fill" picking-mode="Ignore" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="melting" />
+        </ui:VisualElement>
+        <ui:VisualElement name="keys" picking-mode="Ignore">
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="sheet-key" text="Order equipment" /><ui:Label text="Tab" class="cap" /></ui:VisualElement>
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="fast-key" /><ui:Label text="Shift" class="cap" /></ui:VisualElement>
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label text="Company shuttle, keeps 70%" /><ui:Label text="R" class="cap" /></ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="prompt" class="row" picking-mode="Ignore">
+            <ui:VisualElement class="mouse" picking-mode="Ignore"><ui:VisualElement class="mouse-left" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:Label text="Hold to push" />
+        </ui:VisualElement>
+        <ui:VisualElement name="bottom" picking-mode="Ignore">
+            <ui:Label name="hint" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="memo" picking-mode="Ignore" class="slide">
+            <ui:Label name="memo-title" />
+            <ui:Label name="memo-text" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="title" class="fill screen fade">
+        <ui:VisualElement name="title-shade" picking-mode="Ignore" />
+        <ui:VisualElement name="title-card" class="rise">
+            <ui:Label name="logo" text="SNOWSTAR" />
+            <ui:Label name="tagline" text="A heartwarming tale of quarterly growth" />
+            <ui:Button name="continue" text="Continue" class="line" />
+            <ui:Button name="new" text="New game" class="line" />
+            <ui:Button name="title-settings" text="Settings" class="line" />
+            <ui:Button name="quit" text="Quit" class="line" />
+            <ui:Label name="legal" text="Merrily Incorporated. All joy reserved." />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="sheet" class="fill screen shade fade">
+        <ui:VisualElement class="paper wide rise">
+            <ui:VisualElement class="row letterhead">
+                <ui:Label text="MERRILY INCORPORATED" />
+                <ui:Label text="Form 12-B, in triplicate" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row sheet-top">
+                <ui:Label text="Equipment requisition" class="heading" />
+                <ui:VisualElement class="budget">
+                    <ui:Label text="Your budget" class="small-print" />
+                    <ui:Label name="budget" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="upgrades" />
+            <ui:VisualElement class="row sheet-bottom">
+                <ui:Button name="replant" class="danger" />
+                <ui:Label name="sheet-note" class="small-print" />
+                <ui:Button name="sheet-close" text="Back to work" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="pause" class="fill screen shade fade">
+        <ui:VisualElement class="paper narrow rise">
+            <ui:Label text="Unpaid break" class="heading" />
+            <ui:Label name="stats" class="body" />
+            <ui:Button name="resume" text="Back to work" />
+            <ui:Button name="pause-settings" text="Settings" class="plain" />
+            <ui:Button name="to-title" text="Save and go to title" class="plain" />
+            <ui:Button name="pause-quit" text="Save and quit" class="plain" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="ornaments" class="fill screen shade fade">
+        <ui:Label text="Choose one ornament" class="screen-heading" />
+        <ui:Label name="ornaments-left" class="screen-sub" />
+        <ui:VisualElement name="offers" class="row" />
+    </ui:VisualElement>
+    <ui:VisualElement name="settings" class="fill screen shade fade">
+        <ui:VisualElement class="paper narrow rise">
+            <ui:Label text="Settings" class="heading" />
+            <ui:Slider name="music" label="Music" low-value="0" high-value="1" />
+            <ui:Slider name="sound" label="Sound" low-value="0" high-value="1" />
+            <ui:Slider name="sensitivity" label="Mouse sensitivity" low-value="0.2" high-value="3" />
+            <ui:Slider name="fov" label="Field of view" low-value="60" high-value="100" />
+            <ui:Toggle name="motion" label="Camera motion" />
+            <ui:Toggle name="fullscreen" label="Fullscreen" />
+            <ui:Button name="settings-close" text="Done" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="dialog" class="fill screen shade fade">
+        <ui:VisualElement class="paper rise">
+            <ui:VisualElement class="row letterhead">
+                <ui:Label text="MERRILY INCORPORATED" />
+                <ui:Label text="Internal, festive" />
+            </ui:VisualElement>
+            <ui:Label name="dialog-title" class="heading" />
+            <ui:Label name="dialog-body" class="body" />
+            <ui:VisualElement name="dialog-buttons" class="row" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

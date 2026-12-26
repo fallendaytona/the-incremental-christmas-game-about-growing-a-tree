@@ -1,0 +1,534 @@
+using System;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using Snowstar.Core;
+
+namespace Snowstar
+{
+    /// <summary>The only component in the scene. Builds everything, runs the game loop and handles the screens.</summary>
+    public class App : MonoBehaviour
+    {
+        const float StepSeconds = 1f / 60;
+        const float AutosaveSeconds = 30;
+
+        // Saved assets, so the build keeps their shaders.
+        public Material Surface, Outline, Glow, Soft, Cone, Trail, Sky, Ink;
+        public Font Letters;
+        public AudioClip[] Clips;
+        public PanelSettings Panel;
+        public VisualTreeAsset Layout;
+        public UnityEngine.Rendering.VolumeProfile Look;
+
+        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending }
+
+        public Game Game { get; private set; }
+        public Hud Hud { get; private set; }
+        public CameraRig Rig { get; private set; }
+        public WorldView World { get; private set; }
+        public FirstPerson Player { get; private set; }
+        public Gnomes Gnomes { get; private set; }
+        public Effects Effects { get; private set; }
+        public TreeView Tree { get; private set; }
+        public IceWalls Walls { get; private set; }
+
+        Sound sound;
+        SaveFile saveFile;
+        Screen_ screen;
+        bool settingsOpen, saveFailed;
+        float accumulator, autosaveIn, bulletinIn = 60, endingFor;
+        Vector2 previousBall, previousPlayer;
+        int blockedCount;
+        // A click that closed a menu must not grab the ball.
+        bool gripReady;
+
+        /// <summary>What the player wants: a walking or pushing direction in the world, holding on, and hurrying.</summary>
+        public struct Intent { public Vector2 Move; public bool Push, Fast; }
+
+        /// <summary>Set by the development tools to replace the player's input.</summary>
+        public Func<Intent> Autopilot;
+        /// <summary>Set by the development tools, so that a test run never takes the mouse away.</summary>
+        public bool FreePointer;
+
+        void Awake()
+        {
+            QualitySettings.vSyncCount = 1;
+            Texture2D dot = Dot();
+            Kit.Surface = Surface; Kit.Outline = Outline; Kit.Trail = new Material(Trail); Kit.Glow = new Material(Glow); Kit.Soft = new Material(Soft); Kit.Cone = Cone; Kit.Ink = new Material(Ink); Kit.Letters = Letters;
+            Kit.Glow.mainTexture = Kit.Soft.mainTexture = dot;
+            RenderSettings.skybox = Sky;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.10f, 0.14f, 0.28f);
+            RenderSettings.ambientEquatorColor = new Color(0.09f, 0.10f, 0.19f);
+            RenderSettings.ambientGroundColor = new Color(0.05f, 0.06f, 0.12f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.035f, 0.05f, 0.11f);
+            var moon = new GameObject("Moon").AddComponent<Light>();
+            moon.type = LightType.Directional;
+            moon.color = new Color(0.62f, 0.76f, 1);
+            moon.intensity = 0.42f;
+            moon.shadows = LightShadows.Soft;
+            moon.transform.rotation = Quaternion.Euler(38, -38, 0);
+            RenderSettings.sun = moon;
+            var volume = new GameObject("Look").AddComponent<UnityEngine.Rendering.Volume>();
+            volume.sharedProfile = Look;
+
+            sound = new GameObject("Sound").AddComponent<Sound>();
+            sound.Build(Clips);
+            World = Part<WorldView>("World");
+            World.Build();
+            Tree = Part<TreeView>("Tree");
+            Tree.Build();
+            Walls = Part<IceWalls>("Ice walls");
+            Walls.Build();
+            Effects = Part<Effects>("Effects");
+            Effects.Build(World);
+            Gnomes = Part<Gnomes>("Gnomes");
+            Gnomes.Build();
+            Rig = Part<CameraRig>("Camera");
+            Player = Part<FirstPerson>("Player");
+            Rig.Build(Player, Tree);
+            Player.Build(Rig.transform);
+
+            var document = gameObject.AddComponent<UIDocument>();
+            document.panelSettings = Panel;
+            document.visualTreeAsset = Layout;
+            var gear = new Mesh[GameState.UpgradeCount];
+            var trinkets = new Mesh[GameState.OrnamentCount];
+            for (int i = 0; i < gear.Length; i++) gear[i] = Icons.Gear((Upgrade)i);
+            for (int i = 0; i < trinkets.Length; i++) trinkets[i] = Icons.Trinket((Ornament)i);
+            Hud = new Hud(document.rootVisualElement, Icons.Render(gear), Icons.Render(trinkets));
+            WireUi();
+
+            string folder = Application.persistentDataPath;
+#if DEVELOPMENT_BUILD || UNITY_EDITOR
+            folder = DebugTools.Attach(this, folder);
+#endif
+            saveFile = new SaveFile(Path.Combine(folder, "save.json"));
+            GameState state;
+            LoadResult result = saveFile.Load(out state);
+            Begin(state ?? new GameState());
+            GoToTitle();
+            Hud.Get<Button>("continue").SetEnabled(state != null);
+            Hud.Focus(state != null ? "continue" : "new");
+            if (result == LoadResult.FromBackup)
+                Notice("We found your backup", "Your latest save could not be read, so the backup was loaded. You may have lost a few seconds of play. The damaged file was kept in:\n" + folder);
+            if (result == LoadResult.Damaged)
+                Notice("Your save could not be read", "Neither the save nor its backup could be read. Nothing was deleted: both files were renamed and kept in:\n" + folder);
+        }
+
+        static T Part<T>(string label) where T : Component { return new GameObject(label).AddComponent<T>(); }
+
+        static Texture2D Dot()
+        {
+            const int n = 64;
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float r = new Vector2(x - n / 2f + 0.5f, y - n / 2f + 0.5f).magnitude / (n / 2f);
+                    t.SetPixel(x, y, new Color(1, 1, 1, Mathf.SmoothStep(1, 0, r)));
+                }
+            t.Apply();
+            return t;
+        }
+
+        void WireUi()
+        {
+            Click("continue", Continue);
+            Click("new", AskNewGame);
+            Click("title-settings", () => ShowSettings(true));
+            Click("quit", Application.Quit);
+            Click("resume", Resume);
+            Click("pause-settings", () => ShowSettings(true));
+            Click("to-title", () => { Save(); GoToTitle(); });
+            Click("pause-quit", Application.Quit);
+            Click("sheet-close", CloseSheet);
+            Click("settings-close", () => ShowSettings(false));
+            Hud.BuyClicked += Buy;
+            Hud.OrnamentClicked += ChooseOrnament;
+            Hud.ReplantClicked += AskReplant;
+
+            var music = Hud.Get<Slider>("music");
+            var effects = Hud.Get<Slider>("sound");
+            var turning = Hud.Get<Slider>("sensitivity");
+            var view = Hud.Get<Slider>("fov");
+            var motion = Hud.Get<Toggle>("motion");
+            var full = Hud.Get<Toggle>("fullscreen");
+            music.value = PlayerPrefs.GetFloat("music", 0.6f);
+            effects.value = PlayerPrefs.GetFloat("sound", 0.8f);
+            turning.value = PlayerPrefs.GetFloat("sensitivity", 1);
+            view.value = PlayerPrefs.GetFloat("fov", 75);
+            motion.value = PlayerPrefs.GetInt("motion", 1) == 1;
+            full.value = Screen.fullScreen;
+            Action apply = () =>
+            {
+                sound.SetVolumes(music.value, effects.value);
+                Player.Sensitivity = turning.value;
+                Player.FieldOfView = view.value;
+                Player.Motion = motion.value;
+                PlayerPrefs.SetFloat("music", music.value);
+                PlayerPrefs.SetFloat("sound", effects.value);
+                PlayerPrefs.SetFloat("sensitivity", turning.value);
+                PlayerPrefs.SetFloat("fov", view.value);
+                PlayerPrefs.SetInt("motion", motion.value ? 1 : 0);
+            };
+            music.RegisterValueChangedCallback(_ => apply());
+            effects.RegisterValueChangedCallback(_ => apply());
+            turning.RegisterValueChangedCallback(_ => apply());
+            view.RegisterValueChangedCallback(_ => apply());
+            motion.RegisterValueChangedCallback(_ => apply());
+            full.RegisterValueChangedCallback(e =>
+            {
+                Resolution r = Screen.currentResolution;
+                if (e.newValue) Screen.SetResolution(r.width, r.height, FullScreenMode.FullScreenWindow);
+                else Screen.SetResolution(r.width * 3 / 4, r.height * 3 / 4, FullScreenMode.Windowed);
+            });
+            apply();
+        }
+
+        void Click(string button, Action action) { Hud.OnClick(Hud.Get<Button>(button), action); }
+
+        // ---- Starting and saving ----
+
+        public void Begin(GameState state)
+        {
+            Game = new Game(state);
+            World.Bind(Game);
+            Tree.Bind(Game);
+            Walls.Bind(Game);
+            Effects.Bind(Game);
+            Gnomes.Bind(Game);
+            Player.Bind(Game);
+            Settle();
+            accumulator = 0;
+            blockedCount = 0;
+            Game.Blocked += _ => blockedCount++;
+            Game.Deposited += _ => { Settle(); Save(); };
+            Game.MilestoneReached += m => Hud.Memo("Memo: " + Words.Metres(Tuning.MilestoneHeights[m]) + " reached", Words.Memo(m));
+            Game.Won += () => Sound.Play("Fanfare", 0.9f);
+        }
+
+        /// <summary>The ball or the player has jumped, so there is nothing to interpolate from.</summary>
+        void Settle() { previousBall = BallAt; previousPlayer = PlayerAt; }
+
+        void Continue()
+        {
+            double away = SaveFile.SecondsAway(Game.S, DateTime.UtcNow);
+            StartPlaying();
+            double gain = Game.ApplyOffline(away);
+            // Saved at once, so the same absence is never paid twice.
+            Save();
+            if (gain > 0 && away > 60) Notice("While you were out", Words.Offline(away, gain));
+        }
+
+        void AskNewGame()
+        {
+            if (!saveFile.Exists) { NewGame(); return; }
+            screen = Screen_.Dialog;
+            Hud.Dialog("Start over?", "Your current save will be replaced: tree, Cheer, Seeds and statistics. This cannot be undone.",
+                ("Keep my save", "plain", () => { CloseDialog(); GoToTitle(); }),
+                ("Start over", "danger", () => { CloseDialog(); NewGame(); }));
+        }
+
+        void NewGame()
+        {
+            Begin(new GameState());
+            StartPlaying();
+            Save();
+        }
+
+        void StartPlaying()
+        {
+            Hud.Show("title", false);
+            Hud.Show("hud", true);
+            Hud.ClearMemos();
+            Hud.Get<Button>("continue").SetEnabled(true);
+            Rig.Mode = CameraRig.Shot.Play;
+            autosaveIn = AutosaveSeconds;
+            screen = Screen_.Playing;
+        }
+
+        void GoToTitle()
+        {
+            Hud.Show("pause", false);
+            Hud.Show("sheet", false);
+            Hud.Show("hud", false);
+            Hud.Show("title", true);
+            Hud.Tag(Game, Rig.Camera, false);
+            Rig.Mode = CameraRig.Shot.Title;
+            screen = Screen_.Title;
+            Hud.Focus("continue");
+        }
+
+        bool Started { get { return Hud != null && !Hud.IsOpen("title"); } }
+
+        void Save()
+        {
+            try
+            {
+                saveFile.Write(Game.S, DateTime.UtcNow);
+                saveFailed = false;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Save failed: " + e.Message);
+                if (!saveFailed) Hud.Memo("Your game could not be saved", e.Message + "\nThe game keeps trying.");
+                saveFailed = true;
+            }
+        }
+
+        void OnApplicationQuit()
+        {
+            if (Started) Save();
+            PlayerPrefs.Save();
+        }
+
+        // ---- Screens ----
+
+        void Pause()
+        {
+            if (screen != Screen_.Playing) return;
+            screen = Screen_.Pause;
+            Hud.Get<Label>("stats").text = Words.Stats(Game.S);
+            Hud.Show("pause", true);
+            Hud.Focus("resume");
+            Save();
+        }
+
+        public void OpenSheet()
+        {
+            if (screen != Screen_.Playing) return;
+            screen = Screen_.Sheet;
+            Hud.Show("sheet", true);
+            Hud.Focus("upgrade-0");
+            Sound.Play("Paper", 0.7f);
+        }
+
+        void CloseSheet()
+        {
+            Hud.Show("sheet", false);
+            screen = Screen_.Playing;
+            Sound.Play("Paper", 0.5f, 1.2f);
+        }
+
+        void Resume()
+        {
+            Hud.Show("pause", false);
+            screen = Screen_.Playing;
+        }
+
+        public void ShowSettings(bool open)
+        {
+            settingsOpen = open;
+            Hud.Show("settings", open);
+            if (open) Hud.Focus("settings-close");
+            else { PlayerPrefs.Save(); Hud.Focus(screen == Screen_.Title ? "title-settings" : "pause-settings"); }
+        }
+
+        void Notice(string title, string body)
+        {
+            Screen_ back = screen;
+            screen = Screen_.Dialog;
+            Hud.Dialog(title, body, ("Noted", "", () => { CloseDialog(); screen = back; if (back == Screen_.Title) Hud.Focus("continue"); }));
+        }
+
+        void CloseDialog()
+        {
+            Hud.Show("dialog", false);
+            screen = Screen_.Playing;
+        }
+
+        public void AskReplant()
+        {
+            if (screen != Screen_.Sheet || !Game.CanReplant) return;
+            Hud.Show("sheet", false);
+            screen = Screen_.Dialog;
+            Hud.Dialog("Proposal: strategic replanting", Words.Replant(Game),
+                ("Keep growing", "plain", CloseDialog),
+                ("Replant", "danger", () =>
+                {
+                    CloseDialog();
+                    Game.Replant();
+                    World.Refresh();
+                    World.Ball.Snap(Game.S);
+                    Tree.Replanted();
+                    Walls.Replanted();
+                    Settle();
+                    Hud.ClearMemos();
+                    Hud.Memo("Memo: a fresh start", "The old tree has been let go. We thank it for its service and wish it well in the fireplace.");
+                    Save();
+                }));
+        }
+
+        void Buy(Upgrade u)
+        {
+            if (screen != Screen_.Sheet || !Game.Buy(u)) return;
+            Player.Bought(u);
+            Hud.Bought(u);
+            Sound.Play("Bell", 0.35f, 1.3f);
+            if (Game.S.HintsSeen == 2) Game.S.HintsSeen = 3;
+            Save();
+        }
+
+        void ChooseOrnament(int slot)
+        {
+            if (screen != Screen_.Ornament || !Game.ChooseOrnament(slot)) return;
+            Tree.RefreshBaubles();
+            Sound.Play("Bell", 0.6f);
+            Save();
+            Hud.Show("ornaments", false);
+            screen = Screen_.Playing;
+        }
+
+        void StartEnding()
+        {
+            screen = Screen_.Ending;
+            endingFor = 0;
+            Hud.Show("hud", false);
+            Hud.Tag(Game, Rig.Camera, false);
+            Rig.Mode = CameraRig.Shot.Ending;
+            Save();
+        }
+
+        void FinishEnding()
+        {
+            screen = Screen_.Dialog;
+            Hud.Dialog("Target met", Words.Ending(Game),
+                ("Keep growing", "", () => { CloseDialog(); StartPlaying(); }),
+                ("Go to title", "plain", () => { CloseDialog(); GoToTitle(); }));
+        }
+
+        // ---- Loop ----
+
+        Vector2 BallAt { get { return new Vector2(Game.S.BallX, Game.S.BallZ); } }
+        Vector2 PlayerAt { get { return new Vector2(Game.S.PlayerX, Game.S.PlayerZ); } }
+
+        void Update()
+        {
+            Keyboard keys = Keyboard.current;
+            if (keys != null)
+            {
+                bool escape = keys.escapeKey.wasPressedThisFrame, tab = keys.tabKey.wasPressedThisFrame;
+                if (escape && settingsOpen) ShowSettings(false);
+                else if (screen == Screen_.Sheet && (escape || tab)) CloseSheet();
+                else if (screen == Screen_.Pause && escape) Resume();
+                else if (screen == Screen_.Playing && escape) Pause();
+                else if (screen == Screen_.Playing && tab) OpenSheet();
+            }
+
+            if (screen == Screen_.Sheet && keys != null)
+                for (int i = 0; i < GameState.UpgradeCount; i++)
+                    if (keys[Key.Digit1 + i].wasPressedThisFrame) Buy((Upgrade)i);
+
+            bool playing = screen == Screen_.Playing;
+            bool holdPointer = playing && Application.isFocused && !FreePointer;
+            UnityEngine.Cursor.lockState = holdPointer ? CursorLockMode.Locked : CursorLockMode.None;
+            UnityEngine.Cursor.visible = !holdPointer;
+            if (playing)
+            {
+                Intent want = Autopilot != null ? Autopilot() : ReadInput(keys);
+                float yaw = Player.Yaw * Mathf.Deg2Rad;
+                bool wonBefore = Game.S.Won;
+                accumulator = Mathf.Min(accumulator + Time.deltaTime, 0.25f);
+                while (accumulator >= StepSeconds)
+                {
+                    accumulator -= StepSeconds;
+                    Settle();
+                    Game.Drive(StepSeconds, want.Move.x, want.Move.y, Mathf.Sin(yaw), Mathf.Cos(yaw), want.Push, want.Fast);
+                }
+                autosaveIn -= Time.deltaTime;
+                if (autosaveIn <= 0) { autosaveIn = AutosaveSeconds; Save(); }
+                Chatter();
+                if (Game.S.Won && !wonBefore) StartEnding();
+                else if (Game.S.Pending.Count > 0) { screen = Screen_.Ornament; Hud.ShowOffers(Game); }
+            }
+            else
+            {
+                gripReady = false;
+                if (screen == Screen_.Ending)
+                {
+                    endingFor += Time.deltaTime;
+                    if (endingFor > 13) FinishEnding();
+                }
+            }
+            float speed = new Vector2(Game.VelocityX, Game.VelocityZ).magnitude / Game.Speed;
+            sound.Tick(playing ? speed : 0, Game.S.BallDiameter, Rig.transform.position.y);
+        }
+
+        void LateUpdate()
+        {
+            float share = accumulator / StepSeconds;
+            var f = new Frame
+            {
+                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title ? Time.deltaTime : 0,
+                Ball = Vector2.Lerp(previousBall, BallAt, share),
+                Player = Vector2.Lerp(previousPlayer, PlayerAt, share),
+                Diameter = Game.S.BallDiameter,
+                Yaw = Player.Yaw,
+                Eye = Rig.transform.position,
+                Playing = Rig.Mode == CameraRig.Shot.Play
+            };
+            World.Ball.Tick(f);
+            Player.Tick(f);
+            Rig.Tick(f);
+            f.Eye = Rig.transform.position;
+            World.Tick(f);
+            Tree.Tick(f);
+            Walls.Tick(f);
+            Effects.Tick(f);
+            Gnomes.Tick(f);
+            if (screen == Screen_.Title || screen == Screen_.Ending) return;
+            Hud.Refresh(Game);
+            float yaw = Player.Yaw * Mathf.Deg2Rad;
+            Hud.Prompt(screen == Screen_.Playing, Game.Pushing, Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)));
+            Hud.Tag(Game, Rig.Camera, screen == Screen_.Playing);
+        }
+
+        Intent ReadInput(Keyboard keys)
+        {
+            var want = new Intent();
+            Mouse mouse = Mouse.current;
+            if (mouse != null)
+            {
+                if (UnityEngine.Cursor.lockState == CursorLockMode.Locked || FreePointer) Player.Look(mouse.delta.ReadValue());
+                if (!Application.isFocused && !FreePointer) gripReady = false;
+                else if (!mouse.leftButton.isPressed || mouse.leftButton.wasPressedThisFrame) gripReady = true;
+                want.Push = gripReady && mouse.leftButton.isPressed;
+            }
+            if (keys == null) return want;
+            Vector2 direction = Vector2.zero;
+            if (keys.wKey.isPressed || keys.upArrowKey.isPressed) direction.y += 1;
+            if (keys.sKey.isPressed || keys.downArrowKey.isPressed) direction.y -= 1;
+            if (keys.aKey.isPressed || keys.leftArrowKey.isPressed) direction.x -= 1;
+            if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) direction.x += 1;
+            Vector3 world = Quaternion.Euler(0, Player.Yaw, 0) * new Vector3(direction.x, 0, direction.y).normalized;
+            want.Move = new Vector2(world.x, world.z);
+            want.Fast = keys.leftShiftKey.isPressed;
+            if (keys.rKey.wasPressedThisFrame) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); }
+            return want;
+        }
+
+        /// <summary>First-run hints and the occasional company bulletin.</summary>
+        void Chatter()
+        {
+            GameState s = Game.S;
+            if (s.HintsSeen == 0 && s.BallDiameter > 0.75f) s.HintsSeen = 1;
+            if (s.HintsSeen <= 1 && s.TotalCheer > 0) s.HintsSeen = 2;
+            if (s.HintsSeen == 4 && s.Replants > 0) s.HintsSeen = 5;
+            string hint = "";
+            if (s.HintsSeen <= 1) hint = Words.Hints[s.HintsSeen];
+            else if (s.HintsSeen == 2 && s.Cheer >= Game.Cost(Upgrade.Speed)) hint = Words.Hints[2];
+            else if (s.HintsSeen == 3 && blockedCount > 0) { hint = Words.Hints[3]; if (blockedCount > 3 || s.PropsAbsorbed > 150) s.HintsSeen = 4; }
+            if (s.HintsSeen >= 3 && s.HintsSeen < 5 && Game.CanReplant) { s.HintsSeen = 4; hint = Words.Hints[4]; }
+            Hud.Hint(hint);
+
+            bulletinIn -= Time.deltaTime;
+            if (bulletinIn > 0 || !Hud.MemoIdle) return;
+            bulletinIn = UnityEngine.Random.Range(80f, 140f);
+            Hud.Memo("Company bulletin", Words.Bulletins[UnityEngine.Random.Range(0, Words.Bulletins.Length)]);
+        }
+    }
+}

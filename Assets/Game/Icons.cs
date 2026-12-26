@@ -1,0 +1,289 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Snowstar.Core;
+
+namespace Snowstar
+{
+    /// <summary>Small pictures for the interface, rendered once from real models far below the village.</summary>
+    public static class Icons
+    {
+        const int Size = 256;
+
+        static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
+        static Vector2 P(float r, float y) { return new Vector2(r, y); }
+        static Quaternion R(float x, float y, float z) { return Quaternion.Euler(x, y, z); }
+
+        public static Texture2D[] Render(Mesh[] meshes)
+        {
+            Transform studio = Kit.Group("Icon studio", null, new Vector3(0, -3000, 0));
+            var camera = Kit.Group("Icon camera", studio).gameObject.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.clear;
+            camera.fieldOfView = 20;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 30;
+            camera.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+            Light(new Vector3(-3, 4, -4), new Color(1, 0.9f, 0.78f), 42);
+            Light(new Vector3(4, 1, -3), new Color(0.6f, 0.78f, 1), 20);
+            Light(new Vector3(1, 3, 4), Color.white, 30);
+            var target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 8 };
+            var result = new Texture2D[meshes.Length];
+            for (int i = 0; i < meshes.Length; i++)
+            {
+                Transform model = Kit.Make("Icon", meshes[i], studio);
+                Bounds b = meshes[i].bounds;
+                camera.transform.localRotation = R(20, -28, 0);
+                camera.transform.localPosition = b.center + camera.transform.localRotation * Vector3.back * b.extents.magnitude * 4.5f;
+                var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
+                RenderPipeline.SubmitRenderRequest(camera, request);
+                RenderTexture.active = target;
+                result[i] = new Texture2D(Size, Size, TextureFormat.RGBA32, true);
+                result[i].ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+                result[i].Apply();
+                RenderTexture.active = null;
+                // Destroy waits until the end of the frame, and the next icon is rendered before that.
+                model.gameObject.SetActive(false);
+            }
+            target.Release();
+            Object.Destroy(studio.gameObject);
+            studio.gameObject.SetActive(false);
+            return result;
+
+            void Light(Vector3 at, Color colour, float intensity)
+            {
+                var l = Kit.Group("Icon light", studio, at).gameObject.AddComponent<Light>();
+                l.range = 30;
+                l.color = colour;
+                l.intensity = intensity;
+            }
+        }
+
+        /// <summary>The equipment on the order sheet, about 1 unit in size.</summary>
+        public static Mesh Gear(Upgrade u)
+        {
+            var m = new MeshBuilder();
+            switch (u)
+            {
+                case Upgrade.Speed: Boots(m); break;
+                case Upgrade.Density: Gloves(m); break;
+                case Upgrade.Cold: Thermos(m); break;
+                case Upgrade.Yield: Calculator(m); break;
+                case Upgrade.Magnet: Grabber(m); break;
+                case Upgrade.StartSize: BoxedSnowball(m); break;
+                case Upgrade.Gnomes: GnomeHat(m); break;
+                default: Espresso(m); break;
+            }
+            return m.Build(u.ToString());
+        }
+
+        static void Boots(MeshBuilder m)
+        {
+            Paint leather = Paint.Plain(0xC98A3C, 0.45f), rubber = Paint.Plain(0x2A2D36, 0.3f), lace = Paint.Plain(0xF1E9D6);
+            foreach (int s in new[] { -1, 1 })
+            {
+                m.At(V(s * 0.2f, 0, s * 0.06f), R(0, s * 7, 0));
+                m.Box(V(0, 0.05f, -0.06f), V(0.3f, 0.1f, 0.68f), rubber, 0.045f);
+                for (int i = 0; i < 5; i++) m.Box(V(0, 0.015f, 0.2f - i * 0.13f), V(0.31f, 0.05f, 0.05f), rubber, 0.012f);
+                m.Ball(V(0, 0.15f, -0.22f), V(0.14f, 0.13f, 0.2f), leather, 3);
+                m.Lathe(V(0, 0.08f, 0.12f), new[] { P(0.13f, 0), P(0.15f, 0.08f), P(0.14f, 0.3f), P(0.155f, 0.48f), P(0.17f, 0.5f), P(0.175f, 0.56f), P(0.15f, 0.58f), P(0.13f, 0.5f) }, leather, 24);
+                m.Lathe(V(0, 0.56f, 0.12f), new[] { P(0.15f, 0), P(0.19f, 0.03f), P(0.19f, 0.08f), P(0.15f, 0.11f), P(0.12f, 0.08f) }, Paint.Wool(0xEDE4D2), 24);
+                for (int i = 0; i < 5; i++)
+                {
+                    float y = 0.24f + i * 0.072f, z = -0.07f + i * 0.021f;
+                    m.Tube(new[] { V(-0.07f, y, z), V(0, y + 0.025f, z - 0.03f), V(0.07f, y, z) }, 0.012f, 0.012f, lace, 6);
+                }
+                m.Tube(new[] { V(0, 0.55f, -0.04f), V(0.08f, 0.6f, -0.08f), V(0.1f, 0.5f, -0.09f), V(0, 0.55f, -0.04f), V(-0.08f, 0.6f, -0.08f), V(-0.1f, 0.5f, -0.09f), V(0, 0.55f, -0.04f) }, 0.011f, 0.011f, lace, 6);
+            }
+        }
+
+        static void Gloves(MeshBuilder m)
+        {
+            foreach (int s in new[] { -1, 1 })
+            {
+                m.At(V(s * 0.25f, 0.05f, s * 0.04f), R(0, 0, s * -9));
+                Paint cloth = Paint.Wool(0xB3262E), palm = Paint.Plain(0xE9A63B, 0.4f);
+                m.Ball(V(0, 0.36f, 0), V(0.19f, 0.2f, 0.1f), cloth, 3).Ball(V(0, 0.36f, -0.035f), V(0.16f, 0.17f, 0.08f), palm, 3);
+                for (int f = 0; f < 4; f++)
+                {
+                    float x = -0.135f + f * 0.09f, h = 0.22f - Mathf.Abs(f - 1.4f) * 0.035f;
+                    m.Tube(new[] { V(x, 0.46f, 0), V(x * 1.1f, 0.5f + h * 0.6f, -0.01f), V(x * 1.14f, 0.5f + h, -0.03f) }, 0.05f, 0.043f, cloth, 14);
+                    m.Tube(new[] { V(x * 1.05f, 0.5f, -0.02f), V(x * 1.14f, 0.5f + h * 0.95f, -0.045f) }, 0.036f, 0.032f, palm, 10, 3);
+                }
+                m.Tube(new[] { V(s * -0.13f, 0.27f, 0), V(s * -0.24f, 0.36f, -0.02f), V(s * -0.28f, 0.48f, -0.04f) }, 0.062f, 0.05f, cloth, 14);
+                m.Lathe(V(0, 0, 0), new[] { P(0.14f, 0), P(0.17f, 0.01f), P(0.175f, 0.04f), P(0.15f, 0.06f), P(0.165f, 0.09f), P(0.145f, 0.12f), P(0.16f, 0.15f), P(0.14f, 0.18f), P(0.15f, 0.26f) }, Paint.Wool(0x2A3A63), 24);
+            }
+        }
+
+        static void Thermos(MeshBuilder m)
+        {
+            Paint steel = Paint.Steel(0xB9C0CC), body = Paint.Enamel(0x1E6B66);
+            m.Lathe(V(0, 0, 0), new[] { P(0, 0), P(0.19f, 0), P(0.21f, 0.02f), P(0.21f, 0.08f), P(0.2f, 0.09f) }, steel, 32);
+            m.Lathe(V(0, 0.09f, 0), new[] { P(0.2f, 0), P(0.205f, 0.02f), P(0.205f, 0.5f), P(0.2f, 0.56f), P(0.15f, 0.65f), P(0.14f, 0.7f) }, body, 32);
+            m.Lathe(V(0, 0.77f, 0), new[] { P(0.145f, 0), P(0.17f, 0.01f), P(0.175f, 0.03f), P(0.16f, 0.23f), P(0.14f, 0.26f), P(0, 0.265f) }, steel, 32);
+            m.Lathe(V(0, 0.3f, 0), new[] { P(0.206f, 0), P(0.209f, 0.01f), P(0.209f, 0.2f), P(0.206f, 0.21f) }, Paint.Plain(0xF1E9D6), 32);
+            m.Tube(new[] { V(0.2f, 0.6f, 0), V(0.34f, 0.58f, 0), V(0.36f, 0.4f, 0), V(0.32f, 0.24f, 0), V(0.2f, 0.2f, 0) }, 0.028f, 0.028f, Paint.Plain(0x2A2D36, 0.4f), 12);
+            for (int i = 0; i < 3; i++) m.Box(V(0, 0.4f, -0.209f), V(0.17f, 0.022f, 0.01f), Paint.Plain(0x3F8FD6), 0.002f, R(0, 0, i * 60));
+        }
+
+        static void Calculator(MeshBuilder m)
+        {
+            m.At(default, R(-24, 0, 0));
+            m.Box(V(0, 0.45f, 0), V(0.62f, 0.9f, 0.12f), Paint.Plain(0xE7D9B8, 0.45f), 0.05f);
+            m.Box(V(0, 0.74f, -0.055f), V(0.5f, 0.18f, 0.04f), Paint.Plain(0x2A2D36, 0.7f), 0.015f);
+            for (int i = 0; i < 4; i++) m.Box(V(0.17f - i * 0.1f, 0.74f, -0.076f), V(0.06f, 0.1f, 0.006f), Paint.Light(0x7DF0A8, 1.6f), 0.002f);
+            for (int y = 0; y < 4; y++)
+                for (int x = 0; x < 4; x++)
+                    m.Box(V(-0.19f + x * 0.127f, 0.12f + y * 0.127f, -0.07f), V(0.1f, 0.1f, 0.06f), Paint.Plain(x == 3 ? y == 0 ? 0xB3262E : 0xD9772B : 0x4A5063, 0.5f), 0.02f);
+            m.Tube(new[] { V(-0.25f, 0.88f, 0.02f), V(-0.24f, 1.02f, 0.05f), V(-0.1f, 1.13f, -0.02f), V(0.06f, 1.2f, 0.06f) }, 0.004f, 0.004f, Paint.Plain(0xF7F4EA), 4);
+            m.Box(V(0, 0.99f, 0.05f), V(0.4f, 0.26f, 0.006f), Paint.Plain(0xF7F4EA, 0.1f), 0, R(-14, 0, 0));
+            for (int i = 0; i < 3; i++) m.Box(V(-0.03f, 0.96f + i * 0.05f, 0.038f + i * 0.012f), V(0.26f - i * 0.05f, 0.012f, 0.006f), Paint.Plain(0xB3262E), 0, R(-14, 0, 0));
+        }
+
+        static void Grabber(MeshBuilder m)
+        {
+            m.At(V(0, 0.1f, 0), R(0, 0, -38));
+            Paint red = Paint.Enamel(0xB3262E), steel = Paint.Steel(0xB9C0CC);
+            m.Cylinder(V(0, 0.05f, 0), 0.05f, 0.05f, 0.4f, red, 18).Cylinder(V(0, 0.43f, 0), 0.037f, 0.037f, 0.32f, steel, 18).Cylinder(V(0, 0.73f, 0), 0.026f, 0.026f, 0.2f, steel, 18);
+            m.Tube(new[] { V(0, 0.1f, 0), V(0.02f, -0.05f, 0), V(0.05f, -0.2f, 0) }, 0.062f, 0.055f, Paint.Plain(0x2A2D36, 0.3f), 14);
+            m.Tube(new[] { V(0.05f, 0.06f, 0), V(0.17f, 0, 0), V(0.18f, -0.12f, 0) }, 0.02f, 0.016f, steel, 10);
+            m.Ball(V(0, 0.95f, 0), 0.062f, red, 3);
+            for (int i = 0; i < 3; i++)
+            {
+                Quaternion q = R(0, i * 120 + 30, 0);
+                m.Tube(new[] { V(0, 0.96f, 0), V(0, 1, 0) + q * V(0, 0, 0.13f), V(0, 1.13f, 0) + q * V(0, 0, 0.16f), V(0, 1.25f, 0) + q * V(0, 0, 0.06f) }, 0.028f, 0.018f, steel, 10);
+                m.Ball(V(0, 1.25f, 0) + q * V(0, 0, 0.06f), 0.034f, Paint.Plain(0xE9A63B, 0.3f), 2);
+            }
+        }
+
+        static void BoxedSnowball(MeshBuilder m)
+        {
+            Paint card = Paint.Plain(0xB98B5A, 0.15f);
+            m.Box(V(0, 0.03f, 0), V(0.8f, 0.04f, 0.8f), card, 0.008f);
+            foreach (int s in new[] { -1, 1 })
+            {
+                m.Box(V(s * 0.39f, 0.2f, 0), V(0.03f, 0.36f, 0.8f), card, 0.008f).Box(V(0, 0.2f, s * 0.39f), V(0.8f, 0.36f, 0.03f), card, 0.008f);
+                m.Box(V(s * 0.52f, 0.34f, 0), V(0.3f, 0.025f, 0.78f), card, 0.008f, R(0, 0, s * -32));
+            }
+            m.Box(V(0, 0.2f, -0.408f), V(0.5f, 0.14f, 0.01f), Paint.Plain(0xB3262E, 0.4f), 0.002f);
+            m.Ball(V(0, 0.42f, 0), 0.35f, Paint.Snow().Scaled(2), 5, 0.05f, 3);
+        }
+
+        static void GnomeHat(MeshBuilder m)
+        {
+            m.Ball(V(0, 0.32f, -0.02f), V(0.27f, 0.25f, 0.24f), Paint.Plain(0xE8B08C, 0.35f), 4);
+            m.Ball(V(0, 0.33f, -0.27f), V(0.085f, 0.08f, 0.08f), Paint.Plain(0xE08F72, 0.4f), 3);
+            for (int i = -3; i <= 3; i++)
+                m.Tube(new[] { V(i * 0.075f, 0.28f, -0.17f), V(i * 0.085f, 0.1f, -0.25f), V(i * 0.045f, -0.1f + Mathf.Abs(i) * 0.05f, -0.21f) }, 0.085f, 0.03f, Paint.Wool(0xF1ECE2), 12);
+            foreach (int s in new[] { -1, 1 }) m.Ball(V(s * 0.1f, 0.43f, -0.225f), V(0.024f, 0.032f, 0.02f), Paint.Plain(0x23252C, 0.9f), 2);
+            m.Lathe(V(0, 0.46f, 0), new[] { P(0.24f, -0.01f), P(0.31f, 0), P(0.32f, 0.05f), P(0.29f, 0.09f), P(0.24f, 0.08f) }, Paint.Plaid(0xF1E4D0), 28);
+            m.Tube(new[] { V(0, 0.5f, 0), V(0, 0.68f, 0.01f), V(0.04f, 0.9f, 0.03f), V(0.2f, 1.02f, 0.02f), V(0.36f, 0.94f, -0.02f) }, 0.25f, 0.035f, Paint.Wool(0xB3262E), 22, 6);
+            m.Ball(V(0.39f, 0.9f, -0.03f), 0.08f, Paint.Wool(0xF1ECE2), 3, 0.1f, 6);
+        }
+
+        static void Espresso(MeshBuilder m)
+        {
+            Paint china = Paint.Plain(0xF4EFE4, 0.8f);
+            m.Lathe(default, new[] { P(0, 0.01f), P(0.2f, 0), P(0.38f, 0.04f), P(0.44f, 0.075f), P(0.43f, 0.09f), P(0.24f, 0.05f), P(0, 0.04f) }, china, 40);
+            m.Lathe(V(0, 0.05f, 0), new[] { P(0.13f, 0), P(0.15f, 0.02f), P(0.22f, 0.12f), P(0.27f, 0.3f), P(0.285f, 0.4f), P(0.275f, 0.41f), P(0.26f, 0.39f), P(0.24f, 0.3f) }, china, 40);
+            m.Lathe(V(0, 0.2f, 0), new[] { P(0.238f, 0), P(0.262f, 0.07f), P(0.264f, 0.075f), P(0.24f, 0.005f) }, Paint.Plain(0xB3262E, 0.7f), 40);
+            m.Cylinder(V(0, 0.36f, 0), 0.25f, 0.255f, 0.05f, Paint.Plain(0x3A1F12, 0.85f), 40, null, 0);
+            m.Lathe(V(0, 0.411f, 0), new[] { P(0.19f, 0), P(0.254f, 0.002f) }, Paint.Plain(0xB57A3E, 0.5f), 40);
+            m.Tube(new[] { V(0.25f, 0.38f, 0), V(0.4f, 0.38f, 0), V(0.4f, 0.2f, 0), V(0.23f, 0.17f, 0) }, 0.03f, 0.026f, china, 12);
+            for (int i = 0; i < 3; i++) m.Tube(new[] { V(-0.1f + i * 0.1f, 0.47f, 0), V(-0.06f + i * 0.1f, 0.6f, 0), V(-0.13f + i * 0.1f, 0.72f, 0), V(-0.08f + i * 0.1f, 0.85f - i % 2 * 0.06f, 0) }, 0.018f, 0.004f, Paint.Light(0xDDE6F2, 0.7f), 8);
+            m.Tube(new[] { V(-0.36f, 0.1f, -0.2f), V(-0.12f, 0.11f, -0.32f), V(0.1f, 0.1f, -0.33f) }, 0.013f, 0.02f, Paint.Steel(0xC9CFD9), 8);
+        }
+
+        /// <summary>One model per ornament for the offer cards. Same order as the Ornament enum.</summary>
+        public static Mesh Trinket(Ornament o)
+        {
+            var m = new MeshBuilder();
+            Paint gold = Paint.Steel(0xE0B050), red = Paint.Plain(0xC22F38, 0.85f), white = Paint.Plain(0xF4EFE4, 0.6f);
+            switch (o)
+            {
+                case Ornament.Bauble:
+                    m.Ball(default, 0.4f, red, 5);
+                    m.Lathe(default, new[] { P(0.392f, -0.09f), P(0.41f, -0.08f), P(0.42f, 0.08f), P(0.392f, 0.09f) }, gold, 48);
+                    for (int i = 0; i < 12; i++) m.Ball(R(0, i * 30, 0) * V(0, 0, 0.42f), 0.035f, white, 2);
+                    m.Cylinder(V(0, 0.38f, 0), 0.09f, 0.08f, 0.1f, gold, 20);
+                    break;
+                case Ornament.Tinsel:
+                    var turn = new Vector3[25];
+                    for (int i = 0; i < 25; i++) turn[i] = R(0, i * 45, 0) * V(0, i * 0.035f - 0.42f, 0.36f - i * 0.011f);
+                    m.Tube(turn, 0.03f, 0.02f, gold, 6, 3);
+                    for (int i = 0; i < 300; i++)
+                    {
+                        float t = i / 300f * 24;
+                        int k = Mathf.Min(23, (int)t);
+                        Vector3 at = Vector3.Lerp(turn[k], turn[k + 1], t - k), way = R(i * 77, i * 137, 0) * Vector3.up * 0.1f;
+                        m.Tube(new[] { at, at + way }, 0.01f, 0.003f, i % 3 == 0 ? red : gold, 4, 1);
+                    }
+                    break;
+                case Ornament.CandyCane:
+                    for (int i = 0; i < 22; i++)
+                    {
+                        float a = i / 21f, b = (i + 1) / 21f;
+                        m.Tube(new[] { Cane(a), Cane((a + b) / 2), Cane(b) }, 0.085f, 0.085f, i % 2 == 0 ? red : white, 18, 3);
+                    }
+                    m.Ball(V(-0.15f, -0.06f, -0.09f), 0.07f, Paint.Plain(0x1E6B4A, 0.6f), 3);
+                    foreach (int s in new[] { -1, 1 }) m.Ball(V(-0.15f + s * 0.13f, -0.05f, -0.09f), V(0.12f, 0.075f, 0.04f), Paint.Plain(0x1E6B4A, 0.6f), 3, 0, 1, R(0, 0, s * 20));
+                    break;
+                case Ornament.Bell:
+                    m.Lathe(V(0, -0.35f, 0), new[] { P(0.36f, 0.03f), P(0.44f, 0), P(0.46f, 0.03f), P(0.38f, 0.12f), P(0.31f, 0.3f), P(0.28f, 0.5f), P(0.18f, 0.65f), P(0, 0.7f) }, gold, 48);
+                    m.Ball(V(0, -0.36f, 0), 0.1f, Paint.Steel(0x8A6A32), 3);
+                    m.Tube(new[] { V(-0.07f, 0.34f, 0), V(-0.05f, 0.47f, 0), V(0.05f, 0.47f, 0), V(0.07f, 0.34f, 0) }, 0.025f, 0.025f, gold, 10);
+                    foreach (int s in new[] { -1, 1 }) m.Ball(V(s * 0.17f, 0.36f, -0.08f), V(0.17f, 0.09f, 0.05f), red, 3, 0, 1, R(0, 0, s * 25));
+                    break;
+                case Ornament.Icicle:
+                    foreach (Vector3 c in new[] { V(0, 0.85f, 0), V(-0.17f, 0.55f, 0.03f), V(0.17f, 0.62f, 0.02f) })
+                        m.Lathe(V(c.x, 0.4f - c.y, c.z), new[] { P(0, 0), P(0.03f, c.y * 0.25f), P(0.055f, c.y * 0.5f), P(0.075f, c.y * 0.75f), P(0.11f, c.y) }, Paint.Ice(0xBFE2F5), 12);
+                    m.Ball(V(0, 0.42f, 0), V(0.34f, 0.1f, 0.14f), Paint.Snow().Scaled(3), 3, 0.1f);
+                    break;
+                case Ornament.Gingerbread:
+                    Paint dough = Paint.Plain(0xA9683A, 0.15f), icing = Paint.Plain(0xFBF6EA, 0.5f);
+                    m.Ball(V(0, 0.27f, 0), V(0.2f, 0.19f, 0.07f), dough, 4).Ball(V(0, -0.05f, 0), V(0.19f, 0.24f, 0.075f), dough, 4);
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        m.Tube(new[] { V(s * 0.12f, 0.06f, 0), V(s * 0.34f, 0.03f, 0) }, 0.08f, 0.075f, dough, 16, 2).Tube(new[] { V(s * 0.09f, -0.2f, 0), V(s * 0.15f, -0.42f, 0) }, 0.09f, 0.08f, dough, 16, 2);
+                        m.Ball(V(s * 0.07f, 0.31f, -0.07f), 0.018f, icing, 2);
+                        m.Tube(new[] { V(s * 0.36f, 0.09f, -0.055f), V(s * 0.33f, 0.03f, -0.08f), V(s * 0.36f, -0.03f, -0.055f) }, 0.01f, 0.01f, icing, 6).Tube(new[] { V(s * 0.08f, -0.42f, -0.06f), V(s * 0.15f, -0.4f, -0.085f), V(s * 0.21f, -0.42f, -0.06f) }, 0.01f, 0.01f, icing, 6);
+                    }
+                    m.Tube(new[] { V(-0.08f, 0.22f, -0.07f), V(0, 0.19f, -0.075f), V(0.08f, 0.22f, -0.07f) }, 0.01f, 0.01f, icing, 6);
+                    m.Slab(V(0, 0.03f, -0.085f), new[] { P(-0.03f, 0.05f), P(0.03f, 0.05f), P(0.05f, -0.13f), P(0, -0.19f), P(-0.05f, -0.13f) }, 0.015f, red, 0.004f);
+                    break;
+                case Ornament.PaperFlake:
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Quaternion q = R(0, 0, i * 60);
+                        m.Box(q * V(0, 0.22f, 0), V(0.05f, 0.46f, 0.03f), white, 0.01f, q);
+                        foreach (int s in new[] { -1, 1 })
+                        {
+                            m.Box(q * V(s * 0.07f, 0.3f, 0), V(0.04f, 0.18f, 0.028f), white, 0.01f, q * R(0, 0, s * -48));
+                            m.Box(q * V(s * 0.05f, 0.17f, 0), V(0.035f, 0.13f, 0.028f), white, 0.01f, q * R(0, 0, s * -48));
+                        }
+                        m.Ball(q * V(0, 0.46f, 0), 0.035f, Paint.Light(0xBFE2F5, 1.2f), 2);
+                    }
+                    break;
+                default:
+                    m.Cylinder(V(0, -0.22f, 0), 0.075f, 0.075f, 0.44f, white, 20);
+                    m.Lathe(V(0, -0.06f, 0), new[] { P(0.08f, -0.06f), P(0.28f, -0.03f), P(0.3f, 0), P(0.27f, 0.01f), P(0.08f, -0.02f) }, gold, 28);
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        m.Lathe(V(0, s * 0.28f, 0), new[] { P(0.055f, -0.02f), P(0.06f, 0.03f), P(0.03f, 0.12f), P(0, 0.2f) }, Paint.Light(0xFFB04A, 4), 14, s > 0 ? Quaternion.identity : R(180, 0, 0));
+                        m.Tube(new[] { V(0.07f, s * 0.2f, -0.02f), V(0.085f, s * 0.08f, -0.03f) }, 0.022f, 0.03f, white, 8, 2);
+                    }
+                    break;
+            }
+            return m.Build(o.ToString());
+
+            Vector3 Cane(float t)
+            {
+                t *= 1.5f;
+                if (t < 0.9f) return V(-0.15f, -0.45f + t * 0.75f, 0);
+                float a = (t - 0.9f) / 0.6f * 200 * Mathf.Deg2Rad;
+                return V(-0.15f + 0.17f - Mathf.Cos(a) * 0.17f, 0.225f + Mathf.Sin(a) * 0.17f, 0);
+            }
+        }
+    }
+}

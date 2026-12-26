@@ -1,0 +1,76 @@
+using System;
+using System.Collections.Generic;
+
+namespace Snowstar.Core
+{
+    [Serializable]
+    public class OrnamentChoice
+    {
+        public int A, B, C;
+        public int this[int i] { get { return i == 0 ? A : i == 1 ? B : C; } }
+    }
+
+    /// <summary>Everything that is saved.</summary>
+    [Serializable]
+    public class GameState
+    {
+        public const int CurrentVersion = 2;
+        public static readonly int UpgradeCount = Enum.GetValues(typeof(Upgrade)).Length;
+        public static readonly int OrnamentCount = Enum.GetValues(typeof(Ornament)).Length;
+
+        public int Version = CurrentVersion;
+        public long SavedAtUtcTicks;
+
+        // This run
+        public double Water, Cheer, BestDeposit;
+        public int[] Upgrades = new int[UpgradeCount];
+        public int[] Ornaments = new int[OrnamentCount];
+        public int Milestones;
+        public List<OrnamentChoice> Pending = new List<OrnamentChoice>();
+        public float BallDiameter = Tuning.BaseStartDiameter, BallX, BallZ = -6f;
+        public float PlayerX, PlayerZ = -7.4f;
+
+        // Kept when replanting
+        public int Seeds;
+        public bool Won;
+        public int HintsSeen;
+
+        // Statistics
+        public double PlaySeconds, TotalCheer, BestHeight, WonAtSeconds;
+        public int Replants, PropsAbsorbed;
+        public float BiggestBall;
+
+        /// <summary>Repairs values a damaged or edited file could hold. Returns false when the save is unusable.</summary>
+        public bool Sanitise()
+        {
+            if (Version < 1 || Version > CurrentVersion) return false;
+            if (Upgrades == null || Upgrades.Length < 7 || Upgrades.Length > UpgradeCount) return false;
+            // Saves from before the stamina upgrade are one entry short.
+            Array.Resize(ref Upgrades, UpgradeCount);
+            if (Ornaments == null || Ornaments.Length != OrnamentCount) return false;
+            if (Version == 1) { PlayerX = BallX; PlayerZ = BallZ; Version = CurrentVersion; }
+            if (Pending == null) Pending = new List<OrnamentChoice>();
+            Pending.RemoveAll(c => c == null || !Valid(c.A) || !Valid(c.B) || !Valid(c.C));
+            for (int i = 0; i < UpgradeCount; i++) Upgrades[i] = Clamp(Upgrades[i], 0, Tuning.UpgradeMax[i]);
+            for (int i = 0; i < OrnamentCount; i++) Ornaments[i] = Clamp(Ornaments[i], 0, Tuning.MilestoneHeights.Length);
+            Milestones = Clamp(Milestones, 0, Tuning.MilestoneHeights.Length);
+            Seeds = Math.Max(0, Seeds);
+            HintsSeen = Clamp(HintsSeen, 0, 9);
+            Replants = Math.Max(0, Replants);
+            PropsAbsorbed = Math.Max(0, PropsAbsorbed);
+            Water = Finite(Water); Cheer = Finite(Cheer); BestDeposit = Finite(BestDeposit);
+            PlaySeconds = Finite(PlaySeconds); TotalCheer = Finite(TotalCheer);
+            BestHeight = Finite(BestHeight); WonAtSeconds = Finite(WonAtSeconds);
+            float max = Tuning.RingCap[Tuning.RingCap.Length - 1];
+            // The comparison is false for NaN, so NaN resets too.
+            if (!(BallDiameter >= Tuning.BaseStartDiameter && BallDiameter <= max * 1.5f)) BallDiameter = Tuning.BaseStartDiameter;
+            if (!(Math.Abs(BallX) < 1000f && Math.Abs(BallZ) < 1000f)) { BallX = 0f; BallZ = -6f; }
+            if (!(Math.Abs(PlayerX) < 1000f && Math.Abs(PlayerZ) < 1000f)) { PlayerX = BallX; PlayerZ = BallZ; }
+            return true;
+        }
+
+        static bool Valid(int ornament) { return ornament >= 0 && ornament < OrnamentCount; }
+        static int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+        static double Finite(double v) { return double.IsNaN(v) || double.IsInfinity(v) || v < 0 ? 0 : v; }
+    }
+}
