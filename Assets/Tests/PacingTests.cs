@@ -1,4 +1,5 @@
-using System;
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Snowstar.Core;
 
@@ -27,9 +28,9 @@ public class PacingTests
     {
         for (int ring = 0; ring < Tuning.RingCap.Length; ring++)
         {
-            // Largest prop of the ring must be catchable at or below the ring's cap.
-            Assert.LessOrEqual(Game.RequiredDiameter(LargestTier(ring)), Tuning.RingCap[ring], "ring " + ring);
-            if (ring > 0) Assert.LessOrEqual(Game.RequiredDiameter(SmallestTier(ring)), Tuning.RingCap[ring - 1], "ring " + ring);
+            // The largest prop of the ring must fit at or below the ring's cap, the smallest at the cap before.
+            Assert.LessOrEqual(Sizes(ring).Max() / Tuning.AbsorbRatio, Tuning.RingCap[ring], "ring " + ring);
+            if (ring > 0) Assert.LessOrEqual(Sizes(ring).Min() / Tuning.AbsorbRatio, Tuning.RingCap[ring - 1], "ring " + ring);
         }
     }
 
@@ -59,6 +60,5 @@ public class PacingTests
         Assert.Greater(game.S.PlaySeconds, 1.5 * 3600);
     }
 
-    static int LargestTier(int ring) { int t = 0; foreach (Prop p in new Game(new GameState()).Props) if (p.Ring == ring) t = Math.Max(t, p.Tier); return t; }
-    static int SmallestTier(int ring) { int t = 99; foreach (Prop p in new Game(new GameState()).Props) if (p.Ring == ring) t = Math.Min(t, p.Tier); return t; }
+    static IEnumerable<float> Sizes(int ring) { return new Game(new GameState()).Props.Where(p => p.Ring == ring).Select(p => p.Size); }
 }

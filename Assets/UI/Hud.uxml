@@ -4,7 +4,8 @@
     <ui:VisualElement name="hud" picking-mode="Ignore" class="fill fade">
         <ui:VisualElement name="dot" picking-mode="Ignore" />
         <ui:VisualElement name="order" class="panel" picking-mode="Ignore">
-            <ui:Label text="WORK ORDER" class="caption" />
+            <ui:Label name="order-caption" class="caption" />
+            <ui:Label name="area" />
             <ui:VisualElement class="row base" picking-mode="Ignore">
                 <ui:Label name="height" class="big" />
                 <ui:Label name="goal" class="quiet" />
@@ -32,11 +33,17 @@
         <ui:VisualElement name="keys" picking-mode="Ignore">
             <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="sheet-key" text="Order equipment" /><ui:Label text="Tab" class="cap" /></ui:VisualElement>
             <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="fast-key" /><ui:Label text="Shift" class="cap" /></ui:VisualElement>
-            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label text="Company shuttle, keeps 70%" /><ui:Label text="R" class="cap" /></ui:VisualElement>
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="shuttle-key" /><ui:Label text="R" class="cap" /></ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="marker" picking-mode="Ignore">
+            <ui:VisualElement name="marker-arrow" picking-mode="Ignore" />
+            <ui:VisualElement name="marker-ball" picking-mode="Ignore" />
+            <ui:Label name="marker-text" picking-mode="Ignore" />
         </ui:VisualElement>
         <ui:VisualElement name="prompt" class="row" picking-mode="Ignore">
             <ui:VisualElement class="mouse" picking-mode="Ignore"><ui:VisualElement class="mouse-left" picking-mode="Ignore" /></ui:VisualElement>
-            <ui:Label text="Hold to push" />
+            <ui:Label name="prompt-text" />
+            <ui:VisualElement name="prompt-fill" picking-mode="Ignore" />
         </ui:VisualElement>
         <ui:VisualElement name="bottom" picking-mode="Ignore">
             <ui:Label name="hint" picking-mode="Ignore" />
@@ -46,6 +53,10 @@
             <ui:Label name="memo-text" />
         </ui:VisualElement>
     </ui:VisualElement>
+    <ui:VisualElement name="scene" picking-mode="Ignore" class="fill fade">
+        <ui:VisualElement class="strip top" picking-mode="Ignore" />
+        <ui:VisualElement class="strip bottom" picking-mode="Ignore"><ui:Label text="Space to skip" class="quiet" /></ui:VisualElement>
+    </ui:VisualElement>
     <ui:VisualElement name="title" class="fill screen fade">
         <ui:VisualElement name="title-shade" picking-mode="Ignore" />
         <ui:VisualElement name="title-card" class="rise">
@@ -53,13 +64,14 @@
             <ui:Label name="tagline" text="A heartwarming tale of quarterly growth" />
             <ui:Button name="continue" text="Continue" class="line" />
             <ui:Button name="new" text="New game" class="line" />
+            <ui:Button name="load" text="Load game" class="line" />
             <ui:Button name="title-settings" text="Settings" class="line" />
             <ui:Button name="quit" text="Quit" class="line" />
             <ui:Label name="legal" text="Merrily Incorporated. All joy reserved." />
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="sheet" class="fill screen shade fade">
-        <ui:VisualElement class="paper wide rise">
+        <ui:VisualElement class="paper broad rise">
             <ui:VisualElement class="row letterhead">
                 <ui:Label text="MERRILY INCORPORATED" />
                 <ui:Label text="Form 12-B, in triplicate" />
@@ -101,9 +113,20 @@
             <ui:Slider name="sound" label="Sound" low-value="0" high-value="1" />
             <ui:Slider name="sensitivity" label="Mouse sensitivity" low-value="0.2" high-value="3" />
             <ui:Slider name="fov" label="Field of view" low-value="60" high-value="100" />
-            <ui:Toggle name="motion" label="Camera motion" />
+            <ui:Toggle name="motion" label="Camera motion and blur" />
             <ui:Toggle name="fullscreen" label="Fullscreen" />
             <ui:Button name="settings-close" text="Done" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="slots" class="fill screen shade fade">
+        <ui:VisualElement class="paper wide rise">
+            <ui:VisualElement class="row letterhead">
+                <ui:Label text="MERRILY INCORPORATED" />
+                <ui:Label text="Personnel archive, three drawers" />
+            </ui:VisualElement>
+            <ui:Label name="slots-title" class="heading" />
+            <ui:VisualElement name="slot-cards" class="row" />
+            <ui:VisualElement class="row slots-bottom"><ui:Button name="slots-close" text="Back" class="plain" /></ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="dialog" class="fill screen shade fade">

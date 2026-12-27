@@ -28,7 +28,17 @@ namespace Snowstar
                 case 7: Shed(m); break;
                 case 8: Cottage(m); break;
                 case 9: Church(m); break;
-                default: PineHill(m); break;
+                case 10: PineHill(m); break;
+                case 11: Clutter.PineCone(m); break;
+                case 12: Clutter.Bauble(m); break;
+                case 13: Clutter.Mug(m); break;
+                case 14: Clutter.CandyCane(m); break;
+                case 15: Gift(m, V(0.78f, 0.62f, 0.7f), DarkRed, Gold); break;
+                case 16: Clutter.Lantern(m); break;
+                case 17: Clutter.TrafficCone(m); break;
+                case 18: Clutter.Nutcracker(m); break;
+                case 19: Clutter.OfficeChair(m); break;
+                default: Clutter.FilingCabinet(m); break;
             }
             return m.Build(Tuning.TierNames[tier]);
         }

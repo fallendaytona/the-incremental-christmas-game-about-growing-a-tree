@@ -228,3 +228,7 @@ All three findings are about code that did not yet follow the plan, so the plan 
 - R6-3 low, unchecked save fields: clamped on load; test extended.
 
 The user had already asked for the build to start. The final inspection checks the plan and the code together.
+
+## After round 6: the user played a build and sent a list of changes
+
+They are listed in the plan under "Confirmed by the user". The rules changed the most: push only, balls made by hand and used up by selling, growth by rolling, patrolling fires that can be doused, props that can be kicked and shoved, eight more upgrades. No new plan review was run, because the user asked for the changes directly; the final inspection covers them.

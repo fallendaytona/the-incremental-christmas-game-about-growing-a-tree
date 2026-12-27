@@ -4,9 +4,12 @@ using Snowstar.Core;
 
 namespace Snowstar
 {
-    /// <summary>The village itself: ground, things to absorb, fires and lights. It never changes the rules' state.</summary>
+    /// <summary>The village itself: ground, things to absorb, signs and lights. It never changes the rules' state.</summary>
     public class WorldView : MonoBehaviour
     {
+        /// <summary>How a prop rocks, spins and hops after a knock.</summary>
+        struct Rock { public bool Active; public Spring X, Z, Spin, Hop; public float Yaw; }
+
         class Lamp { public Light Light; public float Intensity, Reach; public bool Fire; }
 
         public BallView Ball { get; private set; }
@@ -18,9 +21,18 @@ namespace Snowstar
         MeshRenderer[] props;
         float[] pop;
         bool[] marked;
-        ParticleSystem fire, smoke;
-        readonly List<Transform> signs = new List<Transform>();
-        float fireTime;
+        Rock[] rocks;
+        /// <summary>A board on two hinges in the snow. Angle is how far it has fallen back, in degrees; negative is forwards.</summary>
+        class Sign
+        {
+            public Transform Board;
+            public TextMesh Text;
+            public float Size, Yaw, Angle, Speed, Twist, TwistSpeed, Lying;
+            public bool Fresh;
+        }
+
+        readonly List<Sign> signs = new List<Sign>();
+        int nextBoard;
 
         public void Build()
         {
@@ -40,13 +52,12 @@ namespace Snowstar
                     AddSign(board, ring, Quaternion.Euler(0, side * 90, 0) * new Vector3(Models.Width(r, side) + size * 1.6f + 0.6f, 0, r), side * 90 + 12, size);
                 }
             for (int tier = 0; tier < Tuning.TierNames.Length; tier++) tierMeshes.Add(Models.Prop(tier));
-            fire = Kit.Particles("Flames", transform, Kit.Glow, 1200);
-            smoke = Kit.Particles("Smoke", transform, Kit.Soft, 600);
             Ball = new GameObject("Snowball").AddComponent<BallView>();
             Ball.transform.SetParent(transform);
             Ball.Build();
         }
 
+        /// <summary>Places a sign with its first text.</summary>
         void AddSign(Mesh board, int text, Vector3 at, float yaw, float size)
         {
             Transform sign = Kit.Make("Sign", board, transform, at);
@@ -61,7 +72,7 @@ namespace Snowstar
             letters.text = Words.Signs[text];
             Kit.Ink.mainTexture = Kit.Letters.material.mainTexture;
             letters.GetComponent<MeshRenderer>().sharedMaterial = Kit.Ink;
-            signs.Add(sign);
+            signs.Add(new Sign { Board = sign, Text = letters, Size = size, Yaw = yaw });
         }
 
         public Mesh TierMesh(int tier) { return tierMeshes[tier]; }
@@ -86,8 +97,10 @@ namespace Snowstar
             game = g;
             if (props == null) BuildProps();
             g.Absorbed += i => props[i].enabled = false;
-            g.PropReturned += i => { props[i].enabled = true; pop[i] = 0; };
+            g.PropReturned += i => { Settle(i); props[i].enabled = true; pop[i] = 0; };
+            g.Shoved += Knock;
             Ball.Snap(g.S);
+            nextBoard = Random.Range(0, Words.Boards.Length);
             Refresh();
         }
 
@@ -97,9 +110,137 @@ namespace Snowstar
             for (int i = 0; i < props.Length; i++)
             {
                 props[i].enabled = game.Props[i].Present;
+                Settle(i);
                 pop[i] = 1;
                 props[i].transform.localScale = Vector3.one * game.Props[i].Size;
             }
+        }
+
+        /// <summary>
+        /// Follows a prop that was kicked or shoved. Small round things roll, the rest skids, rocks and settles.
+        /// Knocks come from the rules' Shoved event, so everything reacts, even what is too heavy to move.
+        /// </summary>
+        void Move(int i, Frame f)
+        {
+            Prop p = game.Props[i];
+            Transform t = props[i].transform;
+            Vector3 from = t.localPosition, to = new Vector3(p.X, 0, p.Z), way = to - from;
+            Rock k = rocks[i];
+            bool moved = way.sqrMagnitude > 1e-8f;
+            if (!moved && !k.Active) return;
+            k.Active = true;
+            rocks[i] = k;
+            bool jumped = way.sqrMagnitude > 9;
+            if (!p.Present || jumped) { t.localPosition = to; if (jumped) Settle(i); return; }
+            float dt = f.Dt;
+            Vector3 place = Vector3.Lerp(from, to, Kit.Damp(30, dt)), step = place - from;
+            Quaternion turn = t.localRotation;
+            if (moved && Rolls(p.Tier))
+            {
+                turn = Quaternion.AngleAxis(step.magnitude / (p.Size * 0.45f) * Mathf.Rad2Deg, Vector3.Cross(Vector3.up, step).normalized) * turn;
+                k.Hop.To(0, 3, 0.4f, dt);
+                place.y = Mathf.Max(0, k.Hop.Value) + (1 - Mathf.Abs((turn * Vector3.up).y)) * p.Size * 0.18f;
+                rocks[i] = k;
+            }
+            else if (!Rolls(p.Tier))
+            {
+                float heavy = Mathf.Clamp(3.4f / Mathf.Sqrt(Mathf.Max(0.3f, p.Size)), 0.9f, 4.5f);
+                k.X.To(0, heavy, 0.16f, dt);
+                k.Z.To(0, heavy, 0.16f, dt);
+                k.Spin.Velocity *= Mathf.Exp(-2.5f * dt);
+                k.Yaw += k.Spin.Velocity * dt;
+                k.Hop.To(0, heavy, 0.35f, dt);
+                turn = Quaternion.Euler(k.X.Value, 0, k.Z.Value) * Quaternion.Euler(0, p.Yaw + k.Yaw, 0);
+                place.y = Mathf.Max(0, k.Hop.Value) + (Mathf.Abs(k.X.Value) + Mathf.Abs(k.Z.Value)) * Mathf.Deg2Rad * p.Size * 0.3f;
+                rocks[i] = k;
+            }
+            t.localPosition = place;
+            t.localRotation = turn;
+            bool calm = !moved && Mathf.Abs(k.X.Velocity) + Mathf.Abs(k.Z.Velocity) < 0.3f && Mathf.Abs(k.X.Value) + Mathf.Abs(k.Z.Value) < 0.1f && Mathf.Abs(k.Hop.Value) < 0.002f;
+            if (calm) { k.Active = false; rocks[i] = k; }
+        }
+
+        static bool Rolls(int tier) { return tier == 0 || tier == 1 || tier == 11 || tier == 12 || tier == 13; }
+
+        void Knock(int i, float speed)
+        {
+            Prop p = game.Props[i];
+            var way = new Vector3(p.SpeedX, 0, p.SpeedZ);
+            if (way.sqrMagnitude < 0.01f) way = new Vector3(p.X - game.S.BallX, 0, p.Z - game.S.BallZ);
+            way.Normalize();
+            float hit = Mathf.Min(speed / Mathf.Sqrt(Mathf.Max(0.25f, p.Size)), 6);
+            Rock k = rocks[i];
+            k.Active = true;
+            // It leans back over the edge that catches in the snow.
+            k.X.Velocity += -way.z * hit * 60;
+            k.Z.Velocity += way.x * hit * 60;
+            k.Spin.Velocity += Random.Range(-1f, 1f) * hit * 90;
+            k.Hop.Velocity += hit * Mathf.Min(0.6f, p.Size * 0.6f);
+            rocks[i] = k;
+            if (speed > 1) Sound.PlayAt(p.Tier == 2 || p.Tier == 20 || p.Tier == 13 ? "Metal" : p.Size < 0.5f ? "Click" : "Wood", props[i].transform.position, Mathf.Clamp01(0.12f + speed * 0.08f), 1.3f / Mathf.Pow(Mathf.Max(0.3f, p.Size), 0.25f), 2 + p.Size, 0.07f);
+        }
+
+        /// <summary>Back to where the rules have it, standing still.</summary>
+        void Settle(int i)
+        {
+            rocks[i] = new Rock();
+            props[i].transform.localRotation = Quaternion.Euler(0, game.Props[i].Yaw, 0);
+            props[i].transform.localPosition = new Vector3(game.Props[i].X, 0, game.Props[i].Z);
+        }
+
+        /// <summary>Company property is resilient: a sign is knocked flat, bounces, gets up again with a wobble and has something new to say.</summary>
+        void Swing(Sign s, Frame f)
+        {
+            float dt = Mathf.Min(f.Dt, 0.05f);
+            if (dt <= 0) return;
+            Vector3 at = s.Board.position;
+            Quaternion undo = Quaternion.Euler(0, -s.Yaw, 0);
+            Vector3 ball = undo * (new Vector3(f.Ball.x, 0, f.Ball.y) - at), player = undo * (new Vector3(f.Player.x, 0, f.Player.y) - at);
+            float reach = f.Diameter * 0.5f + s.Size * 0.15f;
+            bool under = f.HasBall && Mathf.Abs(ball.x) < f.Diameter * 0.5f + s.Size && Mathf.Abs(ball.z) < reach;
+            if (under)
+            {
+                float side = s.Lying > 0 || Mathf.Abs(s.Angle) > 25 ? Mathf.Sign(s.Angle) : ball.z < 0 ? 1 : -1;
+                float speed = new Vector2(game.VelocityX, game.VelocityZ).magnitude;
+                if (s.Lying <= 0 && Mathf.Abs(s.Speed) < 90)
+                {
+                    s.Speed = side * (160 + speed * 45 / s.Size);
+                    s.TwistSpeed += Mathf.Clamp(ball.x / s.Size, -1, 1) * -60;
+                    Sound.PlayAt("Wood", at, 0.8f, 1.2f / Mathf.Sqrt(s.Size), 3 + s.Size * 2, 0.1f);
+                }
+                s.Speed += side * 500 * dt;
+            }
+            else if (s.Lying > 0) s.Lying -= dt;
+            else
+            {
+                // The springs in its feet pull it upright. They are a little too eager.
+                float pull = 5.5f / Mathf.Sqrt(s.Size);
+                s.Speed += (-s.Angle * pull * pull - s.Speed * pull * 0.34f) * dt;
+                if (Mathf.Abs(player.x) < s.Size && Mathf.Abs(player.z) < 0.45f && Mathf.Abs(s.Speed) < 20) { s.Speed += (player.z < 0 ? 1 : -1) * 130 / s.Size; Sound.PlayAt("Wood", at, 0.35f, 1.5f, 2, 0.2f); }
+            }
+            s.Angle += s.Speed * dt;
+            if (Mathf.Abs(s.Angle) >= 87)
+            {
+                s.Angle = 87 * Mathf.Sign(s.Angle);
+                if (Mathf.Abs(s.Speed) > 60)
+                {
+                    float hit = Mathf.Clamp01(Mathf.Abs(s.Speed) / 400);
+                    s.Speed *= -0.32f;
+                    Sound.PlayAt("Thud", at, 0.3f + 0.6f * hit, 1.1f / Mathf.Sqrt(s.Size), 3 + s.Size * 2, 0.05f);
+                    Effects.Snow.Burst(Mathf.RoundToInt(6 + 14 * hit), at + s.Board.up * s.Size * 1.2f, s.Size * 0.7f, Vector3.up * 0.8f, 0.8f * s.Size, 0.25f * s.Size, 0.9f, Effects.Powder(0.5f));
+                }
+                else s.Speed = 0;
+                s.Lying = 1.1f;
+                s.Fresh = false;
+            }
+            else if (!s.Fresh && Mathf.Abs(s.Angle) > 40 && !under && s.Lying <= 0)
+            {
+                s.Fresh = true;
+                s.Text.text = Words.Boards[nextBoard++ % Words.Boards.Length];
+            }
+            s.TwistSpeed += (-s.Twist * 60 - s.TwistSpeed * 3) * dt;
+            s.Twist += s.TwistSpeed * dt;
+            s.Board.localRotation = Quaternion.Euler(0, s.Yaw + s.Twist, 0) * Quaternion.Euler(s.Angle, 0, 0);
         }
 
         void BuildProps()
@@ -108,6 +249,7 @@ namespace Snowstar
             props = new MeshRenderer[game.Props.Length];
             pop = new float[props.Length];
             marked = new bool[props.Length];
+            rocks = new Rock[props.Length];
             for (int i = 0; i < props.Length; i++)
             {
                 Prop p = game.Props[i];
@@ -119,15 +261,7 @@ namespace Snowstar
                 var lod = t.gameObject.AddComponent<LODGroup>();
                 lod.SetLODs(new[] { new LOD(0.006f, new Renderer[] { props[i] }) });
                 lod.RecalculateBounds();
-                if (p.Tier >= 7) AddLight(Kit.Group("Window light", t, new Vector3(0, 0.3f, -0.62f)).gameObject.AddComponent<Light>(), new Color(1, 0.64f, 0.32f), p.Size * 1.4f, p.Size * 0.7f);
-            }
-            Mesh brazier = Models.Brazier(), heat = Models.HeatRing();
-            foreach (Brazier b in game.Braziers)
-            {
-                var at = new Vector3(b.X, 0, b.Z);
-                Kit.Make("Brazier", brazier, parent, at).localScale = Vector3.one * b.Radius * 0.55f;
-                Kit.Make("Heat ring", heat, parent, at + Vector3.up * 0.02f).localScale = new Vector3(b.Radius, 0.4f, b.Radius);
-                AddLight(Kit.Group("Fire light", parent, at + Vector3.up * b.Radius * 0.7f).gameObject.AddComponent<Light>(), new Color(1, 0.45f, 0.14f), b.Radius * 5, b.Radius * b.Radius * 2.5f, true);
+                if (p.Tier >= 7 && p.Tier <= 9) AddLight(Kit.Group("Window light", t, new Vector3(0, 0.3f, -0.62f)).gameObject.AddComponent<Light>(), new Color(1, 0.64f, 0.32f), p.Size * 1.4f, p.Size * 0.7f);
             }
         }
 
@@ -144,14 +278,7 @@ namespace Snowstar
                 if (on) l.Light.intensity = l.Intensity * Mathf.Clamp01((reach - gap) / 15) * (l.Fire ? 0.85f + 0.3f * Mathf.PerlinNoise(t * 6, i * 7.3f) : 1);
             }
 
-            // Signs fall flat under the ball and get up again. Company property is resilient.
-            foreach (Transform sign in signs)
-            {
-                float size = sign.localScale.x;
-                bool down = (new Vector2(sign.position.x, sign.position.z) - f.Ball).magnitude < f.Diameter * 0.5f + size * 1.1f;
-                Vector3 angles = sign.localEulerAngles;
-                sign.localRotation = Quaternion.Euler(Mathf.Lerp(angles.x, down ? 87 : 0, Kit.Damp(down ? 14 : 3, f.Dt)), angles.y, 0);
-            }
+            foreach (Sign sign in signs) Swing(sign, f);
 
             for (int i = 0; i < props.Length; i++)
             {
@@ -160,33 +287,13 @@ namespace Snowstar
                     pop[i] = Mathf.Min(1, pop[i] + f.Dt * 1.6f);
                     props[i].transform.localScale = Vector3.one * (game.Props[i].Size * Kit.OutBack(pop[i]));
                 }
-                bool can = game.CanAbsorb(i) && (new Vector2(game.Props[i].X, game.Props[i].Z) - f.Ball).magnitude < 14 + f.Diameter * 9;
+                Move(i, f);
+                bool can = f.HasBall && game.CanAbsorb(i) && (new Vector2(game.Props[i].X, game.Props[i].Z) - f.Ball).magnitude < 14 + f.Diameter * 9;
                 if (can == marked[i]) continue;
                 marked[i] = can;
                 props[i].sharedMaterials = can ? outlined : plain;
             }
 
-            Brazier loudest = game.Braziers[0];
-            foreach (Brazier b in game.Braziers)
-                if (Loudness(b) > Loudness(loudest)) loudest = b;
-            Sound.Fire(new Vector3(loudest.X, loudest.Radius * 0.5f, loudest.Z), loudest.Radius * 0.6f);
-            float Loudness(Brazier b) { return b.Radius / Vector3.Distance(new Vector3(b.X, 0, b.Z), f.Eye); }
-
-            fireTime += f.Dt;
-            while (fireTime > 0.04f)
-            {
-                fireTime -= 0.04f;
-                foreach (Brazier b in game.Braziers)
-                {
-                    var foot = new Vector3(b.X, b.Radius * 0.4f, b.Z);
-                    if (Vector3.Distance(foot, f.Eye) > 60 + b.Radius * 12 + height * 3) continue;
-                    float r = b.Radius * 0.55f;
-                    Vector2 at = Random.insideUnitCircle * r * 0.28f;
-                    fire.Spawn(foot + new Vector3(at.x, 0, at.y), Vector3.up * r * Random.Range(1.2f, 2.4f), r * Random.Range(0.3f, 0.55f), Random.Range(0.35f, 0.7f), new Color(1, Random.Range(0.28f, 0.5f), 0.1f, 0.55f));
-                    if (Random.value < 0.18f) fire.Spawn(foot + new Vector3(at.x, r * 0.5f, at.y), new Vector3(Random.Range(-0.5f, 0.5f), 2.4f, Random.Range(-0.5f, 0.5f)) * r, r * 0.05f, 1.6f, new Color(1, 0.6f, 0.2f, 1));
-                    if (Random.value < 0.12f) smoke.Spawn(foot + Vector3.up * r * 1.5f, new Vector3(0.3f, 1, 0.1f) * r, r * 1.3f, 3.5f, new Color(0.28f, 0.28f, 0.36f, 0.12f));
-                }
-            }
         }
     }
 }

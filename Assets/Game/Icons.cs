@@ -35,7 +35,7 @@ namespace Snowstar
                 Transform model = Kit.Make("Icon", meshes[i], studio);
                 Bounds b = meshes[i].bounds;
                 camera.transform.localRotation = R(20, -28, 0);
-                camera.transform.localPosition = b.center + camera.transform.localRotation * Vector3.back * b.extents.magnitude * 4.5f;
+                camera.transform.localPosition = b.center + camera.transform.localRotation * Vector3.back * b.extents.magnitude * 5f;
                 var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
                 RenderPipeline.SubmitRenderRequest(camera, request);
                 RenderTexture.active = target;
@@ -73,9 +73,112 @@ namespace Snowstar
                 case Upgrade.Magnet: Grabber(m); break;
                 case Upgrade.StartSize: BoxedSnowball(m); break;
                 case Upgrade.Gnomes: GnomeHat(m); break;
-                default: Espresso(m); break;
+                case Upgrade.Stamina: Espresso(m); break;
+                case Upgrade.Rolling: StickySnow(m); break;
+                case Upgrade.FireSafety: Extinguisher(m); break;
+                case Upgrade.Steering: SteeringWheel(m); break;
+                case Upgrade.ShuttleCard: Card(m); break;
+                case Upgrade.PettyCash: CashBox(m); break;
+                case Upgrade.JustInTime: Clock(m); break;
+                case Upgrade.Zoning: Stamp(m); break;
+                default: Clipboard(m); break;
             }
             return m.Build(u.ToString());
+        }
+
+        static void StickySnow(MeshBuilder m)
+        {
+            m.Ball(V(0, 0.42f, 0), 0.36f, Paint.Snow().Scaled(2), 5, 0.05f, 3);
+            m.At(V(0.17f, 0.52f, -0.27f), R(-12, -30, 14));
+            m.Lathe(default, new[] { P(0.1f, 0), P(0.17f, 0), P(0.175f, 0.015f), P(0.175f, 0.085f), P(0.17f, 0.1f), P(0.1f, 0.1f), P(0.1f, 0) }, Paint.Plain(0xD9B45B, 0.7f), 40, R(-90, 0, 0));
+            m.Lathe(V(0, 0, -0.002f), new[] { P(0.085f, 0), P(0.1f, 0), P(0.1f, 0.104f), P(0.085f, 0.104f), P(0.085f, 0) }, Paint.Plain(0xB98B5A), 40, R(-90, 0, 0));
+            m.At();
+            m.Tube(new[] { V(0.02f, 0.63f, -0.33f), V(-0.15f, 0.62f, -0.34f), V(-0.28f, 0.52f, -0.27f), V(-0.36f, 0.38f, -0.12f) }, 0.035f, 0.035f, Paint.Plain(0xD9B45B, 0.7f), 8);
+        }
+
+        static void Extinguisher(MeshBuilder m)
+        {
+            Paint red = Paint.Enamel(0xC22F38), black = Paint.Plain(0x2A2D36, 0.4f), steel = Paint.Steel(0xB9C0CC);
+            m.Lathe(default, new[] { P(0, 0.02f), P(0.17f, 0.02f), P(0.2f, 0.05f), P(0.2f, 0.62f), P(0.17f, 0.73f), P(0.07f, 0.79f), P(0.06f, 0.84f) }, red, 36);
+            m.Lathe(V(0, 0.25f, 0), new[] { P(0.201f, 0), P(0.206f, 0.01f), P(0.206f, 0.24f), P(0.201f, 0.25f) }, Paint.Plain(0xF1E9D6, 0.6f), 36);
+            m.Cylinder(V(0, 0.83f, 0), 0.05f, 0.05f, 0.07f, steel, 16).Cylinder(V(0, 0.86f, -0.05f), 0.035f, 0.035f, 0.02f, Paint.Plain(0xF7F4EA), 16, R(-90, 0, 0));
+            m.Tube(new[] { V(0.02f, 0.9f, 0), V(-0.1f, 0.94f, 0), V(-0.2f, 0.91f, 0) }, 0.02f, 0.016f, black, 8).Tube(new[] { V(0.02f, 0.93f, 0), V(-0.09f, 1.02f, 0), V(-0.19f, 1.02f, 0) }, 0.02f, 0.016f, red, 8);
+            m.Tube(new[] { V(0.05f, 0.88f, 0), V(0.2f, 0.92f, 0), V(0.3f, 0.78f, 0), V(0.29f, 0.5f, -0.02f), V(0.27f, 0.34f, -0.03f) }, 0.022f, 0.022f, black, 10);
+            m.Lathe(V(0.27f, 0.34f, -0.03f), new[] { P(0.025f, 0), P(0.035f, -0.05f), P(0.07f, -0.2f), P(0.055f, -0.19f) }, black, 16);
+        }
+
+        static void SteeringWheel(MeshBuilder m)
+        {
+            m.At(V(0, 0.4f, 0), R(-62, 0, 0));
+            Paint wood = Paint.Wood(0x6A4630), steel = Paint.Steel(0xC9CFD9);
+            var rim = new Vector3[25];
+            for (int i = 0; i < 25; i++) rim[i] = R(0, i * 15, 0) * V(0, 0, 0.38f);
+            m.Tube(rim, 0.045f, 0.045f, wood, 14, 2);
+            for (int i = 0; i < 3; i++) m.Tube(new[] { V(0, -0.04f, 0), R(0, 60 + i * 120, 0) * V(0, -0.02f, 0.2f), R(0, 60 + i * 120, 0) * V(0, 0, 0.36f) }, 0.026f, 0.02f, steel, 10);
+            m.Lathe(V(0, -0.06f, 0), new[] { P(0.05f, -0.2f), P(0.05f, 0), P(0.11f, 0.02f), P(0.11f, 0.06f), P(0.07f, 0.09f), P(0, 0.095f) }, Paint.Enamel(0x1E6B66), 28);
+        }
+
+        static void Card(MeshBuilder m)
+        {
+            m.At(V(0, 0.4f, 0), R(6, 0, -12));
+            m.Box(default, V(0.92f, 0.58f, 0.02f), Paint.Plain(0x1E6B66, 0.7f), 0.009f);
+            m.Box(V(0, 0.2f, -0.011f), V(0.92f, 0.1f, 0.004f), Paint.Plain(0xE9A63B, 0.6f), 0.001f);
+            for (int i = 0; i < 10; i++)
+            {
+                Vector3 at = V(-0.32f + i % 5 * 0.16f, i < 5 ? 0.03f : -0.15f, -0.014f);
+                m.Cylinder(at, 0.058f, 0.058f, 0.008f, Paint.Plain(0xF1E9D6, 0.5f), 20, R(-90, 0, 0));
+                if (i < 7) m.Slab(at + V(0, 0, -0.012f), Models.Star5(0.045f, 0.02f), 0.006f, Paint.Plain(0xC22F38, 0.5f), 0.001f);
+            }
+        }
+
+        static void CashBox(MeshBuilder m)
+        {
+            Paint box = Paint.Enamel(0x2A4B7A);
+            m.Box(V(0, 0.18f, 0), V(0.72f, 0.34f, 0.48f), box, 0.03f);
+            m.Box(V(0, 0.42f, 0.24f), V(0.72f, 0.06f, 0.48f), box, 0.03f, R(-72, 0, 0));
+            m.Cylinder(V(0, 0.22f, -0.24f), 0.045f, 0.045f, 0.02f, Paint.Steel(0xE0B050), 20, R(-90, 0, 0));
+            for (int i = 0; i < 16; i++) m.Cylinder(V(-0.24f + i % 4 * 0.16f + i % 3 * 0.02f, 0.34f + i / 8 * 0.03f, -0.13f + i / 4 % 2 * 0.17f), 0.085f, 0.085f, 0.025f, Paint.Steel(0xE0B050), 24, R(i * 7 % 24 - 12, 0, i * 13 % 30 - 15));
+            for (int i = 0; i < 2; i++) m.Box(V(0.14f - i * 0.3f, 0.45f, 0.06f), V(0.24f, 0.2f, 0.012f), Paint.Plain(0x7FB08A, 0.2f), 0.002f, R(-20, i * 24 - 10, 8 - i * 20));
+        }
+
+        static void Clock(MeshBuilder m)
+        {
+            Paint red = Paint.Enamel(0xC22F38), steel = Paint.Steel(0xC9CFD9), ink = Paint.Plain(0x23252C, 0.5f);
+            m.Lathe(V(0, 0.42f, 0.1f), new[] { P(0, 0), P(0.3f, 0), P(0.36f, 0.04f), P(0.36f, 0.2f), P(0.33f, 0.23f), P(0.31f, 0.2f) }, red, 44, R(-90, 0, 0));
+            m.Cylinder(V(0, 0.42f, -0.06f), 0.315f, 0.315f, 0.03f, Paint.Plain(0xF7F4EA, 0.6f), 44, R(-90, 0, 0));
+            for (int i = 0; i < 12; i++) m.Box(V(0, 0.42f, -0.093f) + R(0, 0, i * 30) * V(0, 0.26f, 0), V(0.018f, i % 3 == 0 ? 0.06f : 0.035f, 0.006f), ink, 0.001f, R(0, 0, i * 30));
+            m.Box(V(0.045f, 0.47f, -0.1f), V(0.028f, 0.16f, 0.01f), ink, 0.002f, R(0, 0, -42)).Box(V(-0.03f, 0.52f, -0.105f), V(0.02f, 0.23f, 0.01f), ink, 0.002f, R(0, 0, 14)).Ball(V(0, 0.42f, -0.1f), 0.022f, red, 2);
+            foreach (int s in new[] { -1, 1 })
+            {
+                m.Ball(V(s * 0.2f, 0.78f, 0), V(0.13f, 0.1f, 0.13f), steel, 3, 0, 1, R(0, 0, s * -30));
+                m.Tube(new[] { V(s * 0.2f, 0.14f, 0), V(s * 0.29f, 0, 0) }, 0.035f, 0.025f, steel, 10, 1);
+            }
+            m.Tube(new[] { V(-0.09f, 0.86f, 0), V(0, 0.95f, 0), V(0.09f, 0.86f, 0) }, 0.02f, 0.02f, steel, 8).Cylinder(V(0, 0.77f, 0), 0.015f, 0.015f, 0.08f, steel, 8).Ball(V(0, 0.86f, 0), 0.04f, steel, 2);
+        }
+
+        static void Stamp(MeshBuilder m)
+        {
+            m.Box(V(0.02f, 0.012f, -0.02f), V(0.95f, 0.02f, 0.72f), Paint.Plain(0xF7F4EA, 0.2f), 0.004f, R(0, 14, 0));
+            m.Box(V(-0.17f, 0.026f, -0.17f), V(0.4f, 0.006f, 0.16f), Paint.Plain(0xC22F38, 0.3f), 0.001f, R(0, 26, 0)).Box(V(-0.17f, 0.029f, -0.17f), V(0.35f, 0.006f, 0.11f), Paint.Plain(0xF7F4EA, 0.2f), 0.001f, R(0, 26, 0));
+            m.At(V(0.15f, 0.06f, 0.08f), R(0, 26, -16));
+            m.Box(V(0, 0.05f, 0), V(0.42f, 0.1f, 0.2f), Paint.Wood(0x6A4630), 0.02f).Box(V(0, -0.015f, 0), V(0.4f, 0.03f, 0.18f), Paint.Plain(0xC22F38, 0.2f), 0.004f);
+            m.Lathe(V(0, 0.1f, 0), new[] { P(0.07f, 0), P(0.045f, 0.06f), P(0.04f, 0.2f), P(0.075f, 0.3f), P(0.09f, 0.38f), P(0.06f, 0.45f), P(0, 0.47f) }, Paint.Plain(0x2A2D36, 0.7f), 28);
+        }
+
+        static void Clipboard(MeshBuilder m)
+        {
+            m.At(V(0, 0.46f, 0), R(-12, 14, 4));
+            m.Box(default, V(0.66f, 0.92f, 0.03f), Paint.Wood(0x8A5E3F), 0.012f);
+            m.Box(V(0, -0.03f, -0.02f), V(0.58f, 0.8f, 0.012f), Paint.Plain(0xF7F4EA, 0.2f), 0.002f);
+            m.Box(V(0, 0.41f, -0.035f), V(0.24f, 0.09f, 0.04f), Paint.Steel(0xC9CFD9), 0.015f).Cylinder(V(-0.06f, 0.46f, -0.035f), 0.02f, 0.02f, 0.12f, Paint.Steel(0xC9CFD9), 12, R(0, 0, -90));
+            for (int i = 0; i < 5; i++)
+            {
+                float y = 0.24f - i * 0.125f;
+                m.Box(V(0.06f, y, -0.028f), V(0.34f - i % 3 * 0.06f, 0.025f, 0.004f), Paint.Plain(0x4A5063), 0).Box(V(-0.2f, y, -0.028f), V(0.07f, 0.07f, 0.004f), Paint.Plain(0x1E6B4A), 0.002f);
+                // Nobody has ticked the last two: rest and pay.
+                if (i < 3) m.Tube(new[] { V(-0.225f, y, -0.036f), V(-0.205f, y - 0.022f, -0.036f), V(-0.16f, y + 0.04f, -0.036f) }, 0.009f, 0.009f, Paint.Plain(0xF7F4EA, 0.4f), 6, 1);
+            }
+            m.Tube(new[] { V(0.36f, 0.3f, -0.03f), V(0.39f, -0.12f, -0.05f) }, 0.022f, 0.022f, Paint.Plain(0xE9A63B, 0.5f), 10, 1).Lathe(V(0.39f, -0.12f, -0.05f), new[] { P(0.022f, 0), P(0, -0.06f) }, Paint.Plain(0xE8C9A0), 10);
         }
 
         static void Boots(MeshBuilder m)

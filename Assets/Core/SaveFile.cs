@@ -25,6 +25,11 @@ namespace Snowstar.Core
             else File.Move(Temp, path);
         }
 
+        public void Delete()
+        {
+            foreach (string file in new[] { path, Backup, Temp }) File.Delete(file);
+        }
+
         /// <summary>Loads the save, or the backup when the save is unreadable. Unreadable files are renamed, never deleted.</summary>
         public LoadResult Load(out GameState state)
         {

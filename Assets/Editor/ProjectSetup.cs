@@ -34,14 +34,22 @@ public static class ProjectSetup
         foreach (VolumeComponent c in profile.components) Object.DestroyImmediate(c, true);
         profile.components.Clear();
         var bloom = Add<Bloom>(profile);
-        bloom.intensity.Override(0.9f);
-        bloom.threshold.Override(1f);
-        bloom.scatter.Override(0.68f);
+        bloom.intensity.Override(1.15f);
+        bloom.threshold.Override(0.92f);
+        bloom.scatter.Override(0.74f);
+        bloom.highQualityFiltering.Override(true);
+        var blur = Add<MotionBlur>(profile);
+        blur.quality.Override(MotionBlurQuality.High);
+        blur.intensity.Override(0.28f);
+        blur.clamp.Override(0.035f);
+        var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/PC_RPAsset.asset");
+        pipeline.msaaSampleCount = 4;
+        EditorUtility.SetDirty(pipeline);
         Add<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
         Add<Vignette>(profile).intensity.Override(0.3f);
         var colour = Add<ColorAdjustments>(profile);
         colour.saturation.Override(6);
-        colour.contrast.Override(6);
+        colour.contrast.Override(2);
         colour.postExposure.Override(0.55f);
 
         var panel = Asset<PanelSettings>("Panel");
@@ -51,6 +59,17 @@ public static class ProjectSetup
         panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
         panel.match = 0.5f;
         EditorUtility.SetDirty(panel);
+
+        // Music is read from disk while it plays; unpacked it would take a hundred megabytes.
+        foreach (string guid in AssetDatabase.FindAssets("Music_ t:AudioClip", new[] { "Assets/Audio" }))
+        {
+            var importer = (AudioImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+            AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+            if (settings.loadType == AudioClipLoadType.Streaming) continue;
+            settings.loadType = AudioClipLoadType.Streaming;
+            importer.defaultSampleSettings = settings;
+            importer.SaveAndReimport();
+        }
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var app = new GameObject("Snowstar").AddComponent<App>();

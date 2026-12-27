@@ -9,17 +9,17 @@ namespace Snowstar
     {
         public static readonly string[] RingNames = { "Head Office", "the Break Room Gardens", "Middle Management", "the Executive Suburbs", "the Offshore Hills" };
 
-        // Same order as the Upgrade enum: name, effect per level.
         /// <summary>The sign at the tree, then one for every further ring, in the order of RingNames.</summary>
         public static readonly string[] Signs =
         {
-            "TREE OF THE YEAR\nTarget: 1000 m\nMorale: also a target",
+            "TREE OF THE YEAR\nTarget: 1000 m\nNominees: 1",
             "BREAK ROOM GARDENS\nBreaks are deducted\nfrom your breaks",
             "MIDDLE MANAGEMENT\nPlease melt in\nthe areas provided",
             "EXECUTIVE SUBURBS\nYour home is our\ngrowth potential",
             "OFFSHORE HILLS\nNothing to see here,\nsays our accountant",
         };
 
+        // Same order as the Upgrade enum: name, effect per level.
         public static readonly string[,] Upgrades =
         {
             { "Agile Boots", "+8% speed. Now with stand-ups." },
@@ -30,6 +30,14 @@ namespace Snowstar
             { "Pre-Rolled Funding", "+12% starting ball size" },
             { "Seasonal Gnomes", "Earn Cheer without you. Unpaid." },
             { "Mandatory Espresso", "+25% stamina for charging" },
+            { "Snow Retention Policy", "+15% snow from rolling" },
+            { "Fire Safety Training", "-12% damage from fires. Mostly slides." },
+            { "Power Steering Committee", "+15% steering. Agreed after nine votes." },
+            { "Shuttle Loyalty Card", "The shuttle keeps 5% more snow" },
+            { "Petty Cash", "Objects pay a little Cheer at once" },
+            { "Just-in-Time Objects", "Objects return 8% sooner" },
+            { "Zoning Exemption", "+4% ball size limit in every area" },
+            { "Gnome Management", "+20% gnome income. Adds a clipboard." },
         };
 
         // Same order as the Ornament enum: name, effect, joke.
@@ -75,16 +83,126 @@ namespace Snowstar
             "Peace on Earth has moved to the third quarter.",
             "Your feedback on the holiday party was anonymous, Kevin.",
             "Snow is a limited-time offer. Terms, conditions and spring apply.",
+            "Several of you have asked why the snowball looks so big. You are not an elf. You are just short. A step stool can be requested in writing.",
+            "Silent Night is now a policy. Please hum below 40 decibels.",
+            "We have replaced the advent calendar with a roadmap. Door 1 opens in the second half of the year.",
+            "The mistletoe in the lift was a compliance trap. Four of you are on a list.",
+            "Santa is a contractor. Please do not promise him anything in writing.",
+            "We are a family. That is why nobody gets paid at Christmas.",
+            "The reindeer have unionised. Eight are at the table. The ninth is glowing with anger.",
+            "A gnome was found sleeping under the tree. It has been congratulated on its commitment.",
+            "The patrolling heaters are there for your comfort. If they follow you, that is called care.",
+            "Do not put out the fires. If you put out a fire, you will be asked to lead the fire project.",
+            "Our tree is carbon neutral, gender neutral and, in the negotiations about its water, not neutral at all.",
+            "Unused holidays expire on 31 December. So do unused holidays from the future.",
+            "The gingerbread house has been assessed. It lacks a second emergency exit.",
+            "Congratulations to the office chair in the snow on its outdoor placement.",
+            "The naughty list has moved to the cloud. The nice list was a pilot and has been discontinued.",
+            "Please label your snowballs. Unlabelled snowballs belong to Legal.",
+            "We listened. You wanted more recognition. Cameras have been installed.",
+            "The new year's resolution is 1920 by 1080. Personal resolutions are not supported.",
+            "Hot chocolate is now available as a subscription. The mug is an add-on.",
+            "A wise man came from the East. He was a consultant. So were the other two.",
+            "The star on the tree is aspirational. Please do not look directly at the aspiration.",
+            "Lost: one mitten, red. Found: one mitten, red. The two departments are not allowed to talk.",
+            "Our jingle bells now ring all the way. The part about fun was cut for time.",
+            "The snow globe in reception is a scale model of your options.",
+            "Wrapping paper must be used on both sides.",
+            "The company sleigh has been leased back to us at a better rate for them.",
+            "Pine needles on the floor are a sign of growth. Do not sweep up growth.",
+            "Your chimney access card expires tonight.",
+            "The choir has been restructured. It is now a solo.",
+            "Please return the shopping cart. It is a vice president.",
+            "Figgy pudding has failed its audit. Nobody could say what is in it, including the figs.",
+            "We have measured morale. The ruler has been replaced.",
+            "The nutcracker in the yard is not a colleague. Please stop including it in meetings. It agreed to everything.",
+            "Joy to the world is now joy to selected markets.",
+            "Employee of the month is a traffic cone. It has never left its post.",
+            "The filing cabinet outside is our archive. The snow is the encryption.",
+            "It has come to our attention that the ball is round. Marketing had approved a square.",
+            "Candles may be lit at desks. Desks may not be lit.",
+            "The holiday card is ready to sign. It has 41 pages and an arbitration clause.",
+            "Anyone who sees the ghost of Christmas past should ask about the missing invoices.",
+            "Please do not feed the gnomes after midnight. The canteen closes at six.",
+            "Due to demand, demand has been raised.",
+            "The village has given us excellent feedback. It was mostly the word 'stop'.",
+            "Snowflakes: no two are alike. This has been reported as a quality problem.",
+            "The bell rings when an angel gets its wings. The angel then rings back about the wings.",
+            "Work-life balance has been found. It was under a snowdrift. We put it back.",
+            "Today is casual Friday. It is also Tuesday. Please dress for both.",
+            "Remember: there are no problems, only opportunities, and there are 212 open opportunities.",
+            "Reaching for the stars is encouraged. Touching them requires a form.",
+            "The intern has asked what the tree is for. The intern has been promoted out of the building.",
+            "Overtime is a gift. Gifts cannot be exchanged.",
+            "Our values are carved in ice, so please hurry.",
         };
+
+        /// <summary>What a sign says next when it gets up after being run over. Three short lines at most.</summary>
+        public static readonly string[] Boards =
+        {
+            "IT HAS COME TO OUR\nATTENTION THAT YOU\nHAVE FUN HERE",
+            "THE BALL IS NOT HUGE\nYou are no elf.\nYou are just short.",
+            "DAYS SINCE THE LAST\nSNOWBALL INCIDENT\n0",
+            "THIS SIGN HAS BEEN\nRUN OVER BEFORE\nand still came to work",
+            "SMILE\nIt is a dress code",
+            "NO THROWING\nRolling is what\nwe pay you for",
+            "EXIT\nin the third quarter",
+            "PLEASE KNOCK\nNot me. The door.",
+            "LOST AND FOUND\nMostly lost.\nMostly motivation.",
+            "WARM WELCOME\nHeaters bite.\nKeep the ball away.",
+            "SNOW IS PROPERTY\nof the company\nuntil it is a puddle",
+            "YOU ARE HERE\nWe checked.\nTwice.",
+            "FREE HUGS\nInvoice to follow",
+            "WET FLOOR\nAlso the walls\nand the budget",
+            "THINK OUTSIDE\nTHE BOX\nThe box is reserved",
+            "OUR VISION\nis blurry but\nvery tall",
+            "GNOMES AT WORK\nDo not ask at what",
+            "TEAM SPIRIT\nwas last seen near\nthe mulled wine",
+            "KEEP OFF THE GRASS\nIf you find any",
+            "QUIET PLEASE\nThe tree is on a call",
+            "EMPLOYEE PARKING\nSleds only.\nMaximum 4 minutes.",
+            "NOTHING TO SEE\nPlease rate\nyour experience",
+            "WE ARE HIRING\nto replace whoever\nreads this sign",
+            "CAUTION\nThis sign falls over\nwhen asked nicely",
+            "IN CASE OF FIRE\nblame facilities",
+            "GIVE US A SIGN\nThank you.\nThis was it.",
+            "STAY HYDRATED\nThe tree does.\nIt has a target.",
+            "BELIEVE IN YOURSELF\nNo one else has\nthe capacity",
+            "NO SNOWMEN\nbeyond this point\nThey know why",
+            "MIND THE GAP\nbetween your pay\nand your title",
+        };
+
+        // What gnomes say, by occasion. The voice is made-up words, the bubble tells the truth.
+        public static readonly string[] GnomeHello = { "Is this the warm one?", "We were told there would be a sleigh.", "Which one of you is the intern?", "First day! And the last one I will enjoy.", "I brought my own chair.", "They said seasonal. They did not say which season." };
+        public static readonly string[] GnomeWork = { "Lift with your beard.", "Is this overtime or just time?", "I am passionate about crates.", "One more and I get a pebble.", "My manager is a clipboard.", "This looked smaller in the advert.", "I have a degree in ornaments.", "Nobody saw that.", "Who labelled this 'light'?" };
+        public static readonly string[] GnomeIdle = { "Look busy. Not that busy.", "Is that ball bigger than yesterday?", "I dreamt of a carpet.", "They replaced lunch with a poster of lunch.", "Do we get paid in seeds as well?", "I asked for a raise and got a ladder.", "The tree gets watered more than we do.", "Meeting about the meeting at three.", "Do not make eye contact with the snowman." };
+        public static readonly string[] GnomeHit = { "My beard!", "I had right of way!", "That goes in the accident book!", "Not again!", "HR! Ball!", "I felt that in my hat!" };
+        public static readonly string[] GnomeCheer = { "The number went up!", "Nobody clap too early!", "We did that! Mostly them!", "Growth!", "Does this mean soup?", "Hooray, more work!" };
+        public static readonly string[] GnomeSalute = { "Reporting for duty!", "Yes, boss!" };
+        public static readonly string[] GnomeCold = { "Who put out the fire?", "That was the break room!", "Fine. I will light it. Again.", "I had marshmallows in there!" };
 
         public static readonly string[] Hints =
         {
-            "Walk up to the snowball, hold the left mouse button and push with WASD. Outlined things fit into it.",
-            "Snow melts, so deliver it. Push the ball into the stone basin under the tree.",
+            "Hold the left mouse button on the snow to roll a snowball. WASD walks, Shift runs.",
+            "Keep holding and press W to push. A and D steer. It grows as it rolls, and outlined things stick to it.",
+            "Snow melts, so sell it. Push the ball into the stone basin under the tree.",
             "The tree grew, and you earned Cheer. Press Tab to order equipment.",
+            "The sold ball is gone. Hold the left mouse button on any snow to roll the next one.",
             "Too big for now. The tag shows the ball size you need. Hold Shift to charge: it takes slightly bigger things.",
             "You can replant now, on the order sheet (Tab). You lose this tree and gain Seeds, which multiply all Cheer for good.",
         };
+
+        public const string HeatHint = "Fire! It melts the ball fast. Rolling into it puts it out, but costs up to a third of your snow.";
+
+        /// <summary>Name of an area as a title: "the Offshore Hills" without its article.</summary>
+        public static string AreaTitle(int ring) { return RingNames[ring].Replace("the ", ""); }
+
+        /// <summary>One save in the list of saves.</summary>
+        public static string Slot(GameState s)
+        {
+            string when = new DateTime(Math.Max(0, Math.Min(s.SavedAtUtcTicks, DateTime.MaxValue.Ticks)), DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
+            return Number(s.Cheer) + " Cheer" + (s.Seeds > 0 ? ", " + s.Seeds + (s.Seeds == 1 ? " Seed" : " Seeds") : "") + (s.Won ? ", star reached" : "") + "\nWorked " + Time(s.PlaySeconds) + "\nLast seen " + when;
+        }
 
         public static string Memo(int milestone)
         {

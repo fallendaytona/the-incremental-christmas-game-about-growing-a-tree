@@ -1,0 +1,166 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Snowstar.Core;
+
+/// <summary>Long random play and damaged saves: things that must hold whatever the player does.</summary>
+public class PlayTests
+{
+    const float Dt = 0.02f;
+
+    static double Cube(double v) { return v * v * v; }
+    static double FromTree(float x, float z) { return Math.Sqrt((double)x * x + (double)z * z); }
+
+    /// <summary>A game with the first areas open, the ball on the south avenue and the player behind it.</summary>
+    static Game Village(int openRing, float diameter = 0.5f, Action<GameState> setup = null)
+    {
+        var s = new GameState { HasBall = true, BallDiameter = diameter, BallX = 0, BallZ = -9 - diameter * 0.5f };
+        s.PlayerX = 0; s.PlayerZ = s.BallZ - diameter * 0.5f - 0.6f;
+        s.Milestones = openRing == 0 ? 0 : Array.IndexOf(Tuning.MilestoneOpensRing, openRing) + 1;
+        if (s.Milestones > 0) s.BestHeight = Tuning.MilestoneHeights[s.Milestones - 1];
+        s.Water = Tuning.WaterFor(s.BestHeight) * 1.0001;
+        if (setup != null) setup(s);
+        return new Game(s);
+    }
+
+    static void ClearVillage(Game g)
+    {
+        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+        for (int i = 0; i < g.Braziers.Length; i++) g.Braziers[i].Out = 1e6f;
+    }
+
+    /// <summary>Somebody with no plan: rolls, steers, strolls, rolls new balls, and now and then heads for the tree.</summary>
+    class Wanderer
+    {
+        public readonly Game G;
+        readonly System.Random random;
+        float forward, side, lookX, lookZ = 1;
+        bool push, fast;
+        int mode, left;
+
+        public Wanderer(Game g, int seed) { G = g; random = new System.Random(seed); }
+
+        public void Tick()
+        {
+            GameState s = G.S;
+            if (left-- <= 0)
+            {
+                left = random.Next(5, 200);
+                mode = random.Next(4);
+                forward = random.Next(6) == 0 ? -1 : (float)random.NextDouble() * 0.5f + 0.5f;
+                side = random.Next(3) == 0 ? 0 : (float)random.NextDouble() * 2 - 1;
+                push = random.Next(5) > 0; fast = random.Next(3) == 0;
+                double a = random.NextDouble() * Math.PI * 2;
+                lookX = (float)Math.Cos(a); lookZ = (float)Math.Sin(a);
+            }
+            float x = lookX, z = lookZ;
+            if (s.HasBall && mode > 0) { x = s.BallX - s.PlayerX; z = s.BallZ - s.PlayerZ; }
+            float d = (float)FromTree(x, z);
+            if (d < 1e-3f) { x = 0; z = 1; d = 1; }
+            float turn = side;
+            if (G.Pushing && mode == 3)
+            {
+                // Steer home. Right of the heading is (z, -x).
+                float right = -s.BallX * G.HeadingZ + s.BallZ * G.HeadingX;
+                turn = Math.Max(-1, Math.Min(1, right));
+            }
+            G.Drive(Dt, forward, turn, x / d, z / d, push || mode == 3, fast);
+        }
+
+        /// <summary>Buys, chooses, calls the shuttle and replants at random. Returns true after replanting.</summary>
+        public bool Office()
+        {
+            if (random.Next(150) == 0) G.Buy((Upgrade)random.Next(GameState.UpgradeCount));
+            if (random.Next(300) == 0) G.ChooseOrnament(random.Next(3));
+            if (random.Next(2500) == 0) G.Shuttle();
+            return random.Next(5000) == 0 && G.Replant();
+        }
+    }
+
+    /// <summary>Names the first thing that is where or what it must not be.</summary>
+    static string Wrong(Game g)
+    {
+        GameState s = g.S;
+        foreach (double v in new[] { s.BallX, s.BallZ, s.BallDiameter, s.PlayerX, s.PlayerZ, g.VelocityX, g.VelocityZ, g.HeadingX, g.HeadingZ, s.Cheer, s.Water, g.Stamina })
+            if (double.IsNaN(v) || double.IsInfinity(v)) return "not a number";
+        if (s.Cheer < 0) return "debt of " + s.Cheer;
+        if (g.Stamina < 0 || g.Stamina > g.MaxStamina + 1e-4f) return "stamina " + g.Stamina;
+        double wall = Tuning.RingOuter[g.OpenRing], player = FromTree(s.PlayerX, s.PlayerZ), ball = FromTree(s.BallX, s.BallZ), radius = s.BallDiameter * 0.5;
+        if (player > wall - Tuning.PlayerRadius + 0.02) return "player in the ice wall at " + player;
+        if (player < Tuning.BasinRadius + Tuning.PlayerRadius - 0.02) return "player in the basin at " + player;
+        if (!s.HasBall) return null;
+        // The snow of one step may stick out a little until the next.
+        if (ball + radius > wall + 0.03 && radius * 2 < wall - Tuning.BasinRadius) return "ball " + s.BallDiameter + " in the ice wall at " + ball;
+        if (ball - radius < Tuning.BasinRadius - Tuning.RimBite - 0.03) return "ball " + s.BallDiameter + " in the basin at " + ball;
+        return null;
+    }
+
+    static string WrongProp(Game g)
+    {
+        foreach (Prop p in g.Props)
+        {
+            if (!p.Present) continue;
+            double r = FromTree(p.X, p.Z), inner = p.Ring == 0 ? Tuning.BasinRadius : Tuning.RingOuter[p.Ring - 1];
+            if (!(r + p.Size * 0.5 <= Tuning.RingOuter[p.Ring] + 0.01 && r - p.Size * 0.5 >= inner - 0.01)) return "tier " + p.Tier + " left ring " + p.Ring + ": " + r;
+            if (p.Size > Tuning.ShoveMax && (p.X != p.HomeX || p.Z != p.HomeZ)) return "building of tier " + p.Tier + " moved";
+        }
+        return null;
+    }
+
+    // ---- Random play ----
+
+    [TestCase(0, false)]
+    [TestCase(0, true)]
+    [TestCase(1, false)]
+    [TestCase(1, true)]
+    [TestCase(2, false)]
+    [TestCase(2, true)]
+    [TestCase(3, false)]
+    [TestCase(3, true)]
+    [TestCase(4, false)]
+    [TestCase(4, true)]
+    public void NothingARandomPlayerDoesBreaksTheWorld(int ring, bool equipped)
+    {
+        int seed = ring * 2 + (equipped ? 1 : 0), balls = 1, step = 0;
+        var luck = new System.Random(seed);
+        Game g = Village(ring, equipped ? Tuning.RingCap[ring] * 0.6f : 0.5f, s =>
+        {
+            s.Cheer = equipped ? 1e9 : 100;
+            s.BestDeposit = 50;
+            if (!equipped) return;
+            for (int i = 0; i < GameState.UpgradeCount; i++) s.Upgrades[i] = luck.Next(Tuning.UpgradeMax[i] + 1);
+            for (int i = 0; i < GameState.OrnamentCount; i++) s.Ornaments[i] = luck.Next(3);
+        });
+        double grown = 0;
+        g.Made += () => { balls++; Assert.AreEqual(1, balls, "second ball, step " + step); };
+        g.Deposited += v => { balls--; Assert.AreEqual(0, balls, "sold without a ball, step " + step); };
+        g.Absorbed += i => grown += Cube(g.Props[i].Size);
+        g.PropReturned += i => Assert.IsTrue(g.Props[i].X == g.Props[i].HomeX && g.Props[i].Z == g.Props[i].HomeZ, "came back somewhere else");
+        var player = new Wanderer(g, seed);
+        for (; step < 12000; step++)
+        {
+            GameState s = g.S;
+            bool had = s.HasBall;
+            float d = s.BallDiameter, x = s.BallX, z = s.BallZ;
+            double water = s.Water;
+            grown = 0;
+            player.Tick();
+            string at = "step " + step + ": ";
+            Assert.GreaterOrEqual(s.Water, water, at + "the tree shrank");
+            Assert.AreEqual(balls == 1, s.HasBall, at + "ball count");
+            if (had && s.HasBall)
+            {
+                double cap = Math.Max(g.Cap(Game.RingAt(x, z)), g.Cap(Game.RingAt(s.BallX, s.BallZ)));
+                Assert.LessOrEqual(s.BallDiameter, Math.Max(d, cap) + 1e-3, at + "grew past the cap");
+                // Snow comes from the ground that was covered and from props, never from nowhere.
+                double most = g.RollGain * s.BallDiameter * s.BallDiameter * FromTree(s.BallX - x, s.BallZ - z) + g.Density * grown;
+                Assert.LessOrEqual(Cube(s.BallDiameter) - Cube(d), most + 1e-5 * Math.Max(1, Cube(d)), at + "snow from nowhere");
+            }
+            Assert.IsNull(Wrong(g), at);
+            if (step % 50 == 0) Assert.IsNull(WrongProp(g), at);
+            if (player.Office()) balls = 0;
+            Assert.IsNull(Wrong(g), at + "after the paperwork");
+        }
+    }
+}

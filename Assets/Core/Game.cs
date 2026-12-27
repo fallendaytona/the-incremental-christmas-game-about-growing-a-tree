@@ -32,7 +32,7 @@ namespace Snowstar.Core
         public event Action<double> Deposited;
         public event Action Won, Made;
 
-        bool basinArmed, spent, gripUsed;
+        bool spent, gripUsed;
         float freeX, freeZ;
 
         public Game(GameState state)
@@ -40,7 +40,6 @@ namespace Snowstar.Core
             S = state;
             Layout.Build(out Props, out Braziers);
             KeepInside();
-            basinArmed = !TouchesBasin();
             Stamina = MaxStamina;
             HeadingZ = 1f;
             MoveFires(0f);
@@ -135,7 +134,8 @@ namespace Snowstar.Core
             return !S.HasBall && Fits(x, z) && Distance(x, z) > Tuning.BasinRadius + StartDiameter * 0.5f + 0.2f;
         }
 
-        void NewBallSpot(float lookX, float lookZ, out float x, out float z)
+        /// <summary>Where the ball would lie that the player rolls now.</summary>
+        public void NewBallSpot(float lookX, float lookZ, out float x, out float z)
         {
             float gap = StartDiameter * 0.5f + Tuning.PushGap;
             x = S.PlayerX + lookX * gap;
@@ -199,7 +199,6 @@ namespace Snowstar.Core
             S.HasBall = true;
             VelocityX = VelocityZ = 0f;
             freeX = S.BallX; freeZ = S.BallZ;
-            basinArmed = true;
             Making = 0f;
             if (Made != null) Made();
         }
@@ -309,8 +308,7 @@ namespace Snowstar.Core
             if (!NoMelt) Melt(dt);
             S.BiggestBall = Math.Max(S.BiggestBall, S.BallDiameter);
 
-            if (TouchesBasin()) { if (basinArmed) Deposit(); }
-            else basinArmed = true;
+            if (TouchesBasin()) Deposit();
         }
 
         void MoveFires(float dt)
@@ -421,10 +419,10 @@ namespace Snowstar.Core
             }
         }
 
-        /// <summary>Whether the ball fits here between blockers, walls and trunk.</summary>
+        /// <summary>Whether the ball fits here between blockers, walls and basin.</summary>
         bool Fits(float x, float z)
         {
-            float radius = S.BallDiameter * 0.5f, r = Distance(x, z), min = Tuning.TrunkRadius + radius;
+            float radius = S.BallDiameter * 0.5f, r = Distance(x, z), min = Tuning.BasinRadius - Tuning.RimBite + radius;
             if (r < min - 0.01f || r > Math.Max(min, Tuning.RingOuter[OpenRing] - radius) + 0.01f) return false;
             for (int i = 0; i < Props.Length; i++)
             {
@@ -451,11 +449,11 @@ namespace Snowstar.Core
             S.BallX = freeX; S.BallZ = freeZ;
         }
 
-        /// <summary>Keeps the ball between the trunk and the first closed ice wall.</summary>
+        /// <summary>Keeps the ball between the basin's rim and the first closed ice wall.</summary>
         void KeepInside()
         {
             float r = Distance(S.BallX, S.BallZ);
-            float min = Tuning.TrunkRadius + S.BallDiameter * 0.5f;
+            float min = Tuning.BasinRadius - Tuning.RimBite + S.BallDiameter * 0.5f;
             float max = Math.Max(min, Tuning.RingOuter[OpenRing] - S.BallDiameter * 0.5f);
             if (r < 1e-4f) { S.BallX = 0f; S.BallZ = -min; return; }
             float to = r < min ? min : r > max ? max : r;
@@ -519,7 +517,6 @@ namespace Snowstar.Core
         {
             double gain = DepositValue;
             if (gain < 0.005) return;
-            basinArmed = false;
             S.BallDiameter = StartDiameter;
             // The snow is sold. The next ball is rolled by hand.
             S.HasBall = false;
@@ -605,7 +602,6 @@ namespace Snowstar.Core
             Pushing = Charging = false;
             Face(0f, 1f);
             StandBehind(0f, 1f);
-            basinArmed = true;
         }
 
         public bool Replant()

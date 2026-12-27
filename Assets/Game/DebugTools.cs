@@ -11,7 +11,7 @@ using Snowstar.Core;
 namespace Snowstar
 {
     /// <summary>
-    /// Development builds only. F6 to F10 load a state per ring, F11 toggles 10x time.
+    /// Development builds only. For the cheat panel see DebugMenu (F1).
     /// "-tour folder" plays through every screen, saves screenshots there and quits.
     /// "-demo name folder" runs one animation demo at a fixed 30 frames per second of game time and films it there.
     /// Neither touches the real save or takes the mouse away.
@@ -29,6 +29,7 @@ namespace Snowstar
             tools.app = app;
             string[] args = Environment.GetCommandLineArgs();
             int tour = Array.IndexOf(args, "-tour"), film = Array.IndexOf(args, "-demo");
+            DebugMenu.Attach(app);
             if (tour < 0 && film < 0) return saveFolder;
             app.FreePointer = true;
             AudioListener.volume = 0;
@@ -52,7 +53,7 @@ namespace Snowstar
         {
             double[] heights = { 2, 12, 40, 100, 500 };
             float[] balls = { 1.2f, 3.2f, 7, 15, 29 };
-            var s = new GameState { Water = Tuning.WaterFor(heights[ring]), Cheer = 500 * Math.Pow(60, ring), HintsSeen = 5, BallDiameter = balls[ring] };
+            var s = new GameState { Water = Tuning.WaterFor(heights[ring]), Cheer = 500 * Math.Pow(60, ring), HintsSeen = 5, HasBall = true, GnomesMet = true, BallDiameter = balls[ring], BestHeight = heights[ring] };
             while (s.Milestones < Tuning.MilestoneHeights.Length && Tuning.MilestoneHeights[s.Milestones] <= heights[ring]) s.Milestones++;
             for (int k = 0; k < s.Milestones; k++) s.Ornaments[k % GameState.OrnamentCount]++;
             for (int k = 0; k < s.Upgrades.Length; k++) s.Upgrades[k] = Math.Min(ring * 3, Tuning.UpgradeMax[k]);
@@ -78,8 +79,7 @@ namespace Snowstar
             app.Autopilot = () =>
             {
                 app.Player.Face(yaw, pitch);
-                Vector3 w = Quaternion.Euler(0, yaw, 0) * new Vector3(move.x, 0, move.y);
-                return new App.Intent { Move = new Vector2(w.x, w.z), Push = push, Fast = fast };
+                return new App.Intent { Move = move, Push = push, Fast = fast };
             };
         }
 
@@ -116,20 +116,25 @@ namespace Snowstar
             Application.Quit();
         }
 
-        void Update()
-        {
-            Keyboard k = Keyboard.current;
-            if (k == null || tourFolder != null) return;
-            for (int ring = 0; ring < 5; ring++) if (k[Key.F6 + ring].wasPressedThisFrame) Load(RingState(ring));
-            if (k.f11Key.wasPressedThisFrame) Time.timeScale = Time.timeScale > 1 ? 1 : 10;
-        }
-
         IEnumerator Start()
         {
             if (tourFolder == null) yield break;
             if (demo != null) { yield return Demo(); yield break; }
             UnityEngine.Random.InitState(1);
             yield return new WaitForSeconds(2);
+            // The parts do not depend on each other, so they can run side by side.
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, "-part");
+            string part = at < 0 ? "" : args[at + 1];
+            if (part == "" || part == "input") yield return InputPart();
+            if (part == "" || part == "rings") yield return RingsPart();
+            if (part == "" || part == "screens") yield return ScreensPart();
+            Debug.Log("TOUR done");
+            Application.Quit();
+        }
+
+        IEnumerator InputPart()
+        {
             yield return Shot("01-title");
             app.ShowSettings(true);
             yield return Shot("02-settings");
@@ -140,7 +145,14 @@ namespace Snowstar
             yield return RealInput();
             app.Autopilot = Seek;
             yield return new WaitForSeconds(9);
-            yield return Shot("04-ring0");
+            yield return Shot("04-playing");
+            app.Autopilot = null;
+        }
+
+        IEnumerator RingsPart()
+        {
+            Press("new");
+            app.Autopilot = Seek;
             for (int ring = 0; ring < 5; ring++)
             {
                 Load(RingState(ring));
@@ -151,6 +163,20 @@ namespace Snowstar
                 yield return new WaitForSeconds(3);
                 Debug.Log("TOUR ring " + ring + " fps " + ((Time.frameCount - f) / (Time.realtimeSinceStartup - t)).ToString("0") + " ball " + app.Game.S.BallDiameter);
             }
+        }
+
+        IEnumerator ScreensPart()
+        {
+            string folder = Path.Combine(tourFolder, "save");
+            Press("new");
+            yield return new WaitForSeconds(1);
+            GameState lost = RingState(1);
+            lost.BallX = 20;
+            lost.PlayerZ = -(Tuning.RingOuter[1] - 6);
+            Load(lost);
+            Drive(180, 0, Vector2.zero);
+            yield return new WaitForSeconds(2);
+            yield return Shot("18-wall-and-marker");
             Load(RingState(4));
             Drive(0, -38, Vector2.zero);
             yield return new WaitForSeconds(3);
@@ -171,15 +197,72 @@ namespace Snowstar
             Load(near);
             yield return new WaitForSeconds(1.5f);
             yield return Shot("22-ornament");
+            Check("The delivered ball is gone", !app.Game.S.HasBall);
             Press("offer-1");
             yield return new WaitForSeconds(1);
             yield return Shot("23-wall-melting");
-            InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(Key.Escape));
-            yield return null;
-            yield return null;
-            InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
+            yield return Tap(Key.Escape);
             yield return Shot("24-pause");
-            Press("resume");
+            Press("to-title");
+            yield return new WaitForSeconds(0.5f);
+
+            Press("new");
+            yield return new WaitForSeconds(0.5f);
+            app.Game.S.Cheer = 77;
+            yield return Tap(Key.Escape);
+            Press("to-title");
+            yield return new WaitForSeconds(0.5f);
+            Press("load");
+            yield return Shot("25-slots");
+            Check("Two careers in two files", File.Exists(Path.Combine(folder, "save.json")) && File.Exists(Path.Combine(folder, "save-2.json")));
+            Press("slot-0");
+            yield return new WaitForSeconds(0.5f);
+            Check("The first drawer holds the first career", app.Game.S.Cheer != 77 && app.Game.S.Seeds > 0);
+            yield return Tap(Key.Escape);
+            Press("to-title");
+            yield return new WaitForSeconds(0.5f);
+            Press("load");
+            yield return new WaitForSeconds(0.5f);
+            Press("slot-delete-1");
+            yield return Shot("26-delete");
+            Press("dialog-1");
+            yield return new WaitForSeconds(0.5f);
+            Check("Deleting removes only that career", File.Exists(Path.Combine(folder, "save.json")) && !File.Exists(Path.Combine(folder, "save-2.json")));
+            Press("slots-close");
+            Press("continue");
+            yield return new WaitForSeconds(0.5f);
+
+            yield return Tap(Key.F1);
+            double cheer = app.Game.S.Cheer;
+            Press("cheat-3");
+            Press("cheat-0");
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("28-debug-menu");
+            Check("Cheats work and switch saving off", app.Game.S.Cheer > cheer * 50 && app.SaveOff && app.Rig.Free != null);
+            yield return Tap(Key.F2);
+            yield return Tap(Key.F1);
+            Check("Landing gives the player back", app.Rig.Free == null && app.Autopilot == null);
+            yield return Tap(Key.Escape);
+            Press("to-title");
+            yield return new WaitForSeconds(0.5f);
+            Press("continue");
+            yield return new WaitForSeconds(0.5f);
+            Check("The real save is untouched by cheats", !app.SaveOff && app.Game.S.Cheer < cheer * 2);
+
+            GameState first = RingState(1);
+            first.GnomesMet = false;
+            first.Upgrades[(int)Upgrade.Gnomes] = 0;
+            Load(first);
+            Drive(0, 0, Vector2.zero);
+            yield return new WaitForSeconds(0.5f);
+            app.OpenSheet();
+            yield return new WaitForSeconds(0.5f);
+            Press("upgrade-6");
+            yield return new WaitForSeconds(3);
+            yield return Shot("27-arrival");
+            yield return new WaitForSeconds(11);
+            Check("The arrival ends by itself", app.Hud.IsOpen("hud") && app.Game.S.GnomesMet);
+
             GameState last = RingState(4);
             last.Water = Tuning.WaterFor(999.9999);
             last.Milestones = Tuning.MilestoneHeights.Length;
@@ -189,29 +272,46 @@ namespace Snowstar
             yield return Shot("30-ending");
             yield return new WaitForSeconds(9);
             yield return Shot("31-ending-memo");
-            Debug.Log("TOUR done");
-            Application.Quit();
         }
 
         /// <summary>Checks keyboard and mouse through the same path as a player's devices.</summary>
         IEnumerator RealInput()
         {
             GameState s = app.Game.S;
-            float z = s.PlayerZ, ball = s.BallZ;
+            float z = s.PlayerZ;
             Vector2 middle = new Vector2(Screen.width, Screen.height) * 0.5f;
-            InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(0.5f);
-            Check("W walks towards the ball without pushing it, " + z + " to " + s.PlayerZ, s.PlayerZ > z + 0.1f && Mathf.Abs(s.BallZ - ball) < 0.01f);
-            InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = middle }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            Check("A new game starts without a ball", !s.HasBall);
+            Keys(Key.S);
             yield return new WaitForSeconds(0.8f);
-            Check("Holding the left button pushes the ball, " + ball + " to " + s.BallZ, app.Game.Pushing && s.BallZ > ball + 0.5f);
-            InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(Key.W, Key.LeftShift));
+            Keys();
+            Check("S walks backwards, " + z + " to " + s.PlayerZ, s.PlayerZ < z - 1);
+            Hold(true);
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("03-rolling-a-ball");
+            yield return new WaitForSeconds(0.9f);
+            Check("Holding the left button makes a ball", s.HasBall && app.Game.Pushing);
+            float ball = s.BallZ, before = s.BallDiameter;
+            Keys(Key.W);
+            yield return new WaitForSeconds(0.4f);
+            Check("W pushes it, " + ball + " to " + s.BallZ, s.BallZ > ball + 0.4f);
+            Keys(Key.S);
+            yield return new WaitForSeconds(1.2f);
+            ball = s.BallZ;
+            yield return new WaitForSeconds(0.5f);
+            Check("S does not pull it", Mathf.Abs(s.BallZ - ball) < 0.05f);
+            float heading = app.Game.HeadingX, viewed = app.Player.Yaw;
+            Keys(Key.D);
+            yield return new WaitForSeconds(0.7f);
+            Check("D steers to the right and turns the view along", app.Game.HeadingX > heading + 0.3f && Mathf.DeltaAngle(viewed, app.Player.Yaw) > 15);
+            Keys(Key.W, Key.LeftShift);
             yield return new WaitForSeconds(0.3f);
             Check("Shift charges", app.Game.Charging);
-            InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = middle });
-            InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
+            yield return new WaitForSeconds(0.7f);
+            Check("Rolling makes it grow, " + before + " to " + s.BallDiameter, s.BallDiameter > before * 1.02f);
+            Keys();
+            Hold(false);
             yield return new WaitForSeconds(0.2f);
-            Check("Letting go stops pushing", !app.Game.Pushing);
+            Check("Letting go stops pushing", !app.Game.Pushing && s.HasBall);
             float yaw = app.Player.Yaw;
             InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = middle, delta = new Vector2(200, 0) });
             yield return null;
@@ -263,6 +363,22 @@ namespace Snowstar
             s.Cheer = 0;
         }
 
+        static void Keys(params Key[] down) { InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState(down)); }
+
+        static IEnumerator Tap(Key key)
+        {
+            Keys(key);
+            yield return new WaitForSeconds(0.1f);
+            Keys();
+            yield return new WaitForSeconds(0.2f);
+        }
+
+        static void Hold(bool down)
+        {
+            var state = new MouseState { position = new Vector2(Screen.width, Screen.height) * 0.5f };
+            InputSystem.QueueStateEvent(Mouse.current, down ? state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left) : state);
+        }
+
         static void Check(string what, bool ok) { Debug.Log("TOUR " + (ok ? "ok: " : "FAILED: ") + what); }
 
         /// <summary>Pushes towards the best thing nearby.</summary>
@@ -279,9 +395,15 @@ namespace Snowstar
                 float value = p.Size * p.Size * p.Size / (way.magnitude + 1);
                 if (value > best) { best = value; to = way.normalized; }
             }
-            float yaw = Mathf.MoveTowardsAngle(app.Player.Yaw, Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg, 120 * Time.deltaTime);
-            app.Player.Face(yaw, 6);
-            return new App.Intent { Move = new Vector2(Mathf.Sin(yaw * Mathf.Deg2Rad), Mathf.Cos(yaw * Mathf.Deg2Rad)), Push = true };
+            if (!g.S.HasBall || !g.Pushing)
+            {
+                Vector2 look = g.S.HasBall ? new Vector2(g.S.BallX - g.S.PlayerX, g.S.BallZ - g.S.PlayerZ) : new Vector2(g.S.PlayerX, g.S.PlayerZ);
+                app.Player.Face(Mathf.Atan2(look.x, look.y) * Mathf.Rad2Deg, 12);
+                return new App.Intent { Push = Time.frameCount % 200 > 2 };
+            }
+            float heading = Mathf.Atan2(g.HeadingX, g.HeadingZ) * Mathf.Rad2Deg, turn = Mathf.DeltaAngle(heading, Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg);
+            app.Player.Face(heading, 6);
+            return new App.Intent { Move = new Vector2(Mathf.Clamp(turn / 15, -1, 1), 1), Push = true };
         }
 
         void Press(string button)

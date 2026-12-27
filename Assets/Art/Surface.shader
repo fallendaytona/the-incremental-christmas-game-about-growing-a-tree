@@ -123,7 +123,7 @@ Shader "Snowstar/Surface"
                 float4 tex = Colours(p.zy, layer) * w.x + Colours(p.xz, layer) * w.y + Colours(p.xy, layer) * w.z;
                 float2 bx = Bump(p.zy, layer), by = Bump(p.xz, layer), bz = Bump(p.xy, layer);
                 float3 bump = float3(0, bx.y, bx.x) * w.x + float3(by.x, 0, by.y) * w.y + float3(bz.x, bz.y, 0) * w.z;
-                float3 n = normalize(TransformObjectToWorldNormal(normalize(no + bump * detail * 0.9)));
+                float3 n = normalize(TransformObjectToWorldNormal(normalize(no + bump * detail * 0.7)));
                 float3 smoothN = normalize(i.normalWS + float3(0, 1e-5, 0));
 
                 float3 grain = clamp(tex.rgb / Average[layer].rgb, 0, 2.2);
@@ -147,13 +147,18 @@ Shader "Snowstar/Surface"
                 float rim = pow(1 - saturate(dot(n, view)), 3);
                 glow += _Rim.rgb * rim;
 
+                // Where the surface turns quickly within a pixel, highlights are spread out. Otherwise they sparkle and crawl.
+                float3 nx = ddx(n), ny = ddy(n);
+                float rough = 1 - smoothness;
+                smoothness = 1 - sqrt(sqrt(saturate(rough * rough * rough * rough + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.2))));
+
                 // Snow glitters close to the eye.
                 float away = distance(i.positionWS, _WorldSpaceCameraPos);
                 float isSnow = max(layer < 1.5 && i.surface.w < 0.6 ? 1 : 0, frost);
-                if (isSnow > 0 && away < 12)
+                if (isSnow > 0 && away < 9)
                 {
-                    float3 h = Hash(floor(i.local * 170));
-                    float glint = smoothstep(0.988, 1, dot(normalize(h * 2 - 1), view)) * (1 - away / 12);
+                    float3 h = Hash(floor(i.local * 130));
+                    float glint = smoothstep(0.984, 1, dot(normalize(h * 2 - 1), view)) * (1 - away / 9) * 0.6;
                     glow += glint * isSnow * float3(0.9, 1.1, 1.5);
                 }
 

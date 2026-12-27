@@ -16,13 +16,16 @@ namespace Snowstar
         public event Action ReplantClicked;
 
         readonly VisualElement root;
-        readonly Label cheer, income, height, goal, next, ball, payout, melting, memoTitle, memoText, hint, budget, sheetKey, fastKey, sheetNote;
-        readonly VisualElement bar, stamina, prompt;
+        readonly Label cheer, income, height, goal, next, ball, payout, melting, memoTitle, memoText, hint, budget, sheetKey, fastKey, shuttleKey, sheetNote;
+        readonly VisualElement bar, stamina, prompt, promptFill;
+        readonly Label promptText;
+        readonly Label orderCaption, area, markerText, wallTag;
+        readonly VisualElement marker, markerArrow;
         readonly Button replant;
         readonly HashSet<string> open = new HashSet<string>();
         readonly Texture2D[] ornamentIcons;
         readonly Button[] upgradeButtons = new Button[GameState.UpgradeCount];
-        readonly Label[] upgradeNames = new Label[GameState.UpgradeCount], upgradeCosts = new Label[GameState.UpgradeCount], upgradeLevels = new Label[GameState.UpgradeCount];
+        readonly Label[] upgradeNames = new Label[GameState.UpgradeCount], upgradeCosts = new Label[GameState.UpgradeCount], upgradeLevels = new Label[GameState.UpgradeCount], upgradeEffects = new Label[GameState.UpgradeCount];
         readonly Label[] tags = new Label[TagCount];
         readonly Queue<KeyValuePair<string, string>> memos = new Queue<KeyValuePair<string, string>>();
         float memoLeft;
@@ -35,11 +38,16 @@ namespace Snowstar
             cheer = Get<Label>("cheer"); income = Get<Label>("income"); height = Get<Label>("height"); goal = Get<Label>("goal");
             next = Get<Label>("next"); ball = Get<Label>("ball"); payout = Get<Label>("payout"); melting = Get<Label>("melting");
             memoTitle = Get<Label>("memo-title"); memoText = Get<Label>("memo-text"); hint = Get<Label>("hint");
-            budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); sheetNote = Get<Label>("sheet-note");
-            bar = Get<VisualElement>("bar-fill"); stamina = Get<VisualElement>("stamina"); prompt = Get<VisualElement>("prompt"); replant = Get<Button>("replant");
+            budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); shuttleKey = Get<Label>("shuttle-key"); sheetNote = Get<Label>("sheet-note");
+            bar = Get<VisualElement>("bar-fill"); stamina = Get<VisualElement>("stamina"); prompt = Get<VisualElement>("prompt"); promptFill = Get<VisualElement>("prompt-fill"); promptText = Get<Label>("prompt-text"); replant = Get<Button>("replant");
+            orderCaption = Get<Label>("order-caption"); area = Get<Label>("area");
+            marker = Get<VisualElement>("marker"); markerArrow = Get<VisualElement>("marker-arrow"); markerText = Get<Label>("marker-text");
+            markerArrow.generateVisualContent += DrawArrow;
+            wallTag = Add(Get<VisualElement>("tags"), "wall-tag", "");
+            wallTag.style.display = DisplayStyle.None;
             Get<VisualElement>("title-shade").style.backgroundImage = Shade();
             OnClick(replant, () => ReplantClicked());
-            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
+            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
 
             VisualElement list = Get<VisualElement>("upgrades");
             for (int i = 0; i < upgradeButtons.Length; i++)
@@ -52,12 +60,17 @@ namespace Snowstar
                 var words = new VisualElement { pickingMode = PickingMode.Ignore };
                 words.AddToClassList("words");
                 upgradeNames[i] = Add(words, "name", Words.Upgrades[i, 0]);
-                Add(words, "what", Words.Upgrades[i, 1]);
+                upgradeEffects[i] = Add(words, "what", "");
                 upgradeLevels[i] = Add(words, "level", "");
                 b.Add(words);
                 upgradeCosts[i] = Add(b, "cost", "");
                 list.Add(b);
                 upgradeButtons[i] = b;
+            }
+            for (int i = 0; i < bubbles.Length; i++)
+            {
+                bubbles[i] = new Bubble { Text = Add(Get<VisualElement>("tags"), "bubble", "") };
+                bubbles[i].Text.pickingMode = PickingMode.Ignore;
             }
             for (int i = 0; i < TagCount; i++)
             {
@@ -94,6 +107,37 @@ namespace Snowstar
         }
 
         public bool IsOpen(string screen) { return open.Contains(screen); }
+
+        class Bubble { public Label Text; public Transform Who; public float Left; }
+        readonly Bubble[] bubbles = new Bubble[4];
+
+        /// <summary>Shows a line above somebody's head for a few seconds. A new line replaces the oldest one.</summary>
+        public void Speak(Transform who, string line)
+        {
+            Bubble b = bubbles[0];
+            foreach (Bubble other in bubbles)
+            {
+                if (other.Who == who) { b = other; break; }
+                if (other.Left < b.Left) b = other;
+            }
+            b.Who = who;
+            b.Left = 1.6f + line.Length * 0.055f;
+            b.Text.text = line;
+        }
+
+        public void TickBubbles(Camera camera, float dt)
+        {
+            foreach (Bubble b in bubbles)
+            {
+                b.Left -= dt;
+                Vector3 seen = b.Left > 0 && b.Who != null ? camera.WorldToViewportPoint(b.Who.position + Vector3.up * 1.25f) : Vector3.back;
+                bool on = seen.z > 0.5f && seen.z < 26 && seen.x > 0 && seen.x < 1 && seen.y > 0 && seen.y < 1;
+                b.Text.EnableInClassList("on", on);
+                if (!on) continue;
+                b.Text.style.left = Length.Percent(seen.x * 100);
+                b.Text.style.top = Length.Percent((1 - seen.y) * 100);
+            }
+        }
 
         /// <summary>Screens fade in and out; the rules in Hud.uss do the motion.</summary>
         public void Show(string screen, bool visible)
@@ -145,43 +189,35 @@ namespace Snowstar
             string gnomes = g.GnomeRate > 0 ? "+" + Words.Number(g.GnomeRate) + " per second, courtesy of gnomes" : "";
             income.text = seeds.Length > 0 && gnomes.Length > 0 ? gnomes + "\n" + seeds : gnomes + seeds;
             height.text = Words.Metres(g.Height);
-            goal.text = g.S.Won ? "past the star, still growing" : "of 1000 m, the North Star";
-            int m = g.S.Milestones;
-            if (m < Tuning.MilestoneHeights.Length)
-            {
-                double from = m == 0 ? 0 : Tuning.MilestoneHeights[m - 1], to = Tuning.MilestoneHeights[m];
-                Bar((g.Height - from) / (to - from));
-                int ring = Tuning.MilestoneOpensRing[m];
-                next.text = "At " + to + " m: an ornament" + (ring > 0 ? " and " + Words.RingNames[ring] : "");
-            }
-            else
-            {
-                Bar((g.Height - 800) / 200);
-                next.text = g.S.Won ? "Target met. Please await a larger target." : "At 1000 m: the North Star";
-            }
+            Order(g);
 
             ball.text = Words.Metres(g.S.BallDiameter);
-            bool full = g.S.BallDiameter >= Tuning.RingCap[Game.RingAt(g.S.BallX, g.S.BallZ)] * 0.995f;
-            payout.text = "worth " + Words.Number(g.DepositValue) + " Cheer";
+            bool full = g.S.HasBall && g.S.BallDiameter >= g.Cap(Game.RingAt(g.S.BallX, g.S.BallZ)) * 0.995f;
+            if (!g.S.HasBall) ball.text = "None";
+            payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Cheer" : "hold left mouse on snow";
             string warning = g.InHeat ? "Too close to a fire: melting fast" : full ? "Full size for this area" : "";
             melting.text = warning;
             melting.style.display = warning.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             stamina.style.width = Length.Percent(g.Stamina / g.MaxStamina * 100);
             stamina.EnableInClassList("low", g.Stamina < g.MaxStamina * 0.3f);
             fastKey.text = g.Pushing ? "Charge" : "Run";
+            shuttleKey.text = g.S.HasBall ? "Company shuttle, keeps " + Mathf.RoundToInt(g.ShuttleKeeps * 100) + "%" : "Company shuttle, needs a snowball";
             int can = 0;
 
             for (int i = 0; i < upgradeButtons.Length; i++)
             {
                 var u = (Upgrade)i;
-                upgradeLevels[i].text = "Level " + g.Level(u) + " of " + Tuning.UpgradeMax[i];
+                bool known = g.IsUnlocked(u);
+                upgradeEffects[i].text = known ? Words.Upgrades[i, 1] : "On the sheet once the tree is " + Tuning.UpgradeUnlock[i] + " m tall";
+                upgradeLevels[i].text = known ? "Level " + g.Level(u) + " of " + Tuning.UpgradeMax[i] : "Not available yet";
+                upgradeButtons[i].EnableInClassList("locked", !known);
                 if (g.CanBuy(u)) can++;
-                upgradeCosts[i].text = g.IsMaxed(u) ? "Max" : Words.Number(g.Cost(u));
+                upgradeCosts[i].text = !known ? "" : g.IsMaxed(u) ? "Max" : Words.Number(g.Cost(u));
                 upgradeButtons[i].EnableInClassList("can", g.CanBuy(u));
             }
             sheetKey.text = can == 0 ? "Order equipment" : "Order equipment (" + can + " in budget)";
             sheetKey.EnableInClassList("can", can > 0);
-            sheetNote.text = g.CanReplant ? "Replanting starts a new tree and raises all Cheer for good." : "Reach " + Tuning.ReplantHeight + " m to qualify for replanting. Keys 1 to 8 also order.";
+            sheetNote.text = g.CanReplant ? "Replanting starts a new tree and raises all Cheer for good." : "Reach " + Tuning.ReplantHeight + " m to qualify for replanting. Keys 1 to 9 also order.";
             replant.style.display = g.CanReplant ? DisplayStyle.Flex : DisplayStyle.None;
             replant.text = "Replant for " + g.SeedsOnReplant + (g.SeedsOnReplant == 1 ? " Seed" : " Seeds");
 
@@ -198,6 +234,84 @@ namespace Snowstar
                 memoLeft = 5 + n.Value.Length * 0.045f;
                 Show("memo", true);
             }
+        }
+
+        /// <summary>The next area is the goal that matters, so it leads; the ornament on the way there is the small print.</summary>
+        void Order(Game g)
+        {
+            int m = g.S.Milestones, open = g.NextArea;
+            string ornament = m < Tuning.MilestoneHeights.Length ? "At " + Tuning.MilestoneHeights[m] + " m: an ornament" : "";
+            if (open >= 0)
+            {
+                double from = 0, to = Tuning.MilestoneHeights[open];
+                for (int i = 0; i < open; i++) if (Tuning.MilestoneOpensRing[i] > 0) from = Tuning.MilestoneHeights[i];
+                orderCaption.text = "NEXT AREA";
+                area.text = Words.AreaTitle(Tuning.MilestoneOpensRing[open]);
+                goal.text = "of " + to + " m. Sell snow to grow the tree.";
+                next.text = m < open ? ornament : "The ice wall melts, and you get an ornament";
+                Bar((g.Height - from) / (to - from));
+                return;
+            }
+            orderCaption.text = g.S.Won ? "TARGET MET" : "FINAL TARGET";
+            area.text = "The North Star";
+            goal.text = g.S.Won ? "past the star, still growing" : "of 1000 m";
+            next.text = g.S.Won ? "Please await a larger target." : ornament.Length > 0 ? ornament : "All areas are open. Up is what is left.";
+            Bar((g.Height - 250) / 750);
+        }
+
+        /// <summary>Near a closed ice wall it says what opens it.</summary>
+        public void TagWall(Game g, Camera camera, bool visible)
+        {
+            int ring = g.OpenRing;
+            float r = new Vector2(g.S.PlayerX, g.S.PlayerZ).magnitude, wall = Tuning.RingOuter[ring];
+            bool on = visible && g.NextArea >= 0 && r > wall - 9 - ring * 6;
+            if (on)
+            {
+                var world = new Vector3(g.S.PlayerX / r * wall, camera.transform.position.y + 0.5f, g.S.PlayerZ / r * wall);
+                on = camera.WorldToViewportPoint(world).z > 1;
+                Vector2 at = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, camera);
+                wallTag.style.left = at.x;
+                wallTag.style.top = at.y;
+                wallTag.text = Words.AreaTitle(ring + 1) + "\nThis wall melts when the tree is " + Tuning.MilestoneHeights[g.NextArea] + " m tall. Now: " + Words.Metres(g.Height);
+            }
+            wallTag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>Points to the ball while it is out of sight or far away.</summary>
+        public void Mark(Game g, Camera camera, bool visible)
+        {
+            var ballAt = new Vector3(g.S.BallX, g.S.BallDiameter * 0.5f, g.S.BallZ);
+            float away = new Vector2(g.S.BallX - g.S.PlayerX, g.S.BallZ - g.S.PlayerZ).magnitude - g.S.BallDiameter * 0.5f;
+            Vector3 seen = camera.WorldToViewportPoint(ballAt + Vector3.up * (g.S.BallDiameter * 0.5f + 0.4f));
+            bool inside = seen.z > 0 && seen.x > 0.04f && seen.x < 0.96f && seen.y > 0.08f && seen.y < 0.94f;
+            bool on = visible && g.S.HasBall && !g.Pushing && (away > 12 || !inside && away > 2);
+            marker.EnableInClassList("on", on);
+            if (!on) return;
+            Vector2 at = new Vector2(seen.x - 0.5f, 0.5f - seen.y);
+            if (!inside)
+            {
+                // Behind the camera everything is mirrored. Then it slides along an oval inside the edge of the screen.
+                if (seen.z < 0) at = new Vector2(-at.x, Mathf.Abs(at.y) + 0.2f);
+                float turn = Mathf.Atan2(at.y, at.x);
+                at = new Vector2(Mathf.Cos(turn) * 0.42f, Mathf.Sin(turn) * 0.36f);
+                markerArrow.style.rotate = new Rotate(turn * Mathf.Rad2Deg);
+            }
+            else markerArrow.style.rotate = new Rotate(90);
+            marker.style.left = Length.Percent((at.x + 0.5f) * 100);
+            marker.style.top = Length.Percent((at.y + 0.5f) * 100);
+            markerText.text = Mathf.RoundToInt(Mathf.Max(0, away)) + " m";
+        }
+
+        static void DrawArrow(MeshGenerationContext context)
+        {
+            Painter2D p = context.painter2D;
+            p.fillColor = new Color(0.31f, 0.8f, 0.75f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(62, 32));
+            p.LineTo(new Vector2(50, 22));
+            p.LineTo(new Vector2(50, 42));
+            p.ClosePath();
+            p.Fill();
         }
 
         void Bar(double share) { bar.style.width = Length.Percent(Mathf.Clamp01((float)share) * 100); }
@@ -220,9 +334,11 @@ namespace Snowstar
             hint.style.display = text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        public void Prompt(bool playing, bool pushing, bool canPush)
+        public void Prompt(bool playing, bool pushing, bool canPush, bool hasBall, bool canMake, float making)
         {
-            prompt.EnableInClassList("on", playing && canPush && !pushing);
+            prompt.EnableInClassList("on", playing && (hasBall ? canPush && !pushing : canMake || making > 0));
+            promptText.text = hasBall ? "Hold to push" : "Hold to roll a new snowball";
+            promptFill.style.width = Length.Percent(making * 100);
         }
 
         /// <summary>Tags the nearest things that are still too big with the size they need.</summary>
@@ -232,7 +348,7 @@ namespace Snowstar
             var distance = new float[TagCount];
             for (int k = 0; k < TagCount; k++) { nearest[k] = -1; distance[k] = float.MaxValue; }
             float d = g.S.BallDiameter, range = 7 + d * 6;
-            for (int i = 0; visible && i < g.Props.Length; i++)
+            for (int i = 0; visible && g.S.HasBall && i < g.Props.Length; i++)
             {
                 Prop p = g.Props[i];
                 if (!p.Present || g.CanAbsorb(i)) continue;
@@ -291,6 +407,37 @@ namespace Snowstar
             Get<Label>("ornaments-left").text = "It stays on the tree until you replant." + (more > 0 ? " " + more + " more to choose after this." : "");
             Show("ornaments", true);
             Focus("offer-0");
+        }
+
+        /// <summary>The three saves. A null entry is an empty drawer.</summary>
+        public void ShowSlots(string title, GameState[] saves, Action<int> pick, Action<int> delete)
+        {
+            Get<Label>("slots-title").text = title;
+            VisualElement row = Get<VisualElement>("slot-cards");
+            row.Clear();
+            for (int i = 0; i < saves.Length; i++)
+            {
+                int slot = i;
+                GameState s = saves[i];
+                var card = new VisualElement();
+                card.AddToClassList("slot");
+                var b = new Button { name = "slot-" + i };
+                b.AddToClassList("open-slot");
+                OnClick(b, () => pick(slot));
+                card.Add(b);
+                row.Add(card);
+                Add(b, "drawer", "Drawer " + (i + 1));
+                Add(b, "name", s == null ? "Empty" : "Tree " + Words.Metres(Tuning.Height(s.Water)));
+                Add(b, "facts", s == null ? "Start a new career here." : Words.Slot(s));
+                if (s == null) continue;
+                var remove = new Button { name = "slot-delete-" + i, text = "Delete" };
+                remove.AddToClassList("plain");
+                remove.AddToClassList("delete");
+                OnClick(remove, () => delete(slot));
+                card.Add(remove);
+            }
+            Show("slots", true);
+            Focus("slot-0");
         }
 
         /// <summary>Buttons are label, style class and action. The first one gets the focus.</summary>

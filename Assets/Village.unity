@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &273787866
+--- !u!1 &1945963529
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,8 +127,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 273787868}
-  - component: {fileID: 273787867}
+  - component: {fileID: 1945963531}
+  - component: {fileID: 1945963530}
   m_Layer: 0
   m_Name: Snowstar
   m_TagString: Untagged
@@ -136,13 +136,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &273787867
+--- !u!114 &1945963530
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 273787866}
+  m_GameObject: {fileID: 1945963529}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c3e111ee981885a45a49511534d6cccd, type: 3}
@@ -165,6 +165,36 @@ MonoBehaviour:
   - {fileID: 8300000, guid: e7ba652da7592304b9b06079501ba977, type: 3}
   - {fileID: 8300000, guid: fb7e495d37a6c5d499bb76116b616782, type: 3}
   - {fileID: 8300000, guid: 29db408bbf556be42917d277e2758915, type: 3}
+  - {fileID: 8300000, guid: c085b21342dacb749853478d197a5ba4, type: 3}
+  - {fileID: 8300000, guid: e017c4f2304b6004d95c0bc66ca0f79a, type: 3}
+  - {fileID: 8300000, guid: 59d8a31a96c7f394db8475f32395c11f, type: 3}
+  - {fileID: 8300000, guid: eef7de03eee001a4bb36cb0cbdf4f263, type: 3}
+  - {fileID: 8300000, guid: d4cd33aa5de369f4c801188f1285be9c, type: 3}
+  - {fileID: 8300000, guid: 101a34ae20d15214389cb7ccb502a14f, type: 3}
+  - {fileID: 8300000, guid: b1475cac53ea050428ddb697827410f0, type: 3}
+  - {fileID: 8300000, guid: f6134e210c1b81c40a23798a8e02941f, type: 3}
+  - {fileID: 8300000, guid: aa8cd03189e217f43b97f146998d73c5, type: 3}
+  - {fileID: 8300000, guid: 802d61a29dd4fcc4482daee9c4e1a64d, type: 3}
+  - {fileID: 8300000, guid: 20e2b3251977bff4eb13b7cc35134a3a, type: 3}
+  - {fileID: 8300000, guid: 89582a0fdc523204d80e172fad09b4e4, type: 3}
+  - {fileID: 8300000, guid: bc9f2574f7386bf4eacb0e7b1a49d09d, type: 3}
+  - {fileID: 8300000, guid: 9d10b4e1a5a32ed49a7cd0bc54de71aa, type: 3}
+  - {fileID: 8300000, guid: ec2ffe52217a9cc4e99eba56b1f9dc9d, type: 3}
+  - {fileID: 8300000, guid: a5f3ec2e00ba5724c9937b578b5de1a9, type: 3}
+  - {fileID: 8300000, guid: 34781c98b301c3144ae96109ac0bde19, type: 3}
+  - {fileID: 8300000, guid: 6f64ec4eca6e92b4b985f794d3340c7f, type: 3}
+  - {fileID: 8300000, guid: 167e4cbb6c8e22340af7c8e4797c7886, type: 3}
+  - {fileID: 8300000, guid: 5a63534ab96f703459680394bb15d862, type: 3}
+  - {fileID: 8300000, guid: 36a9a453d6895074f96125db36665bde, type: 3}
+  - {fileID: 8300000, guid: 3afbe7d4410b71449bda488b7b188e0b, type: 3}
+  - {fileID: 8300000, guid: 1c1a27ff53fa4ae4e89c2dadf2af557f, type: 3}
+  - {fileID: 8300000, guid: 0e6afa5d1bc957f4b9e404ec46ce58d8, type: 3}
+  - {fileID: 8300000, guid: 6afff1a89a22cdf4390edc1e0ded020b, type: 3}
+  - {fileID: 8300000, guid: a433d614ab327b9429cb13baf88aef36, type: 3}
+  - {fileID: 8300000, guid: 216304a5ddcf69f4593c8b397b1fa2cc, type: 3}
+  - {fileID: 8300000, guid: b7cda6418077f7c4cbe5e212c5c03d43, type: 3}
+  - {fileID: 8300000, guid: d0bf1d4dcd26e2c4692e0ec52a37e769, type: 3}
+  - {fileID: 8300000, guid: ed1429e78c58c454abea452ba79dbf26, type: 3}
   - {fileID: 8300000, guid: c6a31dd626f18314f9aac01f86b376ed, type: 3}
   - {fileID: 8300000, guid: 5673890369a2ac24ba7336797861b923, type: 3}
   - {fileID: 8300000, guid: f9afea5e2b2a202429bf977eb56312bc, type: 3}
@@ -178,6 +208,13 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 307da6f9e2a756b4fbcc7b6ce912e1c8, type: 3}
   - {fileID: 8300000, guid: ff387aa73ba13054e959e2207b1c1c67, type: 3}
   - {fileID: 8300000, guid: c93ecbfe5303e6343993d9c081e451fb, type: 3}
+  - {fileID: 8300000, guid: ec7ca0ff3638c5e4a9afa66d0c7d9351, type: 3}
+  - {fileID: 8300000, guid: 146377ae86b6ac64faad394d2b200854, type: 3}
+  - {fileID: 8300000, guid: 69f959b057d88594582ef9828321e822, type: 3}
+  - {fileID: 8300000, guid: a49aa4dfaf803ac4396486c6820b8eb7, type: 3}
+  - {fileID: 8300000, guid: 8e1b7dd67df43af419d7b78fda222157, type: 3}
+  - {fileID: 8300000, guid: 0ea643b5aba2228479df70321f8e8501, type: 3}
+  - {fileID: 8300000, guid: 92ea481bc3cd6cc4fbc27ddc2a90c3ad, type: 3}
   - {fileID: 8300000, guid: 34639ef355bda854593e1219b37e08d3, type: 3}
   - {fileID: 8300000, guid: faa7672098ccd3340bb169e5dad20325, type: 3}
   - {fileID: 8300000, guid: c341448735c41774ebbc5a37a894753e, type: 3}
@@ -187,6 +224,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 9c4dd0f624122254fb8645ea2505551d, type: 3}
   - {fileID: 8300000, guid: 7a63caf9f4329be42b3cf9756479a43c, type: 3}
   - {fileID: 8300000, guid: d868c7fedbfc4ab4eb862416562fdaf6, type: 3}
+  - {fileID: 8300000, guid: fdeec3da1c3a1fe41bdce10baa92c0b5, type: 3}
   - {fileID: 8300000, guid: 8141c792be5029c4ca0392b333327093, type: 3}
   - {fileID: 8300000, guid: 277709214b0bb6848aa0f7b49db9f78b, type: 3}
   - {fileID: 8300000, guid: 58160970e808b5f4db5b3d68a6316b8b, type: 3}
@@ -221,13 +259,15 @@ MonoBehaviour:
   Layout: {fileID: 9197481963319205126, guid: 64b41d5c0429735488f22dbf31d72b7d, type: 3}
   Look: {fileID: 11400000, guid: 4c6e40e7c33e88b4ba3e82f4d8c536f1, type: 2}
   FreePointer: 0
---- !u!4 &273787868
+  ReleasePointer: 0
+  SaveOff: 0
+--- !u!4 &1945963531
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 273787866}
+  m_GameObject: {fileID: 1945963529}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -240,4 +280,4 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 273787868}
+  - {fileID: 1945963531}

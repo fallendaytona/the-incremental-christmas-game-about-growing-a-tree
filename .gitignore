@@ -22,3 +22,4 @@ test-results.xml
 *.keystore
 # Rebuilt by the graphify commit hook
 graphify-out/
+__pycache__/

@@ -10,6 +10,13 @@ namespace Snowstar
         /// <summary>Positions on the ground between two rule steps, so movement is smooth.</summary>
         public Vector2 Ball, Player;
         public float Diameter, Yaw;
+        /// <summary>Direction in degrees in which the ball is pushed. While pushing, the view may look elsewhere.</summary>
+        public float Heading;
+        /// <summary>False between a delivery and the next ball; Ball and Diameter then mean nothing.</summary>
+        public bool HasBall;
+        /// <summary>How far a new ball is rolled together, 0 to 1, and where it will lie.</summary>
+        public float Making;
+        public Vector2 MakingAt;
         public Vector3 Eye;
         public bool Playing;
 

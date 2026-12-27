@@ -8,10 +8,15 @@ namespace Snowstar
     /// <summary>The camera: the player's eyes during play, slow flights for the title and the ending. Also the snowfall around it.</summary>
     public class CameraRig : MonoBehaviour
     {
-        public enum Shot { Play, Title, Ending }
+        public enum Shot { Play, Title, Ending, Scene }
 
         public Shot Mode = Shot.Title;
         public Camera Camera { get; private set; }
+        /// <summary>Where the camera is during a Scene shot. The scene moves it.</summary>
+        public Pose Scene = Pose.identity;
+        public float SceneFov = 50;
+        /// <summary>Set by the development menu: the camera leaves the player and flies.</summary>
+        public Vector3? Free;
 
         const float EaseSeconds = 1.6f;
 
@@ -33,6 +38,7 @@ namespace Snowstar
             gameObject.AddComponent<AudioListener>();
             Camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             Camera.GetUniversalAdditionalCameraData().antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            Camera.GetUniversalAdditionalCameraData().antialiasingQuality = AntialiasingQuality.High;
 
             snow = new GameObject("Snowfall").AddComponent<ParticleSystem>();
             snow.Stop();
@@ -95,14 +101,21 @@ namespace Snowstar
                 position = new Vector3(Mathf.Sin(a) * r, y, Mathf.Cos(a) * r);
                 rotation = Quaternion.LookRotation(new Vector3(0, Mathf.Lerp(50, TreeView.StarPosition.y - 33, t), 0) - position);
             }
+            else if (Mode == Shot.Scene)
+            {
+                position = Scene.position;
+                rotation = Scene.rotation;
+                fov = SceneFov;
+            }
             else
             {
-                position = player.Eye;
+                position = Free ?? player.Eye;
                 rotation = player.Rotation;
                 fov = player.Fov;
             }
 
             // The title starts with a cut; everything else eases in from the shot before.
+            // A scene moves its own camera, so it is only blended into briefly.
             float ease = Mode == Shot.Title ? 1 : Kit.Smooth(shotTime / EaseSeconds);
             transform.SetPositionAndRotation(Vector3.Lerp(fromPosition, position, ease), Quaternion.Slerp(fromRotation, rotation, ease));
             Camera.fieldOfView = Mathf.Lerp(Camera.fieldOfView, fov, Mode == Shot.Title ? 1 : ease);
@@ -110,7 +123,7 @@ namespace Snowstar
             float height = Mathf.Max(0, transform.position.y - 2), scale = 1 + height * 0.08f;
             snow.transform.position = transform.position + transform.forward * 5 * scale + Vector3.up * 7 * scale;
             snow.transform.localScale = Vector3.one * scale;
-            RenderSettings.fogDensity = Mode == Shot.Play ? 0.013f / (1 + height * 0.18f) : 0.0012f;
+            RenderSettings.fogDensity = Mode == Shot.Play || Mode == Shot.Scene ? 0.013f / (1 + height * 0.18f) : 0.0012f;
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (pipeline != null) pipeline.shadowDistance = Mode == Shot.Play ? Mathf.Clamp(45 + height * 7, 45, 420) : 160;
         }

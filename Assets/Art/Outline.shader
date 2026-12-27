@@ -1,6 +1,6 @@
 Shader "Snowstar/Outline"
 {
-    Properties { _Color ("Color", Color) = (1, 0.92, 0.6, 1) }
+    Properties { _Color ("Color", Color) = (0.86, 0.74, 0.46, 1) }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+10" }
@@ -20,7 +20,7 @@ Shader "Snowstar/Outline"
             float4 vert(float4 v : POSITION, float3 n : NORMAL) : SV_POSITION
             {
                 float3 world = TransformObjectToWorld(v.xyz);
-                float width = 0.001 * min(distance(world, _WorldSpaceCameraPos), 60);
+                float width = 0.0011 * min(distance(world, _WorldSpaceCameraPos), 32);
                 return TransformWorldToHClip(world + TransformObjectToWorldNormal(n) * width);
             }
 

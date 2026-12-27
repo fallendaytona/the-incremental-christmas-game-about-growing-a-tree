@@ -18,7 +18,13 @@ namespace Snowstar
         readonly Dictionary<string, List<AudioClip>> takes = new Dictionary<string, List<AudioClip>>();
         readonly Dictionary<string, float> last = new Dictionary<string, float>();
         readonly AudioSource[] voices = new AudioSource[Voices];
-        AudioSource music, rolling, wind, fire;
+        AudioSource rolling, wind, fire;
+        // Two decks, so one track can fade into the next.
+        readonly AudioSource[] decks = new AudioSource[2];
+        readonly List<AudioClip> order = new List<AudioClip>();
+        int deck;
+        float trackLeft, silence, musicVolume;
+        bool atTitle;
         int next;
         float volume = 1;
 
@@ -37,11 +43,10 @@ namespace Snowstar
                 voices[i].rolloffMode = AudioRolloffMode.Logarithmic;
                 voices[i].dopplerLevel = 0;
             }
-            music = Source(true);
+            decks[0] = Source(true);
+            decks[1] = Source(true);
             rolling = Source(true);
             wind = Source(true);
-            music.clip = Music();
-            music.Play();
             wind.clip = takes["Wind"][0];
             wind.Play();
             fire = new GameObject("Fire").AddComponent<AudioSource>();
@@ -52,17 +57,7 @@ namespace Snowstar
             fire.dopplerLevel = 0;
             fire.maxDistance = 400;
             fire.Play();
-            // Seamless loop: every partial has a whole number of cycles in two seconds.
-            var steps = new float[Rate * 2];
-            var noise = new System.Random(1);
-            float low = 0;
-            for (int i = 0; i < steps.Length; i++)
-            {
-                low = Mathf.Lerp(low, Noise(noise), 0.06f);
-                float t = i / (float)Rate, edge = Mathf.Min(1, Mathf.Min(t, 2 - t) * 20);
-                steps[i] = low * (0.7f + 0.3f * Mathf.Sin(2 * Mathf.PI * 5 * t)) * edge * 1.6f;
-            }
-            rolling.clip = Make("Rolling", steps);
+            rolling.clip = takes["Rolling"][0];
             rolling.volume = 0;
             rolling.Play();
         }
@@ -75,16 +70,17 @@ namespace Snowstar
 
         public void SetVolumes(float musicVolume, float soundVolume)
         {
-            music.volume = musicVolume * 0.4f;
+            this.musicVolume = musicVolume * 0.55f;
             volume = soundVolume;
         }
 
         /// <summary>Loops that follow the ball and the height of the ears.</summary>
-        public void Tick(float speedShare, float diameter, float earHeight)
+        public void Tick(float speedShare, float diameter, float earHeight, bool title)
         {
             float dt = Time.unscaledDeltaTime;
-            rolling.volume = Mathf.MoveTowards(rolling.volume, speedShare * 0.35f * volume, dt * 2);
-            rolling.pitch = Mathf.Clamp(1.5f / Mathf.Pow(Mathf.Max(diameter, 0.4f), 0.3f), 0.45f, 2);
+            PlayMusic(title, dt);
+            rolling.volume = Mathf.MoveTowards(rolling.volume, speedShare * 0.5f * volume, dt * 1.2f);
+            rolling.pitch = Mathf.Clamp(1.25f / Mathf.Pow(Mathf.Max(diameter, 0.4f), 0.22f), 0.5f, 1.4f);
             wind.volume = Mathf.MoveTowards(wind.volume, (0.16f + Mathf.Clamp01(earHeight / 40) * 0.4f) * volume, dt);
         }
 
@@ -129,7 +125,6 @@ namespace Snowstar
             return s;
         }
 
-        static float Noise(System.Random r) { return (float)r.NextDouble() * 2 - 1; }
 
         static float Bell(float t, float hz)
         {
@@ -157,46 +152,49 @@ namespace Snowstar
             return clip;
         }
 
-        static AudioClip Music()
+        // ---- Music ----
+
+        /// <summary>The title has its own tune. While working, the others take turns in a shuffled order, with a breather in between.</summary>
+        void PlayMusic(bool title, float dt)
         {
-            // Pairs of semitones above C5 and length in beats.
-            float[] a = { 7, 1.5f, 5, .5f, 4, 1, 2, 1, 0, 1, 2, 1, 4, 1, 0, 1, 2, .5f, 4, .5f, 5, .5f, 2, .5f, 4, 1.5f, 2, .5f, 0, 1, -1, 1, 0, 2 };
-            float[] b = { 2, 1.5f, 4, .5f, 5, 1, 2, 1, 4, 1.5f, 5, .5f, 7, 1, 2, 1, 4, .5f, 6, .5f, 7, 1, 9, .5f, 11, .5f, 12, 1, 11, 1, 9, 1, 7, 2 };
-            float[] c = { 7, 1.5f, 5, .5f, 4, 1, 2, 1, 0, 1, 2, 1, 4, 1, 0, 1, 9, .5f, 9, .5f, 9, .5f, 9, .5f, 7, 1.5f, 5, .5f, 4, 1, 2, 1, 0, 2 };
-            float[][] phrases = { a, a, b, c };
-            // One root per two beats, eight per phrase, as semitones above C3.
-            int[][] roots = { new[] { 0, 0, 0, 0, 7, 0, 7, 0 }, new[] { 0, 0, 0, 0, 7, 0, 7, 0 }, new[] { 7, 7, 0, 7, 0, 2, 2, 7 }, new[] { 0, 0, 0, 0, 5, 0, 7, 0 } };
-            const float beat = 60f / 92;
-            var data = new float[(int)(64 * beat * Rate)];
-            float at = 0;
-            for (int p = 0; p < phrases.Length; p++)
+            if (title != atTitle)
             {
-                for (int i = 0; i < phrases[p].Length; i += 2)
-                {
-                    Note(data, at, 523.25f * Mathf.Pow(2, phrases[p][i] / 12), 0.62f, 2.6f);
-                    at += phrases[p][i + 1] * beat;
-                }
-                for (int k = 0; k < 8; k++)
-                {
-                    float start = (p * 16 + k * 2) * beat, root = 130.8f * Mathf.Pow(2, roots[p][k] / 12f);
-                    Note(data, start, root, 0.4f, 2);
-                    Note(data, start + beat, root * 1.5f, 0.22f, 2);
-                    Note(data, start + beat, root * (roots[p][k] == 2 ? 1.1892f : 1.2599f) * 2, 0.16f, 2);
-                }
+                atTitle = title;
+                Next();
             }
-            return Make("Deck the Halls", data);
+            trackLeft -= dt;
+            if (trackLeft < -silence) Next();
+            for (int i = 0; i < decks.Length; i++)
+                decks[i].volume = Mathf.MoveTowards(decks[i].volume, i == deck && trackLeft > 0 ? musicVolume : 0, dt * Mathf.Max(0.05f, musicVolume) / 3);
         }
 
-        static void Note(float[] data, float start, float hz, float volume, float decay)
+        void Next()
         {
-            int from = (int)(start * Rate), length = (int)(Rate * 2.2f);
-            for (int i = 0; i < length; i++)
+            List<AudioClip> all = takes["Music"];
+            AudioClip track = all[0];
+            if (!atTitle)
             {
-                float t = i / (float)Rate, w = 2 * Mathf.PI * hz * t;
-                float s = (Mathf.Sin(w) + 0.3f * Mathf.Sin(w * 4) * Mathf.Exp(-t * 9) + 0.15f * Mathf.Sin(w * 2)) * Mathf.Exp(-t * decay) * Mathf.Min(1, t * 300);
-                // Tails wrap around, so the loop has no gap.
-                data[(from + i) % data.Length] += s * volume * 0.32f * Mathf.Min(1, (2.2f - t) * 20);
+                if (order.Count == 0)
+                {
+                    AudioClip last = decks[deck].clip;
+                    order.AddRange(all);
+                    for (int i = order.Count - 1; i > 0; i--)
+                    {
+                        int k = UnityEngine.Random.Range(0, i + 1);
+                        (order[i], order[k]) = (order[k], order[i]);
+                    }
+                    // Never the same tune twice in a row.
+                    if (order[order.Count - 1] == last) (order[0], order[order.Count - 1]) = (order[order.Count - 1], order[0]);
+                }
+                track = order[order.Count - 1];
+                order.RemoveAt(order.Count - 1);
             }
+            deck = 1 - deck;
+            decks[deck].clip = track;
+            decks[deck].volume = 0;
+            decks[deck].Play();
+            trackLeft = atTitle ? float.MaxValue : track.length * 2;
+            silence = UnityEngine.Random.Range(5f, 14f);
         }
     }
 }

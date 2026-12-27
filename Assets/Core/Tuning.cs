@@ -16,7 +16,7 @@ namespace Snowstar.Core
         public const float Acceleration = 4f;
         public const float BaseDensity = 0.3f;
         /// <summary>Snow picked up per metre rolled, per square metre of ball size. Rolling is the main source, props are the boost.</summary>
-        public const float RollGain = 0.02f;
+        public const float RollGain = 0.011f;
         public const float MeltPerSecond = 0.015f;
         /// <summary>Extra melting beside a cottage, at the edge of a fire's warmth, and right at the flames.</summary>
         public const float CottageHeat = 3f, FireEdgeHeat = 3f, FireCoreHeat = 16f;
@@ -61,6 +61,8 @@ namespace Snowstar.Core
         public const double CheerPerCubicMetre = 10;
         public const float TrunkRadius = 2.2f;
         public const float BasinRadius = 3.5f;
+        /// <summary>How far a ball reaches over the rim, where it is sold. One without any value stays there.</summary>
+        public const float RimBite = 0.15f;
         public const double HeightScale = 1.15;
         public const double HeightPower = 0.28;
         public const double StarHeight = 1000;
@@ -80,7 +82,7 @@ namespace Snowstar.Core
         public const float RingInnerStart = 8f;
 
         // Milestones
-        public static readonly double[] MilestoneHeights = { 4, 9, 18, 32, 55, 90, 150, 250, 400, 600, 800 };
+        public static readonly double[] MilestoneHeights = { 4, 7, 18, 32, 55, 90, 150, 250, 400, 600, 800 };
         /// <summary>Ring opened by each milestone, 0 when it opens none.</summary>
         public static readonly int[] MilestoneOpensRing = { 0, 1, 0, 2, 0, 3, 0, 4, 0, 0, 0 };
 
@@ -89,7 +91,7 @@ namespace Snowstar.Core
         public static readonly double[] UpgradeGrowth = { 3.0, 2.6, 2.6, 2.3, 3.5, 3.5, 2.8, 3.2, 2.7, 2.6, 4, 5, 2.9, 4, 8, 3 };
         public static readonly int[] UpgradeMax = { 15, 20, 15, 40, 10, 12, 20, 10, 15, 10, 5, 6, 15, 8, 5, 15 };
         /// <summary>Tallest tree so far that puts the upgrade on the order sheet. It stays there after replanting.</summary>
-        public static readonly double[] UpgradeUnlock = { 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 9, 9, 18, 32, 55, 90 };
+        public static readonly double[] UpgradeUnlock = { 0, 0, 0, 0, 0, 0, 0, 0, 2, 4, 7, 7, 18, 32, 55, 90 };
         /// <summary>Share of the best deposit paid for a prop as big as the ball, per level.</summary>
         public const double PettyCashShare = 0.004;
 
@@ -99,7 +101,7 @@ namespace Snowstar.Core
         public const double OfflineCapSeconds = 2 * 3600;
         public const double ReplantHeight = 45;
         public const double SeedPower = 1.0;
-        public const double SeedBonus = 0.4;
+        public const double SeedBonus = 0.27;
 
         public static double Cost(Upgrade u, int level)
         {

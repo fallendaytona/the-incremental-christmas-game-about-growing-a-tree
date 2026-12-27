@@ -21,7 +21,7 @@ namespace Snowstar
         public VisualTreeAsset Layout;
         public UnityEngine.Rendering.VolumeProfile Look;
 
-        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending }
+        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene }
 
         public Game Game { get; private set; }
         public Hud Hud { get; private set; }
@@ -30,11 +30,16 @@ namespace Snowstar
         public FirstPerson Player { get; private set; }
         public Gnomes Gnomes { get; private set; }
         public Effects Effects { get; private set; }
+        public Fires Fires { get; private set; }
         public TreeView Tree { get; private set; }
         public IceWalls Walls { get; private set; }
 
         Sound sound;
-        SaveFile saveFile;
+        UnityEngine.Rendering.Universal.MotionBlur motionBlur;
+        /// <summary>One file and its last known content per save slot; null means empty.</summary>
+        readonly SaveFile[] files = new SaveFile[3];
+        readonly GameState[] saves = new GameState[3];
+        int slot;
         Screen_ screen;
         bool settingsOpen, saveFailed;
         float accumulator, autosaveIn, bulletinIn = 60, endingFor;
@@ -50,6 +55,8 @@ namespace Snowstar
         public Func<Intent> Autopilot;
         /// <summary>Set by the development tools, so that a test run never takes the mouse away.</summary>
         public bool FreePointer;
+        /// <summary>Set by the development menu: it needs the pointer, and a game that was tampered with is not saved.</summary>
+        public bool ReleasePointer, SaveOff;
 
         void Awake()
         {
@@ -74,6 +81,7 @@ namespace Snowstar
             RenderSettings.sun = moon;
             var volume = new GameObject("Look").AddComponent<UnityEngine.Rendering.Volume>();
             volume.sharedProfile = Look;
+            volume.profile.TryGet(out motionBlur);
 
             sound = new GameObject("Sound").AddComponent<Sound>();
             sound.Build(Clips);
@@ -85,8 +93,11 @@ namespace Snowstar
             Walls.Build();
             Effects = Part<Effects>("Effects");
             Effects.Build(World);
+            Fires = Part<Fires>("Fires");
+            Fires.Build(World);
             Gnomes = Part<Gnomes>("Gnomes");
             Gnomes.Build();
+            Gnomes.Spoke += (who, line) => Hud.Speak(who, line);
             Rig = Part<CameraRig>("Camera");
             Player = Part<FirstPerson>("Player");
             Rig.Build(Player, Tree);
@@ -106,17 +117,21 @@ namespace Snowstar
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
             folder = DebugTools.Attach(this, folder);
 #endif
-            saveFile = new SaveFile(Path.Combine(folder, "save.json"));
-            GameState state;
-            LoadResult result = saveFile.Load(out state);
-            Begin(state ?? new GameState());
+            var damaged = LoadResult.None;
+            for (int i = 0; i < files.Length; i++)
+            {
+                // The first slot keeps the name from when there was only one.
+                files[i] = new SaveFile(Path.Combine(folder, i == 0 ? "save.json" : "save-" + (i + 1) + ".json"));
+                LoadResult result = files[i].Load(out saves[i]);
+                if (result == LoadResult.Damaged || result == LoadResult.FromBackup && damaged == LoadResult.None) damaged = result;
+                if (saves[i] != null && (saves[slot] == null || saves[i].SavedAtUtcTicks > saves[slot].SavedAtUtcTicks)) slot = i;
+            }
+            Begin(saves[slot] ?? new GameState());
             GoToTitle();
-            Hud.Get<Button>("continue").SetEnabled(state != null);
-            Hud.Focus(state != null ? "continue" : "new");
-            if (result == LoadResult.FromBackup)
-                Notice("We found your backup", "Your latest save could not be read, so the backup was loaded. You may have lost a few seconds of play. The damaged file was kept in:\n" + folder);
-            if (result == LoadResult.Damaged)
-                Notice("Your save could not be read", "Neither the save nor its backup could be read. Nothing was deleted: both files were renamed and kept in:\n" + folder);
+            if (damaged == LoadResult.FromBackup)
+                Notice("We found your backup", "One of your saves could not be read, so its backup was loaded. You may have lost a few seconds of play. The damaged file was kept in:\n" + folder);
+            if (damaged == LoadResult.Damaged)
+                Notice("A save could not be read", "Neither the save nor its backup could be read. Nothing was deleted: the files were renamed and kept in:\n" + folder);
         }
 
         static T Part<T>(string label) where T : Component { return new GameObject(label).AddComponent<T>(); }
@@ -138,7 +153,9 @@ namespace Snowstar
         void WireUi()
         {
             Click("continue", Continue);
-            Click("new", AskNewGame);
+            Click("new", NewGame);
+            Click("load", () => ShowSlots("Which career do you want to continue?"));
+            Click("slots-close", CloseSlots);
             Click("title-settings", () => ShowSettings(true));
             Click("quit", Application.Quit);
             Click("resume", Resume);
@@ -169,6 +186,7 @@ namespace Snowstar
                 Player.Sensitivity = turning.value;
                 Player.FieldOfView = view.value;
                 Player.Motion = motion.value;
+                motionBlur.active = motion.value;
                 PlayerPrefs.SetFloat("music", music.value);
                 PlayerPrefs.SetFloat("sound", effects.value);
                 PlayerPrefs.SetFloat("sensitivity", turning.value);
@@ -200,12 +218,14 @@ namespace Snowstar
             Tree.Bind(Game);
             Walls.Bind(Game);
             Effects.Bind(Game);
+            Fires.Bind(Game);
             Gnomes.Bind(Game);
             Player.Bind(Game);
             Settle();
             accumulator = 0;
             blockedCount = 0;
             Game.Blocked += _ => blockedCount++;
+            Game.Made += Settle;
             Game.Deposited += _ => { Settle(); Save(); };
             Game.MilestoneReached += m => Hud.Memo("Memo: " + Words.Metres(Tuning.MilestoneHeights[m]) + " reached", Words.Memo(m));
             Game.Won += () => Sound.Play("Fanfare", 0.9f);
@@ -224,20 +244,67 @@ namespace Snowstar
             if (gain > 0 && away > 60) Notice("While you were out", Words.Offline(away, gain));
         }
 
-        void AskNewGame()
-        {
-            if (!saveFile.Exists) { NewGame(); return; }
-            screen = Screen_.Dialog;
-            Hud.Dialog("Start over?", "Your current save will be replaced: tree, Cheer, Seeds and statistics. This cannot be undone.",
-                ("Keep my save", "plain", () => { CloseDialog(); GoToTitle(); }),
-                ("Start over", "danger", () => { CloseDialog(); NewGame(); }));
-        }
-
+        /// <summary>Starts in the first empty slot, or asks for one when all are in use.</summary>
         void NewGame()
         {
+            int free = Array.IndexOf(saves, null);
+            if (free >= 0) StartNew(free);
+            else ShowSlots("All three drawers are full. Delete one to start over.");
+        }
+
+        void StartNew(int into)
+        {
+            slot = into;
             Begin(new GameState());
             StartPlaying();
             Save();
+        }
+
+        bool slotsOpen;
+
+        void ShowSlots(string title)
+        {
+            slotsOpen = true;
+            Hud.ShowSlots(title, saves, PickSlot, AskDelete);
+        }
+
+        void CloseSlots()
+        {
+            slotsOpen = false;
+            Hud.Show("slots", false);
+            Hud.Focus("load");
+        }
+
+        void PickSlot(int i)
+        {
+            CloseSlots();
+            if (saves[i] == null) { StartNew(i); return; }
+            slot = i;
+            Begin(saves[i]);
+            Continue();
+        }
+
+        void AskDelete(int i)
+        {
+            Screen_ back = screen;
+            screen = Screen_.Dialog;
+            Hud.Dialog("Delete drawer " + (i + 1) + "?", Words.Slot(saves[i]) + "\n\nThis save and its backup will be deleted. This cannot be undone.",
+                ("Keep it", "plain", () => { CloseDialog(); screen = back; }),
+                ("Delete", "danger", () =>
+                {
+                    CloseDialog();
+                    screen = back;
+                    try { files[i].Delete(); saves[i] = null; }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Notice("The save could not be deleted", e.Message); return; }
+                    if (i == slot)
+                    {
+                        // The title shows the newest career that is left.
+                        for (int k = 0; k < saves.Length; k++) if (saves[k] != null && (saves[slot] == null || saves[k].SavedAtUtcTicks > saves[slot].SavedAtUtcTicks)) slot = k;
+                        Begin(saves[slot] ?? new GameState());
+                    }
+                    Hud.Get<Button>("continue").SetEnabled(saves[slot] != null);
+                    ShowSlots("Which career do you want to continue?");
+                }));
         }
 
         void StartPlaying()
@@ -245,7 +312,6 @@ namespace Snowstar
             Hud.Show("title", false);
             Hud.Show("hud", true);
             Hud.ClearMemos();
-            Hud.Get<Button>("continue").SetEnabled(true);
             Rig.Mode = CameraRig.Shot.Play;
             autosaveIn = AutosaveSeconds;
             screen = Screen_.Playing;
@@ -258,18 +324,24 @@ namespace Snowstar
             Hud.Show("hud", false);
             Hud.Show("title", true);
             Hud.Tag(Game, Rig.Camera, false);
+            Hud.TagWall(Game, Rig.Camera, false);
             Rig.Mode = CameraRig.Shot.Title;
             screen = Screen_.Title;
-            Hud.Focus("continue");
+            // After tampering, the title shows the last real save again.
+            if (SaveOff) { SaveOff = false; saves[slot] = null; files[slot].Load(out saves[slot]); Begin(saves[slot] ?? new GameState()); }
+            Hud.Get<Button>("continue").SetEnabled(saves[slot] != null);
+            Hud.Focus(saves[slot] != null ? "continue" : "new");
         }
 
         bool Started { get { return Hud != null && !Hud.IsOpen("title"); } }
 
         void Save()
         {
+            if (SaveOff) return;
+            saves[slot] = Game.S;
             try
             {
-                saveFile.Write(Game.S, DateTime.UtcNow);
+                files[slot].Write(Game.S, DateTime.UtcNow);
                 saveFailed = false;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -369,8 +441,9 @@ namespace Snowstar
             Player.Bought(u);
             Hud.Bought(u);
             Sound.Play("Bell", 0.35f, 1.3f);
-            if (Game.S.HintsSeen == 2) Game.S.HintsSeen = 3;
+            if (Game.S.HintsSeen == 3) Game.S.HintsSeen = 4;
             Save();
+            if (u == Upgrade.Gnomes && !Game.S.GnomesMet) StartArrival();
         }
 
         void ChooseOrnament(int slot)
@@ -383,12 +456,39 @@ namespace Snowstar
             screen = Screen_.Playing;
         }
 
+        /// <summary>The first gnomes are introduced properly.</summary>
+        void StartArrival()
+        {
+            Game.S.GnomesMet = true;
+            Hud.Show("sheet", false);
+            Hud.Show("hud", false);
+            Hud.Show("scene", true);
+            Hud.Tag(Game, Rig.Camera, false);
+            Hud.TagWall(Game, Rig.Camera, false);
+            Gnomes.StartArrival();
+            Rig.Scene = Gnomes.View;
+            Rig.Mode = CameraRig.Shot.Scene;
+            Rig.Cut();
+            screen = Screen_.Scene;
+        }
+
+        void FinishArrival()
+        {
+            Gnomes.EndArrival();
+            Hud.Show("scene", false);
+            Hud.Show("hud", true);
+            Rig.Mode = CameraRig.Shot.Play;
+            Rig.Cut();
+            screen = Screen_.Playing;
+        }
+
         void StartEnding()
         {
             screen = Screen_.Ending;
             endingFor = 0;
             Hud.Show("hud", false);
             Hud.Tag(Game, Rig.Camera, false);
+            Hud.TagWall(Game, Rig.Camera, false);
             Rig.Mode = CameraRig.Shot.Ending;
             Save();
         }
@@ -404,27 +504,32 @@ namespace Snowstar
         // ---- Loop ----
 
         Vector2 BallAt { get { return new Vector2(Game.S.BallX, Game.S.BallZ); } }
+        float Heading { get { return Mathf.Atan2(Game.HeadingX, Game.HeadingZ) * Mathf.Rad2Deg; } }
         Vector2 PlayerAt { get { return new Vector2(Game.S.PlayerX, Game.S.PlayerZ); } }
 
         void Update()
         {
             Keyboard keys = Keyboard.current;
+            bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
             if (keys != null)
             {
-                bool escape = keys.escapeKey.wasPressedThisFrame, tab = keys.tabKey.wasPressedThisFrame;
+                bool tab = keys.tabKey.wasPressedThisFrame;
                 if (escape && settingsOpen) ShowSettings(false);
+                else if (escape && slotsOpen && screen == Screen_.Title) CloseSlots();
                 else if (screen == Screen_.Sheet && (escape || tab)) CloseSheet();
                 else if (screen == Screen_.Pause && escape) Resume();
                 else if (screen == Screen_.Playing && escape) Pause();
                 else if (screen == Screen_.Playing && tab) OpenSheet();
             }
 
+            if (screen == Screen_.Scene && (!Gnomes.Arriving || escape || keys != null && keys.spaceKey.wasPressedThisFrame)) FinishArrival();
+
             if (screen == Screen_.Sheet && keys != null)
-                for (int i = 0; i < GameState.UpgradeCount; i++)
+                for (int i = 0; i < 9; i++)
                     if (keys[Key.Digit1 + i].wasPressedThisFrame) Buy((Upgrade)i);
 
             bool playing = screen == Screen_.Playing;
-            bool holdPointer = playing && Application.isFocused && !FreePointer;
+            bool holdPointer = playing && Application.isFocused && !FreePointer && !ReleasePointer;
             UnityEngine.Cursor.lockState = holdPointer ? CursorLockMode.Locked : CursorLockMode.None;
             UnityEngine.Cursor.visible = !holdPointer;
             if (playing)
@@ -437,7 +542,11 @@ namespace Snowstar
                 {
                     accumulator -= StepSeconds;
                     Settle();
+                    bool held = Game.Pushing;
+                    float heading = Heading;
                     Game.Drive(StepSeconds, want.Move.y, want.Move.x, Mathf.Sin(yaw), Mathf.Cos(yaw), want.Push, want.Fast);
+                    // Steering turns the player around the ball, so the view turns along.
+                    if (held && Game.Pushing && Autopilot == null) Player.Face(Player.Yaw + Mathf.DeltaAngle(heading, Heading), Player.Pitch);
                 }
                 autosaveIn -= Time.deltaTime;
                 if (autosaveIn <= 0) { autosaveIn = AutosaveSeconds; Save(); }
@@ -454,23 +563,29 @@ namespace Snowstar
                     if (endingFor > 13) FinishEnding();
                 }
             }
-            float speed = new Vector2(Game.VelocityX, Game.VelocityZ).magnitude / Game.Speed;
-            sound.Tick(playing ? speed : 0, Game.S.BallDiameter, Rig.transform.position.y);
+            float speed = !Game.S.HasBall ? 0 : new Vector2(Game.VelocityX, Game.VelocityZ).magnitude / Game.Speed;
+            sound.Tick(playing ? speed : 0, Game.S.BallDiameter, Rig.transform.position.y, screen == Screen_.Title);
         }
 
         void LateUpdate()
         {
-            float share = accumulator / StepSeconds;
+            float share = accumulator / StepSeconds, facing = Player.Yaw * Mathf.Deg2Rad, newX, newZ;
+            Game.NewBallSpot(Mathf.Sin(facing), Mathf.Cos(facing), out newX, out newZ);
             var f = new Frame
             {
-                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title ? Time.deltaTime : 0,
+                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title || screen == Screen_.Scene ? Time.deltaTime : 0,
                 Ball = Vector2.Lerp(previousBall, BallAt, share),
                 Player = Vector2.Lerp(previousPlayer, PlayerAt, share),
                 Diameter = Game.S.BallDiameter,
                 Yaw = Player.Yaw,
+                Heading = Heading,
+                HasBall = Game.S.HasBall,
+                Making = Game.Making,
+                MakingAt = new Vector2(newX, newZ),
                 Eye = Rig.transform.position,
                 Playing = Rig.Mode == CameraRig.Shot.Play
             };
+            if (screen == Screen_.Scene) { Rig.Scene = Gnomes.View; Rig.SceneFov = Gnomes.ViewFov; }
             World.Ball.Tick(f);
             Player.Tick(f);
             Rig.Tick(f);
@@ -479,12 +594,16 @@ namespace Snowstar
             Tree.Tick(f);
             Walls.Tick(f);
             Effects.Tick(f);
+            Fires.Tick(f);
             Gnomes.Tick(f);
-            if (screen == Screen_.Title || screen == Screen_.Ending) return;
+            Hud.TickBubbles(Rig.Camera, f.Dt);
+            if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene) return;
             Hud.Refresh(Game);
             float yaw = Player.Yaw * Mathf.Deg2Rad;
-            Hud.Prompt(screen == Screen_.Playing, Game.Pushing, Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)));
+            Hud.Prompt(screen == Screen_.Playing, Game.Pushing, Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.S.HasBall, Game.CanMake(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.Making);
             Hud.Tag(Game, Rig.Camera, screen == Screen_.Playing);
+            Hud.TagWall(Game, Rig.Camera, screen == Screen_.Playing);
+            Hud.Mark(Game, Rig.Camera, screen == Screen_.Playing);
         }
 
         Intent ReadInput(Keyboard keys)
@@ -514,14 +633,17 @@ namespace Snowstar
         void Chatter()
         {
             GameState s = Game.S;
-            if (s.HintsSeen == 0 && s.BallDiameter > 0.75f) s.HintsSeen = 1;
-            if (s.HintsSeen <= 1 && s.TotalCheer > 0) s.HintsSeen = 2;
-            if (s.HintsSeen == 4 && s.Replants > 0) s.HintsSeen = 5;
             string hint = "";
-            if (s.HintsSeen <= 1) hint = Words.Hints[s.HintsSeen];
-            else if (s.HintsSeen == 2 && s.Cheer >= Game.Cost(Upgrade.Speed)) hint = Words.Hints[2];
-            else if (s.HintsSeen == 3 && blockedCount > 0) { hint = Words.Hints[3]; if (blockedCount > 3 || s.PropsAbsorbed > 150) s.HintsSeen = 4; }
-            if (s.HintsSeen >= 3 && s.HintsSeen < 5 && Game.CanReplant) { s.HintsSeen = 4; hint = Words.Hints[4]; }
+            if (s.HintsSeen == 0 && s.HasBall) s.HintsSeen = 1;
+            if (s.HintsSeen == 1 && s.BallDiameter > 0.75f) s.HintsSeen = 2;
+            if (s.HintsSeen <= 2 && s.TotalCheer > 0) s.HintsSeen = 3;
+            if (s.HintsSeen == 6 && s.Replants > 0) s.HintsSeen = 7;
+            if (s.HintsSeen <= 2) hint = Words.Hints[s.HintsSeen];
+            else if (s.HintsSeen == 3 && s.Cheer >= Game.Cost(Upgrade.Speed)) hint = Words.Hints[3];
+            else if (s.HintsSeen == 4) { hint = Words.Hints[4]; if (s.HasBall && s.BallDiameter > Game.StartDiameter * 1.15f) s.HintsSeen = 5; }
+            else if (s.HintsSeen == 5 && blockedCount > 0) { hint = Words.Hints[5]; if (blockedCount > 3 || s.PropsAbsorbed > 150) s.HintsSeen = 6; }
+            if (s.HintsSeen >= 5 && s.HintsSeen < 7 && Game.CanReplant) { s.HintsSeen = 6; hint = Words.Hints[6]; }
+            if (Game.InHeat && s.PropsAbsorbed < 200) hint = Words.HeatHint;
             Hud.Hint(hint);
 
             bulletinIn -= Time.deltaTime;

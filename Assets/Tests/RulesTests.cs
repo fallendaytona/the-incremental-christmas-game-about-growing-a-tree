@@ -10,7 +10,7 @@ public class RulesTests
 
     static Game NewGame(Action<GameState> setup = null)
     {
-        var s = new GameState();
+        var s = new GameState { HasBall = true };
         if (setup != null) setup(s);
         return new Game(s);
     }
@@ -123,7 +123,7 @@ public class RulesTests
     // ---- Deposit ----
 
     [Test]
-    public void DepositPaysOnceAndRearmsOnlyAfterLeaving()
+    public void DepositPaysOnceAndUsesUpTheBall()
     {
         Game g = NewGame(s => { s.BallDiameter = 2f; PutAwayState(s); });
         int deposits = 0;
@@ -135,14 +135,10 @@ public class RulesTests
         Assert.AreEqual(expected, g.S.Cheer, expected * 0.05);
         Assert.AreEqual(g.S.Cheer, g.S.Water, 1e-9);
 
-        g.S.BallDiameter = 2f;
-        PutAtBasin(g);
         for (int n = 0; n < 50; n++) g.Step(Dt, 0, 0);
-        Assert.AreEqual(1, deposits, "paid again without leaving the basin");
-
-        PutAway(g); g.Step(Dt, 0, 0);
-        PutAtBasin(g); g.Step(Dt, 0, 0);
-        Assert.AreEqual(2, deposits);
+        Assert.AreEqual(1, deposits, "paid again without a ball");
+        Assert.IsFalse(g.S.HasBall, "the sold ball is gone");
+        Assert.AreEqual(0, g.DepositValue);
     }
 
     static void PutAwayState(GameState s) { s.BallX = 0; s.BallZ = -15; }
@@ -186,7 +182,7 @@ public class RulesTests
     [Test]
     public void UpgradesStopAtTheirMaximum()
     {
-        Game g = NewGame(s => s.Cheer = 1e300);
+        Game g = NewGame(s => { s.Cheer = 1e300; s.BestHeight = 1000; });
         foreach (Upgrade u in Enum.GetValues(typeof(Upgrade)))
         {
             while (g.Buy(u)) { }
@@ -339,7 +335,7 @@ public class RulesTests
     public void SaveRoundTripKeepsPendingChoices()
     {
         var file = new SaveFile(SavePath);
-        var s = new GameState { Water = 1.23456789e14, Seeds = 7, Won = true, BallDiameter = 3.5f };
+        var s = new GameState { Water = 1.23456789e14, Seeds = 7, Won = true, BallDiameter = 3.5f, HasBall = true };
         s.Upgrades[3] = 9;
         s.Pending.Add(new OrnamentChoice { A = 4, B = 5, C = 6 });
         file.Write(s, DateTime.UtcNow);
@@ -349,7 +345,7 @@ public class RulesTests
         Assert.AreEqual(9, back.Upgrades[3]);
         Assert.AreEqual(5, back.Pending[0].B);
         Assert.AreEqual(3.5f, back.BallDiameter);
-        Assert.IsTrue(back.Won);
+        Assert.IsTrue(back.Won && back.HasBall);
     }
 
     [Test]
@@ -439,30 +435,49 @@ public class RulesTests
         return (float)Math.Sqrt(x * x + z * z) - g.S.BallDiameter * 0.5f;
     }
 
+    static double FromTree(float x, float z) { return Math.Sqrt(x * x + z * z); }
+
     [Test]
     public void WalkingLeavesTheBallAlone()
     {
         Game g = BesideBall();
-        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, -1, 0, 1, false, false);
+        for (int i = 0; i < 100; i++) g.Drive(Dt, -1, 0, 0, 1, false, false);
         Assert.Less(g.S.PlayerZ, -18);
         Assert.AreEqual(-12, g.S.BallZ, 0.001f);
         Assert.IsFalse(g.CanPush(0, 1));
-        g.Drive(Dt, 0, 1, 0, 1, true, false);
+        g.Drive(Dt, 1, 0, 0, 1, true, false);
         Assert.IsFalse(g.Pushing, "out of reach");
+        // Side is to the right of the view.
+        float x = g.S.PlayerX;
+        for (int i = 0; i < 20; i++) g.Drive(Dt, 0, 1, 0, 1, false, false);
+        Assert.Greater(g.S.PlayerX, x + 0.5f);
     }
 
     [Test]
-    public void HoldingPushMovesTheBallAndReleasingLetsItRollOut()
+    public void BallIsPushedAndSteeredButNeverPulled()
     {
         Game g = BesideBall();
-        Assert.IsTrue(g.CanPush(0, 1));
-        Assert.IsFalse(g.CanPush(0, -1), "facing away");
-        for (int i = 0; i < 50; i++) g.Drive(Dt, 0, -1, 0, i == 0 ? 1 : -1, true, false);
+        g.S.PlayerZ = -12 + 0.85f;
+        Assert.IsTrue(g.CanPush(0, -1));
+        Assert.IsFalse(g.CanPush(0, 1), "facing away");
+        for (int i = 0; i < 50; i++) g.Drive(Dt, 1, 0, 0, -1, true, false);
         Assert.IsTrue(g.Pushing);
         Assert.Less(g.S.BallZ, -13);
-        Assert.AreEqual(Tuning.PushGap, Gap(g), 0.001f, "the player stays behind the ball");
-        Assert.Greater(g.S.PlayerZ, g.S.BallZ, "on the side opposite the view");
+        Assert.AreEqual(Tuning.PushGap, Gap(g), 0.001f);
+        Assert.Greater(g.S.PlayerZ, g.S.BallZ, "the player stays behind the ball");
+
+        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, 0, 0, -1, true, false);
         float z = g.S.BallZ;
+        for (int i = 0; i < 100; i++) g.Drive(Dt, -1, 0, 0, -1, true, false);
+        Assert.AreEqual(z, g.S.BallZ, 0.01f, "walking backwards must not pull it");
+
+        // Facing south, right is west.
+        for (int i = 0; i < 25; i++) g.Drive(Dt, 1, 1, 0, -1, true, false);
+        Assert.Less(g.HeadingX, -0.3f);
+        Assert.Less(g.S.BallX, -0.2f);
+
+        for (int i = 0; i < 25; i++) g.Drive(Dt, 1, 0, 0, -1, true, false);
+        z = g.S.BallZ;
         for (int i = 0; i < 200; i++) g.Drive(Dt, 0, 0, 0, -1, false, false);
         Assert.IsFalse(g.Pushing);
         Assert.Less(g.S.BallZ, z - 0.1f, "momentum");
@@ -470,19 +485,155 @@ public class RulesTests
     }
 
     [Test]
+    public void NewBallIsMadeByHoldingOnAfterASale()
+    {
+        Game g = BesideBall(2f, s => s.BallZ = -8);
+        g.S.PlayerZ = -9.4f;
+        int sold = 0, made = 0;
+        g.Deposited += _ => sold++;
+        g.Made += () => made++;
+        for (int i = 0; i < 300; i++) g.Drive(Dt, 1, 0, 0, 1, true, false);
+        Assert.AreEqual(1, sold);
+        Assert.IsFalse(g.S.HasBall || g.Pushing);
+        Assert.AreEqual(0, made, "the same push must not start the next ball");
+        Assert.IsFalse(g.CanMake(0, 1), "not in the basin");
+
+        g.S.PlayerX = 0; g.S.PlayerZ = -15;
+        g.Drive(Dt, 0, 0, 0, -1, false, false);
+        for (int i = 0; i < 20; i++) g.Drive(Dt, 0, 0, 0, -1, true, false);
+        Assert.Greater(g.Making, 0.2f);
+        g.Drive(Dt, 0, 0, 0, -1, false, false);
+        Assert.AreEqual(0, g.Making, "letting go starts over");
+        for (int i = 0; i < 80; i++) g.Drive(Dt, 0, 0, 0, -1, true, false);
+        Assert.AreEqual(1, made);
+        Assert.IsTrue(g.S.HasBall && g.Pushing, "and is in the player's hands at once");
+        Assert.AreEqual(g.StartDiameter, g.S.BallDiameter, 0.02f);
+        Assert.Less(g.S.BallZ, -15);
+    }
+
+    [Test]
+    public void RollingOnSnowMakesTheBallGrow()
+    {
+        Game g = BesideBall();
+        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+        for (int i = 0; i < g.Braziers.Length; i++) g.Braziers[i].Out = 1e6f;
+        for (int i = 0; i < 1500; i++) g.Drive(Dt, 1, 0.8f, 0, 1, true, false);
+        Assert.Greater(g.S.BallDiameter, 0.7f);
+        Assert.AreEqual(0, g.S.PropsAbsorbed);
+    }
+
+    [Test]
+    public void ThingsBesideTheIceWallCanBeReached()
+    {
+        foreach (float size in new[] { 0.5f, 1.2f, 2.1f })
+        {
+            Game g = BesideBall(size);
+            int i = FirstOfTier(g, 0);
+            g.Props[i].X = 0; g.Props[i].Z = -(Tuning.RingOuter[0] - g.Props[i].Size * 0.6f);
+            for (int n = 0; n < 1500 && g.Props[i].Present; n++) g.Step(Dt, 0, -1);
+            Assert.IsFalse(g.Props[i].Present, "ball " + size);
+        }
+    }
+
+    [Test]
+    public void RollingIntoAFireCostsSnowAndPutsItOutForAWhile()
+    {
+        Game g = BesideBall(1.5f);
+        int fire = 0, doused = 0;
+        g.Doused += i => { Assert.AreEqual(fire, i); doused++; };
+        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+        for (int i = 1; i < g.Braziers.Length; i++) g.Braziers[i].Out = 1e6f;
+        g.S.BallX = g.Braziers[fire].X; g.S.BallZ = g.Braziers[fire].Z;
+        double before = g.DepositValue;
+        for (int i = 0; i < 20; i++) g.Step(Dt, 0, 0);
+        Assert.AreEqual(1, doused);
+        Assert.AreEqual(before * (1 - Tuning.DouseLoss), g.DepositValue, before * 0.05);
+        Assert.IsFalse(g.InHeat, "a cold fire does nothing");
+        g.S.BallX = 0; g.S.BallZ = -10;
+        for (float t = 0; t < Tuning.DousedSeconds; t += Dt) g.Step(Dt, 0, 0);
+        Assert.IsTrue(g.Braziers[fire].Burning);
+    }
+
+    [Test]
+    public void SmallThingsAreKickedAndComeBackHome()
+    {
+        Game g = BesideBall();
+        int i = FirstOfTier(g, 0);
+        for (int k = 0; k < g.Props.Length; k++) if (k != i) g.Props[k].Respawn = 1e6f;
+        g.Props[i].HomeX = g.Props[i].X = 0; g.Props[i].HomeZ = g.Props[i].Z = -20;
+        g.S.PlayerX = 0; g.S.PlayerZ = -18;
+        for (int n = 0; n < 50; n++) g.Drive(Dt, 1, 0, 0, -1, false, false);
+        Assert.Less(g.Props[i].Z, -21, "kicked ahead");
+        g.S.BallX = g.Props[i].X; g.S.BallZ = g.Props[i].Z;
+        g.Step(Dt, 0, 0);
+        Assert.IsFalse(g.Props[i].Present);
+        PutAway(g);
+        for (float t = 0; t < Tuning.RespawnSeconds + 1; t += Dt) g.Step(Dt, 0, 0);
+        Assert.IsTrue(g.Props[i].Present);
+        Assert.AreEqual(-20, g.Props[i].Z, 1e-4f);
+    }
+
+    [Test]
+    public void BlockersAreShovedButBuildingsAreNot()
+    {
+        foreach (int tier in new[] { 3, 7 })
+        {
+            Game g = BesideBall(1f, s => AtHeight(s, 100));
+            int i = FirstOfTier(g, tier);
+            for (int k = 0; k < g.Props.Length; k++) if (k != i) g.Props[k].Respawn = 1e6f;
+            g.Props[i].X = 0; g.Props[i].Z = -75;
+            g.Props[i].Ring = 2;
+            g.S.BallX = 0; g.S.BallZ = -65;
+            for (int n = 0; n < 300; n++) { g.S.BallDiameter = 1f; g.Step(Dt, 0, -1); }
+            if (tier == 3) Assert.Less(g.Props[i].Z, -75.5f);
+            else Assert.AreEqual(-75, g.Props[i].Z);
+            Assert.IsTrue(g.Props[i].Present);
+        }
+    }
+
+    /// <summary>Everything flies around; nothing may leave its area or stop being a number.</summary>
+    [Test]
+    public void ShovedPropsStayInTheirArea()
+    {
+        Game g = NewGame();
+        var random = new System.Random(3);
+        for (int i = 0; i < g.Props.Length; i++)
+            if (g.Props[i].Size <= Tuning.ShoveMax) { g.Props[i].SpeedX = random.Next(-30, 30); g.Props[i].SpeedZ = random.Next(-30, 30); }
+        for (int n = 0; n < 300; n++) g.Step(Dt, 0, 0);
+        foreach (Prop p in g.Props)
+        {
+            double r = FromTree(p.X, p.Z);
+            Assert.IsTrue(r <= Tuning.RingOuter[p.Ring] && r >= (p.Ring == 0 ? Tuning.BasinRadius : Tuning.RingOuter[p.Ring - 1]) - 0.01, "tier " + p.Tier + " at " + r);
+        }
+    }
+
+    [Test]
+    public void UpgradesUnlockWithTheTreeAndStayUnlocked()
+    {
+        Game g = NewGame(s => s.Cheer = 1e300);
+        Assert.IsTrue(g.CanBuy(Upgrade.Speed));
+        Assert.IsFalse(g.Buy(Upgrade.Zoning));
+        g.S.BestHeight = Tuning.UpgradeUnlock[(int)Upgrade.Zoning];
+        Assert.IsTrue(g.Buy(Upgrade.Zoning), "the best height counts, not the current one");
+        Assert.Greater(g.Cap(0), Tuning.RingCap[0]);
+        foreach (int length in new[] { Tuning.UpgradeBaseCost.Length, Tuning.UpgradeGrowth.Length, Tuning.UpgradeMax.Length, Tuning.UpgradeUnlock.Length })
+            Assert.AreEqual(GameState.UpgradeCount, length);
+    }
+
+    [Test]
     public void PlayerIsStoppedByBallBasinPropsAndWall()
     {
         Game g = BesideBall(2);
-        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, 1, 0, 1, false, false);
+        for (int i = 0; i < 100; i++) g.Drive(Dt, 1, 0, 0, 1, false, false);
         Assert.GreaterOrEqual(Gap(g), Tuning.PlayerRadius - 0.01f);
 
         g = BesideBall(0.5f, s => s.PlayerZ = -5);
-        for (int i = 0; i < 100; i++) g.Drive(Dt, 0, 1, 0, 1, false, false);
-        Assert.GreaterOrEqual(Math.Sqrt(g.S.PlayerX * g.S.PlayerX + g.S.PlayerZ * g.S.PlayerZ), Tuning.BasinRadius + Tuning.PlayerRadius - 0.01f);
+        for (int i = 0; i < 100; i++) g.Drive(Dt, 1, 0, 0, 1, false, false);
+        Assert.GreaterOrEqual(FromTree(g.S.PlayerX, g.S.PlayerZ), Tuning.BasinRadius + Tuning.PlayerRadius - 0.01f);
 
         g = BesideBall();
-        for (int i = 0; i < 2000; i++) g.Drive(Dt, 0, -1, 0, 1, false, true);
-        Assert.AreEqual(-(Tuning.RingOuter[0] - Tuning.PlayerRadius), g.S.PlayerZ, 0.05f);
+        for (int i = 0; i < 2000; i++) g.Drive(Dt, 1, 0, 0, -1, false, true);
+        Assert.AreEqual(Tuning.RingOuter[0] - Tuning.PlayerRadius, FromTree(g.S.PlayerX, g.S.PlayerZ), 0.05f);
 
         g = BesideBall(0.5f, s => AtHeight(s, 20));
         int fence = FirstOfTier(g, 4);
@@ -495,7 +646,11 @@ public class RulesTests
     public void ChargingIsFasterStrongerAndLimited()
     {
         Game slow = BesideBall(1), fast = BesideBall(1);
-        for (int i = 0; i < 100; i++) { float look = i == 0 ? 1 : -1; slow.Drive(Dt, 0, -1, 0, look, true, false); fast.Drive(Dt, 0, -1, 0, look, true, true); }
+        foreach (Game g in new[] { slow, fast })
+        {
+            g.S.PlayerZ = -12 + 1.1f;
+            for (int i = 0; i < 100; i++) g.Drive(Dt, 1, 0, 0, -1, true, g == fast);
+        }
         Assert.IsTrue(fast.Charging);
         Assert.Less(fast.S.BallZ, slow.S.BallZ - 1);
         fast.S.BallDiameter = 0.7f / 0.8f;
@@ -504,15 +659,15 @@ public class RulesTests
         slow.S.BallDiameter = fast.S.BallDiameter;
         Assert.IsFalse(slow.CanAbsorb(bucket));
 
-        Game g = BesideBall(1);
+        Game tired = BesideBall(1);
         int charging = 0;
-        for (int i = 0; i < 1000; i++) { g.Drive(Dt, i % 100 < 50 ? 1 : -1, 0, 0, 1, true, true); if (g.Charging) charging++; }
+        for (int i = 0; i < 1000; i++) { tired.Drive(Dt, 1, 1, 0, 1, true, true); if (tired.Charging) charging++; }
         Assert.AreEqual(Tuning.BaseStamina, charging * Dt, 0.1f, "holding the key does not start a second charge");
-        for (int i = 0; i < 500; i++) g.Drive(Dt, 0, 0, 0, 1, false, false);
-        Assert.AreEqual(g.MaxStamina, g.Stamina, 0.001f);
+        for (int i = 0; i < 500; i++) tired.Drive(Dt, 0, 0, 0, 1, false, false);
+        Assert.AreEqual(tired.MaxStamina, tired.Stamina, 0.001f);
     }
 
-    /// <summary>Pushes in many directions and lets go at every step; the player must never be inside anything.</summary>
+    /// <summary>Pushes and steers at random and lets go now and then; the player must never be inside anything.</summary>
     [Test]
     public void PushingPlayerIsNeverInsideAnything()
     {
@@ -520,19 +675,17 @@ public class RulesTests
         {
             Game g = BesideBall(size, s => AtHeight(s, 100));
             var random = new System.Random(7);
-            float move = 0, look = 0;
+            float side = 0;
             int stuck = 0;
             for (int i = 0; i < 6000; i++)
             {
-                if (i % 60 == 0) move = (float)random.NextDouble() * 6.28f;
-                look += 0.05f;
+                if (i % 60 == 0) side = (float)random.NextDouble() * 2 - 1;
                 g.S.BallDiameter = size;
-                bool push = i % 200 < 180;
-                float lx = (float)Math.Cos(look), lz = (float)Math.Sin(look);
-                if (!g.Pushing) { float d = Gap(g) + size * 0.5f; lx = (g.S.BallX - g.S.PlayerX) / d; lz = (g.S.BallZ - g.S.PlayerZ) / d; }
-                g.Drive(Dt, (float)Math.Cos(move), (float)Math.Sin(move), lx, lz, push, false);
-                float r = (float)Math.Sqrt(g.S.PlayerX * g.S.PlayerX + g.S.PlayerZ * g.S.PlayerZ);
-                bool inside = r > Tuning.RingOuter[g.OpenRing] + 0.01f || r < Tuning.BasinRadius || Gap(g) < 0;
+                // A sold ball is replaced by a new one further away.
+                if (!g.S.HasBall) { g.S.HasBall = true; g.S.BallX = 0; g.S.BallZ = -12; g.S.PlayerX = 0; g.S.PlayerZ = -12 - size * 0.5f - 0.6f; }
+                float d = Gap(g) + size * 0.5f, lx = (g.S.BallX - g.S.PlayerX) / d, lz = (g.S.BallZ - g.S.PlayerZ) / d;
+                g.Drive(Dt, 1, side, lx, lz, i % 200 < 180, false);
+                bool inside = FromTree(g.S.PlayerX, g.S.PlayerZ) > Tuning.RingOuter[g.OpenRing] + 0.01f || FromTree(g.S.PlayerX, g.S.PlayerZ) < Tuning.BasinRadius || Gap(g) < 0;
                 foreach (Prop p in g.Props)
                     if (p.Present && p.Size > Tuning.StepOver && Math.Pow(p.X - g.S.PlayerX, 2) + Math.Pow(p.Z - g.S.PlayerZ, 2) < p.Size * p.Size * 0.24f) inside = true;
                 stuck = inside ? stuck + 1 : 0;
@@ -573,6 +726,7 @@ public class RulesTests
         Assert.AreEqual(4, old.Upgrades[3]);
         Assert.AreEqual(0, old.Upgrades[(int)Upgrade.Stamina]);
         Assert.AreEqual(GameState.CurrentVersion, old.Version);
+        Assert.IsTrue(old.HasBall, "there was always a ball before");
         Assert.IsTrue(new Game(old).CanPush(0, 1));
     }
 }

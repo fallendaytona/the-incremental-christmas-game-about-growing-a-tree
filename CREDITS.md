@@ -14,4 +14,7 @@ https://opengameart.org
 100 CC0 SFX, 100 CC0 metal and wood SFX, UI SFX Set, Walking on snow (Corsica_S), a fire loop and a recording of storm Arwen (wind). Trimmed, levelled and renamed in `Assets/Audio`.
 
 ## Music
-"Deck the Halls", traditional, synthesised by the game.
+Synthesised by `Tools/music.py`. Traditional melodies in the public domain: "Deck the Halls", "Good King Wenceslas", "God Rest Ye Merry, Gentlemen", "Jingle Bells" (J. Pierpont, 1857) and "Shchedryk" (M. Leontovych, 1916). "Elevator Pitch" and "Night Shift" were made for this game.
+
+## Voices and the rolling snowball
+Synthesised by `Tools/voices.py` and `Tools/rolling.py`.
