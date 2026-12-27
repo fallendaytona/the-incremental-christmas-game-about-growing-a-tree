@@ -21,13 +21,15 @@ namespace Snowstar
         /// <summary>Keeps the body out of everything that is not the ground.</summary>
         public Action<Rigid> Collide;
         public Func<Vector2, float> Ground;
+        /// <summary>Share of the speed that is left after a bounce.</summary>
+        public float Bounce;
 
         readonly Vector3[] points;
-        readonly float spread, bounce, grip;
+        readonly float spread, grip;
         float owed, calm, age, quiet;
 
         /// <summary>Points are relative to the centre of mass. Spread is how far the mass sits from it on average.</summary>
-        public Rigid(Vector3[] points, float spread, float bounce, float grip) { this.points = points; this.spread = spread; this.bounce = bounce; this.grip = grip; }
+        public Rigid(Vector3[] points, float spread, float bounce, float grip) { this.points = points; this.spread = spread; Bounce = bounce; this.grip = grip; }
 
         public void Throw(Vector3 at, Quaternion turn, Vector3 speed, Vector3 spin)
         {
@@ -64,7 +66,7 @@ namespace Snowstar
                 Vector3 v = Speed + Vector3.Cross(Spin, arm);
                 if (v.y >= 0) continue;
                 if (-v.y > hardest) { hardest = -v.y; mark = p; }
-                float push = -v.y * (1 + (v.y < -1 ? bounce : 0)) / (1 + Vector3.Cross(arm, Vector3.up).sqrMagnitude * inertia);
+                float push = -v.y * (1 + (v.y < -1 ? Bounce : 0)) / (1 + Vector3.Cross(arm, Vector3.up).sqrMagnitude * inertia);
                 Shove(Vector3.up * push, arm, inertia);
                 // Snow brakes what slides over it, but never turns it round.
                 var slide = new Vector3(v.x, 0, v.z);
@@ -145,6 +147,9 @@ namespace Snowstar
             public float Length, Hertz, Damping, Sag;
             Spring3 tip;
 
+            /// <summary>Another thing hangs here now, and swings in its own way.</summary>
+            public void Change(GnomeClothes.Hang h) { Bone.localPosition = h.At; Rest = h.Rest; Length = h.Length; Hertz = h.Hertz; Damping = h.Damping; Sag = h.Sag; }
+
             public void Tick(float size, float dt, Transform trunk, float front)
             {
                 Vector3 foot = Bone.position, way = (Parent.TransformDirection(Rest) + Vector3.down * Sag).normalized;
@@ -204,7 +209,10 @@ namespace Snowstar
         /// <summary>Where the eyes want to look; the head follows with the pose.</summary>
         public Vector2 Gaze;
 
-        readonly Transform fold, trunk, barrel, head, beard, hat, broom, mouth;
+        readonly Transform fold, trunk, barrel, head, beard, beardTip, badge, hat, broom, mouth;
+        /// <summary>Which way the felt of the pointed hat has come to lie.</summary>
+        readonly Vector3 fall;
+        int clothes = -1, hats = -1, beards = -1;
         readonly Transform[] upper = new Transform[2], fore = new Transform[2], eyes = new Transform[2], lids = new Transform[2], brows = new Transform[2], items = new Transform[2];
         readonly MeshFilter[] itemMesh = new MeshFilter[2];
         readonly Spring[] itemSize = new Spring[2];
@@ -238,15 +246,15 @@ namespace Snowstar
             Root.localScale = Vector3.one * look.Size;
             fold = Kit.Group("Fold", Root);
             trunk = Kit.Group("Trunk", fold);
-            barrel = Part("Barrel", GnomeParts.Barrel(look.Coat, look.Vest), trunk);
+            barrel = Part("Barrel", null, trunk);
             head = Part("Head", GnomeParts.Head(look.Skin), trunk, new Vector3(0, 0.33f, 0));
             for (int k = 0; k < 2; k++)
             {
                 float side = k * 2 - 1;
-                upper[k] = Part("Upper arm", GnomeParts.UpperArm(look.Coat), trunk);
-                fore[k] = Part("Forearm", GnomeParts.ForeArm(look.Coat, k), trunk);
-                feet[k].Leg = Part("Leg", GnomeParts.Leg(), fold);
-                feet[k].Boot = Part("Boot", GnomeParts.Boot(look.Boots), fold);
+                upper[k] = Part("Upper arm", null, trunk);
+                fore[k] = Part("Forearm", null, trunk);
+                feet[k].Leg = Part("Leg", null, fold);
+                feet[k].Boot = Part("Boot", null, fold);
                 eyes[k] = Part("Eye", GnomeParts.Eye(), head, new Vector3(side * 0.05f, 0.112f, 0.1f), true);
                 lids[k] = Part("Lid", GnomeParts.Lid(look.Skin), head, eyes[k].localPosition, true);
                 brows[k] = Part("Brow", GnomeParts.Brow(look.Beard, k), head, default, true);
@@ -257,23 +265,22 @@ namespace Snowstar
             broom = Part("Broom", GnomeParts.Broom(), trunk);
             broom.gameObject.SetActive(false);
 
-            beard = Part("Beard", GnomeParts.Beard(look.Beard, look.BeardShape), head, new Vector3(0, 0.05f, 0.095f));
-            Transform beardTip = Part("Beard tip", GnomeParts.BeardTip(look.Beard, look.BeardShape), beard, new Vector3(0, 0.13f, 0));
+            beard = Part("Beard", null, head, new Vector3(0, 0.05f, 0.095f));
+            beardTip = Part("Beard tip", null, beard, new Vector3(0, 0.13f, 0));
             dangles.Add(new Dangle { Bone = beard, Parent = head, Rest = new Vector3(0, -1, 0.42f).normalized, Length = 0.13f, Hertz = 3.4f, Damping = 0.32f, Sag = 0.4f });
             dangles.Add(new Dangle { Bone = beardTip, Parent = beard, Rest = Vector3.up, Length = 0.14f, Hertz = 2.5f, Damping = 0.24f, Sag = 0.45f });
 
             mouth = Part("Mouth", GnomeParts.Mouth(), beard, new Vector3(0, 0.045f, 0.05f), true);
 
-            Transform badge = Part("Badge", GnomeParts.Badge(look.Extra == 4), trunk, look.Extra == 4 ? new Vector3(0, 0.27f, 0.14f) : new Vector3(0.075f, 0.17f, 0.182f), true);
-            dangles.Add(new Dangle { Bone = badge, Parent = trunk, Rest = new Vector3(0, -1, 0.12f).normalized, Length = 0.1f, Hertz = 2.8f, Damping = 0.14f, Sag = 0.8f });
+            badge = Part("Badge", null, trunk, default, true);
+            dangles.Add(new Dangle { Bone = badge, Parent = trunk });
 
             bool hard = look.Extra == 3;
-            hat = Part("Hat", GnomeParts.HatBase(look.Hat, hard), head);
-            Transform top = Part("Hat top", GnomeParts.HatTop(look.Hat), hat, hard ? new Vector3(0, 0.035f, -0.115f) : new Vector3(0, 0.125f, 0));
-            Transform tip = Part("Hat tip", GnomeParts.HatTip(look.Hat), top, new Vector3(0, 0.14f, 0));
+            hat = Part("Hat", null, head);
+            Transform top = Part("Hat top", null, hat), tip = Part("Hat tip", null, top, new Vector3(0, 0.14f, 0));
             float flop = seed * 2.4f;
-            Vector3 fall = new Vector3(Mathf.Sin(flop), 0, -0.55f - 0.45f * Mathf.Abs(Mathf.Cos(flop)));
-            hatTop = new Dangle { Bone = top, Parent = hat, Rest = (hard ? new Vector3(0, 0.1f, -1) : Vector3.up + fall * 0.42f).normalized, Length = 0.14f, Hertz = 2.9f, Damping = 0.2f, Sag = 0.12f };
+            fall = new Vector3(Mathf.Sin(flop), 0, -0.55f - 0.45f * Mathf.Abs(Mathf.Cos(flop)));
+            hatTop = new Dangle { Bone = top, Parent = hat };
             hatTip = new Dangle { Bone = tip, Parent = top, Rest = (Vector3.up + (hard ? new Vector3(0, 0, -0.3f) : fall * 0.95f)).normalized, Length = 0.16f, Hertz = 1.9f, Damping = 0.15f, Sag = 0.42f };
 
             if (look.Extra == 1) Part("Glasses", GnomeParts.Glasses(), head, default, true);
@@ -287,7 +294,47 @@ namespace Snowstar
             };
             for (int i = 0; i < hull.Length; i++) hull[i] *= s;
             Flight = new Rigid(hull, 0.25f * s, 0.42f, 0.55f) { Bumped = Bump };
+            Dress(0, 0, 0);
             Snap(Vector2.zero, 0);
+        }
+
+        /// <summary>Puts on what was chosen in the wardrobe, whatever the gnome is doing. Only what has changed is touched.
+        /// Tells whether anything has.</summary>
+        public bool Dress(int newClothes, int newHats, int newBeards)
+        {
+            if (clothes == newClothes && hats == newHats && beards == newBeards) return false;
+            GnomeClothes.Hang hang;
+            if (clothes != newClothes)
+            {
+                clothes = newClothes;
+                Wear(barrel, GnomeClothes.Barrel(clothes, Look));
+                for (int k = 0; k < 2; k++)
+                {
+                    Wear(upper[k], GnomeClothes.UpperArm(clothes, Look));
+                    Wear(fore[k], GnomeClothes.ForeArm(clothes, Look, k));
+                    Wear(feet[k].Leg, GnomeClothes.Leg(clothes, Look));
+                    Wear(feet[k].Boot, GnomeClothes.Boot(clothes, Look));
+                }
+                Wear(badge, GnomeClothes.Badge(clothes, Look, out hang));
+                dangles[2].Change(hang);
+            }
+            if (hats != newHats)
+            {
+                hats = newHats;
+                Wear(hat, GnomeClothes.HatBase(hats, Look));
+                Wear(hatTop.Bone, GnomeClothes.HatTop(hats, Look, fall, out hang));
+                hatTop.Change(hang);
+                Wear(hatTip.Bone, GnomeClothes.HatTip(hats, Look));
+            }
+            if (beards != newBeards)
+            {
+                beards = newBeards;
+                Wear(beard, GnomeClothes.Beard(beards, Look));
+                Wear(beardTip, GnomeClothes.BeardTip(beards, Look));
+            }
+            return true;
+
+            static void Wear(Transform part, Mesh mesh) { part.GetComponent<MeshFilter>().sharedMesh = mesh; }
         }
 
         Transform Part(string name, Mesh mesh, Transform parent, Vector3 at = default, bool detail = false)
@@ -330,6 +377,13 @@ namespace Snowstar
             fold.localPosition = Vector3.zero; fold.localRotation = Quaternion.identity; fold.localScale = Vector3.one;
             WearHat();
             foreach (Foot f in feet) { f.Swinging = false; f.World = Home(f); f.Yaw = yaw + f.Side * 12; f.Pitch = 0; }
+        }
+
+        /// <summary>Is somewhere else from now on, in the same state.</summary>
+        public void Move(Vector2 at, float yaw)
+        {
+            At = at; Yaw = yaw; Velocity = Vector2.zero;
+            foreach (Foot f in feet) { f.Swinging = false; f.World = Home(f); f.Yaw = yaw + f.Side * 12; }
         }
 
         /// <summary>Standing about: breathing, and the weight going from one leg to the other.</summary>
@@ -800,18 +854,18 @@ namespace Snowstar
 
         static readonly int[] Coats = { 0x2F6E78, 0x3D4F86, 0x4E7A3E, 0x8A3344, 0x7A5A34 };
         static readonly int[] Vests = { 0xFF6A1C, 0xD8EE2E };
-        static readonly int[] Hats = { 0xC8262F, 0x2F8A57, 0x3565B5, 0xE09A22, 0x8E3FA0, 0xD9D3C6 };
+        internal static readonly int[] Hats = { 0xC8262F, 0x2F8A57, 0x3565B5, 0xE09A22, 0x8E3FA0, 0xD9D3C6 };
         static readonly int[] Beards = { 0xF1ECE2, 0xC96A2A, 0x6A4329, 0x9FA3AD, 0xE2B764 };
         static readonly int[] Rubber = { 0xE8B51E, 0x2F7A4A, 0xB92F2F, 0x2C3040 };
         static readonly int[] Skins = { 0xE9AE88, 0xC98660, 0x8E5A3C };
         const int Trousers = 0x3B3F52;
 
-        static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
-        static Vector2 P(float r, float y) { return new Vector2(r, y); }
-        static Quaternion R(float x, float y, float z) { return Quaternion.Euler(x, y, z); }
-        static Paint Cloth(int hex) { return Paint.Wool(hex).Scaled(2.2f); }
-        static Paint Hair(int beard) { Paint p = Paint.Needles(Beards[beard % Beards.Length]).Scaled(2.6f); p.Detail = 0.35f; return p; }
-        static Paint Skin(int i) { return Paint.Plain(Skins[i % Skins.Length], 0.35f); }
+        internal static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
+        internal static Vector2 P(float r, float y) { return new Vector2(r, y); }
+        internal static Quaternion R(float x, float y, float z) { return Quaternion.Euler(x, y, z); }
+        internal static Paint Cloth(int hex) { return Paint.Wool(hex).Scaled(2.2f); }
+        internal static Paint Hair(int beard) { Paint p = Paint.Needles(Beards[beard % Beards.Length]).Scaled(2.6f); p.Detail = 0.35f; return p; }
+        internal static Paint Skin(int i) { return Paint.Plain(Skins[i % Skins.Length], 0.35f); }
 
         /// <summary>Makes the things that gnomes only pick up later.</summary>
         public static void Warm()
@@ -822,10 +876,11 @@ namespace Snowstar
             for (int i = 0; i < 5; i++) CratePanel(i);
         }
 
-        static Mesh Once(int part, int variant, string name, Action<MeshBuilder> draw)
+        /// <summary>Skin is for shapes that show some of it.</summary>
+        internal static Mesh Once(int part, int variant, string name, Action<MeshBuilder> draw, int skin = 0)
         {
             Mesh mesh;
-            int key = part * 1000 + variant;
+            int key = (part * 100 + skin) * 1000 + variant;
             if (made.TryGetValue(key, out mesh)) return mesh;
             var m = new MeshBuilder();
             draw(m);
@@ -939,41 +994,45 @@ namespace Snowstar
         /// <summary>Moustache and upper beard. The bone runs along +Y, away from the chin.</summary>
         public static Mesh Beard(int colour, int shape)
         {
-            return Once(10, colour * 10 + shape, "Gnome beard", m =>
+            return Once(10, colour * 10 + shape, "Gnome beard", m => DrawBeard(m, colour, shape));
+        }
+
+        internal static void DrawBeard(MeshBuilder m, int colour, int shape)
+        {
+            Paint hair = Hair(colour);
+            foreach (int x in new[] { -1, 1 })
             {
-                Paint hair = Hair(colour);
-                foreach (int x in new[] { -1, 1 })
-                {
-                    m.Tube(new[] { V(x * 0.01f, -0.012f, 0.048f), V(x * 0.055f, 0, 0.044f), V(x * 0.1f, 0.018f, 0.02f), V(x * 0.128f, -0.006f, 0.006f) }, 0.028f, 0.009f, hair, 12, 4);
-                    // Side whiskers up to the ears.
-                    m.Tube(new[] { V(x * 0.128f, -0.055f, -0.075f), V(x * 0.118f, 0.02f, -0.045f), V(x * 0.075f, 0.075f, -0.012f) }, 0.026f, 0.04f, hair, 10, 4);
-                }
-                float wide = shape == 1 ? 0.135f : 0.115f;
-                m.Ball(V(0, 0.05f, 0.006f), V(wide, 0.095f, 0.062f), hair, 3, 0.06f, 5);
-                m.Ball(V(0, 0.115f, 0.004f), V(wide * 0.92f, 0.075f, 0.056f), hair, 3, 0.07f, 5);
-            });
+                m.Tube(new[] { V(x * 0.01f, -0.012f, 0.048f), V(x * 0.055f, 0, 0.044f), V(x * 0.1f, 0.018f, 0.02f), V(x * 0.128f, -0.006f, 0.006f) }, 0.028f, 0.009f, hair, 12, 4);
+                // Side whiskers up to the ears.
+                m.Tube(new[] { V(x * 0.128f, -0.055f, -0.075f), V(x * 0.118f, 0.02f, -0.045f), V(x * 0.075f, 0.075f, -0.012f) }, 0.026f, 0.04f, hair, 10, 4);
+            }
+            float wide = shape == 1 ? 0.135f : 0.115f;
+            m.Ball(V(0, 0.05f, 0.006f), V(wide, 0.095f, 0.062f), hair, 3, 0.06f, 5);
+            m.Ball(V(0, 0.115f, 0.004f), V(wide * 0.92f, 0.075f, 0.056f), hair, 3, 0.07f, 5);
         }
 
         public static Mesh BeardTip(int colour, int shape)
         {
-            return Once(11, colour * 10 + shape, "Gnome beard tip", m =>
+            return Once(11, colour * 10 + shape, "Gnome beard tip", m => DrawBeardTip(m, colour, shape));
+        }
+
+        internal static void DrawBeardTip(MeshBuilder m, int colour, int shape)
+        {
+            Paint hair = Hair(colour);
+            if (shape == 0)
             {
-                Paint hair = Hair(colour);
-                if (shape == 0)
+                m.Ball(V(0, 0.02f, 0), V(0.098f, 0.075f, 0.05f), hair, 3, 0.07f, 5);
+                foreach (int x in new[] { -1, 0, 1 }) m.Tube(new[] { V(x * 0.05f, 0, 0), V(x * 0.032f, 0.075f, -0.004f), V(x * 0.012f, 0.15f - Mathf.Abs(x) * 0.02f, 0.006f) }, 0.042f, 0.007f, hair, 10, 4);
+            }
+            else if (shape == 1) m.Ball(V(0, 0.015f, 0), V(0.118f, 0.085f, 0.058f), hair, 3, 0.09f, 6);
+            else
+                foreach (int x in new[] { -1, 1 })
                 {
-                    m.Ball(V(0, 0.02f, 0), V(0.098f, 0.075f, 0.05f), hair, 3, 0.07f, 5);
-                    foreach (int x in new[] { -1, 0, 1 }) m.Tube(new[] { V(x * 0.05f, 0, 0), V(x * 0.032f, 0.075f, -0.004f), V(x * 0.012f, 0.15f - Mathf.Abs(x) * 0.02f, 0.006f) }, 0.042f, 0.007f, hair, 10, 4);
+                    // Two braids with ribbons.
+                    for (int i = 0; i < 4; i++) m.Ball(V(x * (0.046f + i * 0.004f), -0.005f + i * 0.042f, 0), V(0.043f - i * 0.005f, 0.032f, 0.036f - i * 0.004f), hair, 2, 0.05f, 5);
+                    m.Lathe(V(x * 0.06f, 0.142f, 0), new[] { P(0.012f, 0), P(0.024f, 0.003f), P(0.024f, 0.015f), P(0.012f, 0.018f) }, Paint.Plain(Hats[(colour + 1) % 5]), 12);
+                    m.Ball(V(x * 0.061f, 0.175f, 0), V(0.022f, 0.026f, 0.018f), hair, 2, 0.1f, 6);
                 }
-                else if (shape == 1) m.Ball(V(0, 0.015f, 0), V(0.118f, 0.085f, 0.058f), hair, 3, 0.09f, 6);
-                else
-                    foreach (int x in new[] { -1, 1 })
-                    {
-                        // Two braids with ribbons.
-                        for (int i = 0; i < 4; i++) m.Ball(V(x * (0.046f + i * 0.004f), -0.005f + i * 0.042f, 0), V(0.043f - i * 0.005f, 0.032f, 0.036f - i * 0.004f), hair, 2, 0.05f, 5);
-                        m.Lathe(V(x * 0.06f, 0.142f, 0), new[] { P(0.012f, 0), P(0.024f, 0.003f), P(0.024f, 0.015f), P(0.012f, 0.018f) }, Paint.Plain(Hats[(colour + 1) % 5]), 12);
-                        m.Ball(V(x * 0.061f, 0.175f, 0), V(0.022f, 0.026f, 0.018f), hair, 2, 0.1f, 6);
-                    }
-            });
         }
 
         public static Mesh HatBase(int colour, bool hard)
@@ -988,14 +1047,19 @@ namespace Snowstar
                     m.Box(V(0.06f, 0.075f, 0.118f), V(0.05f, 0.045f, 0.012f), Paint.Plaid(Hats[(colour + 2) % Hats.Length]).Scaled(2), 0.005f, R(-20, 26, 8));
                     return;
                 }
-                Paint shell = Paint.Plain(0xF2C416, 0.75f);
-                m.Lathe(Vector3.zero, new[] { P(0.13f, -0.012f), P(0.176f, -0.016f), P(0.182f, -0.008f), P(0.158f, 0.004f), P(0.156f, 0.04f), P(0.14f, 0.085f), P(0.105f, 0.12f), P(0.055f, 0.138f), P(0, 0.142f) }, shell, 28);
-                m.Ball(V(0, -0.01f, 0.125f), V(0.115f, 0.012f, 0.085f), shell, 2);
-                foreach (int x in new[] { -1, 0, 1 })
-                    m.Tube(new[] { V(x * 0.045f, 0.03f, 0.152f), V(x * 0.042f, 0.105f, 0.095f), V(x * 0.04f, 0.14f, 0), V(x * 0.042f, 0.105f, -0.095f), V(x * 0.045f, 0.03f, -0.152f) }, 0.012f, 0.012f, shell, 8, 4);
-                m.Lathe(V(0, 0.055f, 0.15f), new[] { P(0, 0), P(0.032f, 0), P(0.036f, 0.01f), P(0.032f, 0.03f), P(0, 0.034f) }, Paint.Steel(0x3A3D46), 16, R(90, 0, 0));
-                m.Ball(V(0, 0.055f, 0.178f), V(0.028f, 0.028f, 0.012f), Paint.Light(0xFFE2A0, 5), 2);
+                DrawShell(m, 0xF2C416);
             });
+        }
+
+        internal static void DrawShell(MeshBuilder m, int colour)
+        {
+            Paint shell = Paint.Plain(colour, 0.75f);
+            m.Lathe(Vector3.zero, new[] { P(0.13f, -0.012f), P(0.176f, -0.016f), P(0.182f, -0.008f), P(0.158f, 0.004f), P(0.156f, 0.04f), P(0.14f, 0.085f), P(0.105f, 0.12f), P(0.055f, 0.138f), P(0, 0.142f) }, shell, 28);
+            m.Ball(V(0, -0.01f, 0.125f), V(0.115f, 0.012f, 0.085f), shell, 2);
+            foreach (int x in new[] { -1, 0, 1 })
+                m.Tube(new[] { V(x * 0.045f, 0.03f, 0.152f), V(x * 0.042f, 0.105f, 0.095f), V(x * 0.04f, 0.14f, 0), V(x * 0.042f, 0.105f, -0.095f), V(x * 0.045f, 0.03f, -0.152f) }, 0.012f, 0.012f, shell, 8, 4);
+            m.Lathe(V(0, 0.055f, 0.15f), new[] { P(0, 0), P(0.032f, 0), P(0.036f, 0.01f), P(0.032f, 0.03f), P(0, 0.034f) }, Paint.Steel(0x3A3D46), 16, R(90, 0, 0));
+            m.Ball(V(0, 0.055f, 0.178f), V(0.028f, 0.028f, 0.012f), Paint.Light(0xFFE2A0, 5), 2);
         }
 
         public static Mesh HatTop(int colour)
@@ -1293,6 +1357,18 @@ namespace Snowstar
                     float a = i % n * Mathf.PI * 2 / n, r = 0.86f + 0.14f * Mathf.Sin(a * 3 + 1) * Mathf.Cos(a * 2);
                     return V(Mathf.Sin(a) * r, 0.014f, Mathf.Cos(a) * r);
                 }
+            });
+        }
+
+        /// <summary>For the model in the wardrobe. Its top is the ground.</summary>
+        public static Mesh Podium()
+        {
+            return Once(38, 0, "Podium", m =>
+            {
+                m.Lathe(Vector3.zero, new[] { P(0, -0.15f), P(0.4f, -0.15f), P(0.415f, -0.135f), P(0.4f, -0.12f), P(0.39f, -0.05f), P(0.41f, -0.03f), P(0.41f, -0.008f), P(0.4f, 0), P(0, 0) }, Paint.Wood(0x7A3A2A).Scaled(2), 40);
+                m.Lathe(Vector3.zero, new[] { P(0.38f, -0.034f), P(0.417f, -0.032f), P(0.419f, -0.022f), P(0.417f, -0.012f), P(0.38f, -0.01f) }, Paint.Steel(0xE3B04A), 40);
+                m.Ball(V(0, -0.003f, 0), V(0.36f, 0.012f, 0.36f), Paint.Plain(0xB3262E, 0.1f), 3);
+                for (int i = 0; i < 12; i++) m.Ball(R(0, i * 30, 0) * V(0, -0.085f, 0.4f), 0.014f, Paint.Light(0xFFD890, 3), 1);
             });
         }
 

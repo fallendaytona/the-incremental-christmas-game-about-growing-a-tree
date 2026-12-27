@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using Snowstar.Core;
+using Choice = Snowstar.Core.Look;
 
 namespace Snowstar
 {
@@ -23,13 +24,24 @@ namespace Snowstar
         /// <summary>Which brazier, easel or stack of crates belongs to this gnome.</summary>
         public int Post;
         public bool Gone { get; private set; }
+        public readonly string Name;
         /// <summary>Pitch of the voice: small gnomes squeak.</summary>
         public readonly float Voice;
+        /// <summary>Every fourth one has a throat like a gravel path.</summary>
+        public bool Hoarse { get { return seed % 4 == 1; } }
+        /// <summary>The model in the wardrobe, on a stage without a yard around it.</summary>
+        public readonly bool Alone;
+        /// <summary>Gone in a puff of snow, but not for long.</summary>
+        public bool Vanished { get; private set; }
         /// <summary>Number of the doused fire this gnome is about to light again, or -1.</summary>
         public int Tending { get; private set; } = -1;
         public bool Acting { get { return rank == OnStage; } }
-        public bool Chatty { get { return !Gone && rank == Working && !asleep && greet <= 0 && Tending < 0; } }
-        public bool CanTend { get { return !Gone && rank == Working && !asleep && Tending < 0 && !ladderOut && Job != GnomeJob.LadderBack && Body.Grounded; } }
+        public bool Chatty { get { return Listens && greet <= 0 && Tending < 0; } }
+        /// <summary>Can go on with a conversation.</summary>
+        public bool Listens { get { return !Gone && rank == Working && !asleep && !Vanished; } }
+        /// <summary>Hands empty and nothing under way that would be a pity to leave.</summary>
+        public bool IsFree { get { return Chatty && !handsFull && !engrossed && !ladderOut && !atPost && Job != GnomeJob.LadderBack && Body.Grounded && yard.Partner(this) == null; } }
+        public bool CanTend { get { return !Gone && rank == Working && !asleep && !Vanished && Tending < 0 && !ladderOut && Job != GnomeJob.LadderBack && Body.Grounded; } }
 
         readonly Gnomes yard;
         readonly float seed;
@@ -42,6 +54,11 @@ namespace Snowstar
         Vector2? face;
         float turnRate, hurt;
         Action carry, after;
+        // How often the player kicked and bumped into this one lately, and what shows of it.
+        int kicks, nudges;
+        float kickCalm, nudgeCalm, nudgeWait, glare, curious, ducking, starIn;
+        // For the behaviours from the wardrobe.
+        float tripIn, tree, treeAgain, spun;
 
         // What a porter, a roller and a ladder team carry.
         Transform snowball, ladder, bubble;
@@ -54,23 +71,28 @@ namespace Snowstar
         Vector3 giftFoot;
         bool ladderOut;
 
-        public Gnome(Gnomes yard, GnomeBody body, GnomeJob job, float seed)
+        public Gnome(Gnomes yard, GnomeBody body, GnomeJob job, float seed, string name, float voice, bool alone = false)
         {
             this.yard = yard; this.seed = seed;
-            Body = body; Job = job;
-            Voice = Mathf.Lerp(1.3f, 0.82f, Mathf.InverseLerp(0.86f, 1.12f, body.Look.Size)) + Mathf.Sin(seed * 9.1f) * 0.06f;
-            body.Ground = body.Flight.Ground = yard.Floor;
-            body.Flight.Collide = r => yard.Collide(r, this);
+            Body = body; Job = job; Name = name; Voice = voice; Alone = alone;
+            if (!alone)
+            {
+                body.Ground = body.Flight.Ground = yard.Floor;
+                body.Flight.Collide = r => yard.Collide(r, this);
+            }
             body.Bumped = (at, speed) =>
             {
                 yard.Puff(Mathf.RoundToInt(3 + speed * 2.5f), at + Vector3.up * 0.05f, 0.12f, Vector3.up * speed * 0.25f, 0.4f + speed * 0.25f, 0.2f, 0.7f);
                 yard.Say("Thud", at, Mathf.Clamp01(speed * 0.07f), 1.7f - speed * 0.07f, 26);
                 hurt = 0.35f;
+                // Each bounce takes some of the spring out.
+                if (body.Flight.Bounce > 0.45f) yard.Say("Spring", at, Mathf.Clamp01(speed * 0.05f), 1.6f - body.Flight.Bounce * 0.7f, 26);
+                body.Flight.Bounce *= 0.8f;
             };
             body.Stepped = (at, hard) =>
             {
                 if (hard > 0.6f) yard.Puff(3, at + Vector3.up * 0.04f, 0.04f, new Vector3(0, 0.7f, 0), 0.35f, 0.1f, 0.4f);
-                yard.Say("Step", at, 0.05f + hard * 0.08f, 1.5f, 9);
+                if (yard.Antics != Ninja) yard.Say("Step", at, 0.05f + hard * 0.08f, 1.5f, 9);
             };
             body.Landed = speed =>
             {
@@ -80,6 +102,9 @@ namespace Snowstar
         }
 
         public Vector2 At { get { return Body.At; } }
+        // On the stage the audience is somewhere else.
+        Vector3 Eye { get { return Alone ? yard.StageEye : yard.Now.Eye; } }
+        Vector2 PlayerAt { get { return Alone ? new Vector2(yard.StageEye.x, yard.StageEye.z) : yard.Now.Player; } }
         Vector3 Foot { get { return new Vector3(Body.At.x, 0.05f, Body.At.y); } }
         Vector3 Nose { get { return Body.Head.TransformPoint(0, 0.07f, 0.24f); } }
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
@@ -109,6 +134,10 @@ namespace Snowstar
             rank = Working;
             Gone = false;
             greet = greetAgain = fright = shiver = late = bumpedFor = hopIn = hurt = 0;
+            kicks = nudges = 0;
+            kickCalm = nudgeCalm = nudgeWait = glare = curious = ducking = tree = treeAgain = spun = 0;
+            tripIn = Between(3, 9);
+            Vanished = false;
             clock = seed * 5;
             want = Vector2.zero;
             asleep = atPost = dancing = inLine = false;
@@ -133,7 +162,7 @@ namespace Snowstar
 
         public void PopOut(Vector2 at, float yaw) { Reset(at, yaw); Do(Arrive(), Down); }
         public void Leave() { if (rank < Leaving) Do(GoAway(), Leaving); }
-        public void Hide() { acts.Clear(); Forget(); Gone = true; Body.WearHat(); Body.Root.gameObject.SetActive(false); }
+        public void Hide() { acts.Clear(); Forget(); Gone = true; Vanished = false; Body.WearHat(); Body.Root.gameObject.SetActive(false); }
 
         /// <summary>Something heavy came down nearby.</summary>
         public void Startle(float force)
@@ -152,8 +181,51 @@ namespace Snowstar
             Do(friend != null ? Hug(friend) : Rejoice(), Cheering);
         }
 
-        /// <summary>Something fast ran into this gnome.</summary>
-        public void Struck(Vector3 speed) { if (rank < Down) Do(Tumble(speed), Down); }
+        /// <summary>Something fast ran into this gnome. The gripe is what it will have to say about that.</summary>
+        public void Struck(Vector3 speed, Topic gripe = null) { if (rank < Down && !Vanished) Do(Tumble(speed, gripe ?? GnomeLines.Hit, false), Down); }
+
+        /// <summary>The player's boot. A gnome that is still in the air can be kept up.</summary>
+        public void Booted(Vector3 way)
+        {
+            if (rank > Down || Vanished) return;
+            if (kicks < 9) kicks++;
+            kickCalm = 60;
+            bool again = Body.Thrown && !Body.Flight.Still;
+            if (!again) { Do(Tumble(way * 6.6f + Vector3.up * 5.6f, kicks > 1 ? GnomeLines.KickedAgain : GnomeLines.Kicked, true), Down); return; }
+            Body.Flight.Speed = way * 6.2f + Vector3.up * 5.4f;
+            Body.Flight.Bounce = 0.7f;
+            yard.Say("GnomeKick", Nose, 0.5f, Voice, 24);
+        }
+
+        /// <summary>The player walked into this one. Polite the first time.</summary>
+        public void Nudged()
+        {
+            if (rank >= Down || asleep || Vanished || nudgeWait > 0) return;
+            nudgeWait = 4;
+            nudges = Mathf.Min(3, nudges + 1);
+            nudgeCalm = 25;
+            greet = 0;
+            greetAgain = Mathf.Max(greetAgain, 9);
+            glare = 1.9f;
+            yard.Speak(this, Mood, null, true);
+            Body.Kick(V(-50, 0, 40 * (Chance - 0.5f)), V(-60, 0, 0), 0.7f);
+            if (nudges > 2 && Body.Grounded) Body.Jump(1.3f);
+        }
+
+        Topic Mood { get { return nudges < 2 ? GnomeLines.Bumped : nudges == 2 ? GnomeLines.BumpedAgain : GnomeLines.BumpedEnough; } }
+
+        /// <summary>The player has crouched down to have a look.</summary>
+        public void Meet() { curious = 2.6f; greet = 0; greetAgain = 14; }
+
+        /// <summary>The player sailed over this one's hat.</summary>
+        public void Vaulted()
+        {
+            ducking = 0.75f;
+            greet = 0;
+            greetAgain = 14;
+            Body.Kick(V(120, 0, 0), V(120, 0, 0), -3);
+            yard.Speak(this, GnomeLines.Jumped, null, true);
+        }
 
         public void Tend(int fire) { Do(Relight(fire), Working); Tending = fire; }
 
@@ -165,7 +237,7 @@ namespace Snowstar
             acts.Clear();
             acts.Push(act);
             rank = strength;
-            asleep = dancing = inLine = false;
+            asleep = dancing = inLine = Vanished = false;
             hugging = null;
             if (strength >= Down) greet = fright = 0;
         }
@@ -209,6 +281,7 @@ namespace Snowstar
             if (Gone) return;
             if (carry != null) carry();
             Manners();
+            Flair();
             Move();
             Body.Tick(dt);
             if (after != null) after();
@@ -217,7 +290,7 @@ namespace Snowstar
             if (breathIn < 0)
             {
                 breathIn = Between(2.2f, 4);
-                if ((Nose - yard.Now.Eye).sqrMagnitude < 90) yard.Mist(Nose, Up(Body.Heading, 0.25f) * 0.35f);
+                if ((Nose - Eye).sqrMagnitude < 90) yard.Mist(Nose, Up(Body.Heading, 0.25f) * 0.35f);
             }
         }
 
@@ -243,7 +316,7 @@ namespace Snowstar
 
         void Reflexes()
         {
-            if (rank >= Down) return;
+            if (rank >= Down || Vanished) return;
             Jostle();
             if (rank >= Down) return;
             float size = yard.Now.Diameter;
@@ -263,7 +336,7 @@ namespace Snowstar
                 if (ahead < -0.2f) return;
                 // Slow or heavy and right on top: rolled out. Everything else sends the gnome flying.
                 bool rolled = speed < 1.6f || size > 2.2f && aside < size * 0.16f;
-                if (!rolled) Struck(Up(way, 0) * Mathf.Min(9, speed * 1.2f) + Up(off / Mathf.Max(gap, 0.01f), 0) * 1.4f + Vector3.up * Mathf.Min(5.5f, 2.2f + speed * 0.35f));
+                if (!rolled) Struck(Up(way, 0) * Mathf.Min(9, speed * 1.2f) + Up(off / Mathf.Max(gap, 0.01f), 0) * 1.4f + Vector3.up * Mathf.Min(5.5f, 2.2f + speed * 0.35f), GnomeLines.RunOver);
                 else if (gap < Mathf.Sqrt(size * 0.42f)) Do(Flattened(), Down);
                 return;
             }
@@ -281,13 +354,14 @@ namespace Snowstar
         {
             bumpedFor -= dt;
             hopIn -= dt;
-            Vector2 off = At - yard.Now.Player, v = yard.PlayerSpeed;
+            Vector2 off = At - PlayerAt, v = yard.PlayerSpeed;
             float gap = off.magnitude, pace = v.magnitude;
-            if (bumpedFor < 0 && gap < 0.9f && gap > 0.01f && pace > 1.5f && Vector2.Dot(off / gap, v / pace) > 0.35f)
+            if (bumpedFor < 0 && yard.Now.Lift < 0.4f && gap < 0.9f && gap > 0.01f && pace > 1.5f && Vector2.Dot(off / gap, v / pace) > 0.35f)
             {
                 bumpedFor = 2;
-                if (pace > 6) Struck(Up(v * 0.55f + off / gap * 1.5f, 2.4f));
-                else Do(Stumble(off / gap * 2.4f + v * 0.35f), Fleeing);
+                if (pace > 6) { nudges = Mathf.Min(3, nudges + 1); nudgeCalm = 25; Struck(Up(v * 0.55f + off / gap * 1.5f, 2.4f), Mood); return; }
+                Nudged();
+                Do(Stumble(off / gap * 2.4f + v * 0.35f), Fleeing);
                 return;
             }
             if (rank != Working || Tending >= 0 || Job == GnomeJob.Warmer || asleep) return;
@@ -310,9 +384,12 @@ namespace Snowstar
         /// <summary>Looking at the player, saluting, waving, shivering and being startled, on top of whatever is going on.</summary>
         void Manners()
         {
-            Vector3 eye = yard.Now.Eye;
-            float gap = (At - yard.Now.Player).magnitude;
+            Vector3 eye = Eye;
+            float gap = (At - PlayerAt).magnitude;
             greetAgain -= dt;
+            nudgeWait -= dt;
+            if ((nudgeCalm -= dt) < 0 && nudges > 0) { nudges--; nudgeCalm = 25; }
+            if ((kickCalm -= dt) < 0) kicks = 0;
             bool polite = rank == Working && !asleep && yard.Now.Playing;
             if (polite && !engrossed && gap < 7 && (gap < 3.8f || Wave(0.55f) > -0.1f))
             {
@@ -324,8 +401,7 @@ namespace Snowstar
                 greet = waving ? 1.7f : 1.35f;
                 greetAgain = Between(14, 30);
                 waving = Chance < 0.5f;
-                if (waving) yard.Speak(this, "GnomeHello", Words.GnomeHello);
-                else yard.Speak(this, "GnomeSalute", Words.GnomeSalute);
+                yard.Speak(this, waving ? GnomeLines.Hello : GnomeLines.Salute);
             }
             if (greet > 0)
             {
@@ -344,6 +420,7 @@ namespace Snowstar
                     if (Body.Velocity.magnitude < 0.2f) Body.Target.Left = V(-0.2f, -0.01f, 0);
                 }
             }
+            Feelings(polite, gap);
             if (fright > 0)
             {
                 fright -= dt;
@@ -353,9 +430,74 @@ namespace Snowstar
             }
         }
 
+        /// <summary>What the last minutes with the player have left behind, and the company of others.</summary>
+        void Feelings(bool polite, float gap)
+        {
+            Gnome partner = yard.Partner(this);
+            if (partner != null && polite)
+            {
+                Body.Target.Head = Body.TurnTo(partner.Body.Head.position);
+                if (!engrossed && !ladderOut && Job != GnomeJob.LadderBack) { want = Vector2.zero; face = partner.At; }
+                if (yard.Speaks(this))
+                {
+                    // Makes a point with one hand, or with the head if there is no hand to spare.
+                    float beat = Mathf.Sin(clock * 9);
+                    Body.Target.Head.x += beat * 6;
+                    Body.Target.Brow = 0.012f;
+                    if (!handsFull) { Body.Target.Right = V(0.2f, 0.3f + beat * 0.05f, 0.24f); Body.Target.Left = V(-0.2f, 0.05f, 0.06f); }
+                }
+                else Body.Target.Head.z += 9;
+            }
+            if (glare > 0)
+            {
+                glare -= dt;
+                Look(Eye);
+                Body.Target.BrowTilt = -10 * nudges;
+                Body.Target.Brow = -0.005f;
+                Body.Target.Lid = 0.75f;
+                if (!handsFull)
+                {
+                    if (nudges > 2) { Body.Target.Right = V(0.26f, 0.44f + Mathf.Sin(clock * 24) * 0.05f, 0.18f); Body.Target.Lean.x += 7; }
+                    else { Body.Target.Left = V(-0.21f, 0.05f, 0.03f); Body.Target.Right = V(0.21f, 0.05f, 0.03f); }
+                }
+                return;
+            }
+            if (curious > 0)
+            {
+                curious -= dt;
+                Look(Eye);
+                if (!handsFull) { face = PlayerAt; want = Vector2.zero; Body.Target.Left = V(-0.21f, 0.05f, 0.03f); Body.Target.Right = V(0.21f, 0.05f, 0.03f); }
+                Body.Target.Lean.x += 13 * Kit.Smooth(curious * 2);
+                Body.Target.Head.z += Mathf.Sin(curious * 4) * 13;
+                Body.Target.Brow = 0.016f;
+                return;
+            }
+            if (ducking > 0)
+            {
+                ducking -= dt;
+                Body.Target.Hip.y -= 0.08f;
+                Body.Target.Lean.x += 14;
+                Body.Target.Stiff = 1.8f;
+                Body.Target.Lid = 0;
+                if (!handsFull) { Body.Target.Left = V(-0.12f, 0.52f, 0.05f); Body.Target.Right = V(0.12f, 0.52f, 0.05f); }
+                return;
+            }
+            // Has learned something about that boot.
+            if (polite && kicks > 1 && gap < 2.4f && !handsFull)
+            {
+                float s = Mathf.Sin(clock * 50);
+                Look(Eye);
+                Body.Target.Lean += V(-12, s * 3, 0);
+                Body.Target.Hip.y -= 0.04f;
+                Body.Target.Left = V(-0.05f, 0.4f + s * 0.006f, 0.24f); Body.Target.Right = V(0.09f, 0.33f - s * 0.006f, 0.27f);
+                Body.Target.Lid = 1.3f; Body.Target.BrowTilt = 22;
+                greetAgain = 5;
+            }
+        }
+
         void Move()
         {
-            Vector2 speed = want == Vector2.zero ? Vector2.zero : yard.Steer(this, want, goal);
+            Vector2 speed = want == Vector2.zero ? Vector2.zero : Alone ? want : yard.Steer(this, want, goal);
             Body.Velocity = Vector2.Lerp(Body.Velocity, speed, Kit.Damp(Body.Grounded ? 8 : 1.5f, dt));
             Body.At += Body.Velocity * dt;
             if (rank < Down) Body.At = yard.KeepApart(this, Body.At, dt);
@@ -384,6 +526,8 @@ namespace Snowstar
 
         IEnumerator Go(Func<Vector2> to, float pace, float near = 0.18f)
         {
+            // Ninjas do not walk anywhere. They arrive.
+            if (yard.Antics == Ninja && rank == Working && !handsFull && !Alone && Tending < 0) yield return Sneak(to);
             float most = 4 + (to() - At).magnitude / pace * 2;
             for (float t = 0; t < most; t += dt)
             {
@@ -457,6 +601,7 @@ namespace Snowstar
                     default: yield return Warm(); break;
                 }
                 yield return null;
+                if (yard.Antics != 0 && Chance < 0.7f) { LetGo(); yield return Antic(yard.Antics); }
             }
         }
 
@@ -763,6 +908,8 @@ namespace Snowstar
                 float tilt = Chance < 0.5f ? 13 : -13;
                 Action hold = carry;
                 carry = null;
+                if (yard.Antics == Dancer) yield return Dance(4.8f);
+                if (yard.Antics == Dramatic) yield return Declaim(false);
                 yield return For(Between(2, 3.2f), t =>
                 {
                     face = new Vector2(giftFoot.x, giftFoot.z);
@@ -874,6 +1021,7 @@ namespace Snowstar
                 yield return For(0.3f, null);
                 if (!ladderOut) break;
                 yard.Say("Wood", ShoulderPoint, 0.14f, 1.1f, 18);
+                if (Chance < 0.5f) yard.Speak(Mate, GnomeLines.Ladder, this);
                 Body.Kick(V(220, 60, 0), V(-260, 0, 0), 1);
                 Body.Velocity += Body.Heading * 1.5f;
                 fright = 0.35f;
@@ -1039,7 +1187,7 @@ namespace Snowstar
             if (yard.FireOut(which) > 0)
             {
                 // Out. Stares at it, shivers and hopes for somebody else.
-                yard.Speak(this, "GnomeIdle", Words.GnomeCold);
+                yard.Speak(this, GnomeLines.FireOut);
                 yield return For(Between(4, 7), t => { Stay(); Hugging(Mathf.Clamp01(Mathf.Sin(t * 12) * 1.5f + 0.7f)); });
                 yield break;
             }
@@ -1133,15 +1281,17 @@ namespace Snowstar
                 bubbleAt = Mathf.Lerp(bubbleAt, air, Kit.Damp(6, dt));
                 bubble.localScale = Vector3.one * (0.008f + bubbleAt * 0.05f);
                 Slump(1, air);
-                float gap = (yard.Now.Player - At).magnitude;
+                float gap = (PlayerAt - At).magnitude;
                 Vector2 look = new Vector2(Mathf.Sin(yard.Now.Yaw * Mathf.Deg2Rad), Mathf.Cos(yard.Now.Yaw * Mathf.Deg2Rad));
-                bool caught = yard.Now.Playing && (gap < 4.5f || gap < 11 && Vector2.Dot((At - yard.Now.Player) / gap, look) > 0.985f && breath > 6);
+                bool caught = yard.Now.Playing && (gap < 4.5f || gap < 11 && Vector2.Dot((At - PlayerAt) / gap, look) > 0.985f && breath > 6);
                 seen = caught ? seen + dt : 0;
                 yield return null;
             }
             // Caught.
             bubble.gameObject.SetActive(false);
             yard.Say("Pop", Nose, 0.16f, 1.5f, 16);
+            yard.Speak(this, GnomeLines.Caught, null, true);
+            greetAgain = 14;
             yield return For(0.3f, t => { Slump(1, 0); Body.Target.Lid = 1.4f; Body.Target.Head = V(-6, 0, 0); Body.Target.Brow = 0.026f; });
             asleep = false;
             Body.Jump(2.6f);
@@ -1153,10 +1303,10 @@ namespace Snowstar
             while (calm < 4)
             {
                 yield return Strokes(1.3f, 2.3f);
-                bool gone = (yard.Now.Player - At).magnitude > 10;
+                bool gone = (PlayerAt - At).magnitude > 10;
                 calm = gone ? calm + 1.3f : 0;
                 // Whistles at the sky, and checks whether it worked.
-                yield return For(gone ? 0.6f : 0.45f, t => { Look(yard.Now.Eye); Body.Target.Lid = 1.3f; Body.Target.Right = V(0.05f, 0.27f, 0.2f); Body.Target.Left = V(-0.03f, 0.16f, 0.24f); });
+                yield return For(gone ? 0.6f : 0.45f, t => { Look(Eye); Body.Target.Lid = 1.3f; Body.Target.Right = V(0.05f, 0.27f, 0.2f); Body.Target.Left = V(-0.03f, 0.16f, 0.24f); });
             }
             Body.SetBroom(false);
             handsFull = false;
@@ -1185,44 +1335,143 @@ namespace Snowstar
         {
             Body.Velocity = shove;
             Body.Kick(V(-70, 0, 60 * (Chance - 0.5f)), V(-90, 0, 0), 0.8f);
-            if (Chance < 0.4f) yard.Speak(this, "GnomeHit", Words.GnomeHit);
+            if (yard.Antics == Clumsy) { yield return Topple(Up(shove, 1.6f), Vector3.Cross(Vector3.up, Up(shove, 0)) * 2.4f); yield break; }
+            if (yard.Antics == Dramatic) { yield return Faint(); yield break; }
+            // Behind you.
+            if (yard.Antics == Ninja) { yield return Vanish(PlayerAt - new Vector2(Mathf.Sin(yard.Now.Yaw * Mathf.Deg2Rad), Mathf.Cos(yard.Now.Yaw * Mathf.Deg2Rad)) * 1.5f, 0); yield break; }
             yield return For(0.65f, t =>
             {
                 want = shove * (1 - t); goal = At + shove;
-                face = yard.Now.Player;
+                face = PlayerAt;
                 float a = clock * 22;
                 Body.Target.Swing = 0;
                 Body.Target.Lean = V(-14 * (1 - t), Mathf.Sin(a * 0.5f) * 10, Mathf.Sin(a * 0.6f) * 12 * (1 - t));
                 Body.Target.Left = V(-0.34f, 0.3f + Mathf.Sin(a) * 0.17f, Mathf.Cos(a) * 0.15f);
                 Body.Target.Right = V(0.34f, 0.3f - Mathf.Sin(a) * 0.17f, -Mathf.Cos(a) * 0.15f);
                 Body.Target.Lid = 1.4f; Body.Target.Brow = 0.024f;
+                if (yard.Antics == Dancer) { face = null; Body.Yaw += 1100 * (1 - t) * dt; Arms(0.8f); }
             });
-            yield return For(0.7f, t => { face = yard.Now.Player; Look(yard.Now.Eye); Body.Target.BrowTilt = -18; Body.Target.Brow = -0.006f; Body.Target.Left = V(-0.2f, 0.06f, 0.05f); Body.Target.Right = V(0.2f, 0.06f, 0.05f); });
+            yield return For(0.7f, t => { face = PlayerAt; Look(Eye); Body.Target.BrowTilt = -18; Body.Target.Brow = -0.006f; Body.Target.Left = V(-0.2f, 0.06f, 0.05f); Body.Target.Right = V(0.2f, 0.06f, 0.05f); });
         }
 
         /// <summary>Head over heels through the air. What hangs on the body follows gravity, not the plan.</summary>
-        IEnumerator Tumble(Vector3 speed)
+        IEnumerator Tumble(Vector3 speed, Topic gripe, bool kicked)
         {
             Vector3 across = Vector3.Cross(Vector3.up, speed).normalized;
-            Body.Throw(speed, across * (3 + speed.magnitude * Between(0.7f, 1.2f)) + UnityEngine.Random.insideUnitSphere * 3.5f);
-            Body.LoseHat(speed * 0.45f + Vector3.up * Between(2, 3.4f) + UnityEngine.Random.insideUnitSphere);
-            yard.Puff(8, Body.Flight.Centre, 0.2f, Vector3.up * 0.6f, 1.4f, 0.2f, 0.6f);
-            yard.Say("GnomeHit", Nose, 0.4f, Voice * 1.25f, 20);
-            float under = 0;
+            Body.Throw(speed, across * (3 + speed.magnitude * Between(0.7f, 1.2f)) + UnityEngine.Random.insideUnitSphere * (kicked ? 1.6f : 3.5f));
+            Body.Flight.Bounce = kicked ? 0.72f : 0.42f;
+            Body.LoseHat(speed * (kicked ? 0.3f : 0.45f) + Vector3.up * Between(2, 3.4f) + UnityEngine.Random.insideUnitSphere);
+            yard.Puff(kicked ? 18 : 8, Body.Flight.Centre, 0.2f, Vector3.up * 0.6f, 1.4f, 0.2f, 0.6f);
+            yard.Say(kicked ? "GnomeKick" : "GnomeHit", Nose, kicked ? 0.55f : 0.4f, Voice * (kicked ? 1 : 1.25f), 20);
+            // Folded around the boot for a moment.
+            if (kicked) Body.Kick(V(-420, 0, 0), V(260, 0, 0), -4);
+            yard.Witnessed(this);
+            float under = 0, flown = 0, trail = 0;
+            bool shouted = !kicked;
             while (!Body.Flight.Still)
             {
+                flown += dt;
                 Limp();
+                if (!shouted && flown > 0.22f) { shouted = true; if (!yard.Speak(this, GnomeLines.Flying, null, true)) yard.Say("GnomeFly", Nose, 0.45f, Voice, 30); }
+                if (kicked && (trail -= dt) < 0 && Body.Flight.Speed.sqrMagnitude > 12) { trail = 0.035f; yard.Puff(2, Body.Flight.Centre, 0.09f, Body.Flight.Speed * 0.12f, 0.25f, 0.17f, 0.7f); }
                 // A big ball that catches up wins.
                 bool caught = (At - yard.Now.Ball).magnitude < Mathf.Sqrt(yard.Now.Diameter * 0.42f) * 0.8f && Body.Flight.Centre.y < 0.6f && yard.Now.Diameter > 1.6f;
                 under = caught ? under + dt : 0;
                 if (under > 0.25f) { Body.Settle(); yield return Flattened(); yield break; }
                 yield return null;
             }
-            yield return Rise(Between(0.5f, 1.2f));
+            yield return Rise(kicked ? Between(1.1f, 1.5f) : Between(0.5f, 1.2f), kicked);
             yield return Shake(0.6f);
             rank = Fleeing;
-            yield return FetchHat();
-            yield return Complain();
+            yield return FetchHat(kicked ? 1.9f : 1);
+            if (kicked) yield return Confront(gripe);
+            else yield return Complain(gripe);
+        }
+
+        /// <summary>Stars that go round the head, three of them.</summary>
+        void Dizzy()
+        {
+            if ((starIn -= dt) > 0) return;
+            starIn = 0.05f;
+            for (int i = 0; i < 3; i++)
+            {
+                float a = clock * 5.5f + i * Mathf.PI * 2 / 3;
+                yard.Star(Body.Head.position + V(Mathf.Cos(a) * 0.24f, 0.27f + Mathf.Sin(a * 2) * 0.02f, Mathf.Sin(a) * 0.24f), Vector3.up * 0.1f);
+            }
+        }
+
+        /// <summary>Marches back to whoever did that, steam and all, and has a word with the kneecaps.</summary>
+        IEnumerator Confront(Topic gripe)
+        {
+            float steam = 0;
+            for (float t = 0; t < 5 && (PlayerAt - At).magnitude > 1.85f && (PlayerAt - At).magnitude < 13; t += dt)
+            {
+                want = (PlayerAt - At).normalized * 2.5f;
+                goal = PlayerAt;
+                Stomp();
+                yield return null;
+            }
+            // Out of reach, but not out of earshot.
+            if ((PlayerAt - At).magnitude > 4) { yield return Complain(gripe); yield break; }
+            yard.Speak(this, gripe, null, true);
+            float next = 0.2f;
+            yield return For(2.3f, t =>
+            {
+                face = PlayerAt;
+                Look(Eye);
+                Steam();
+                // Up on the toes with every word, and a finger that goes with it.
+                float jab = Mathf.Abs(Mathf.Sin(clock * 8.5f));
+                Body.Target.Stiff = 1.5f;
+                Body.Target.Hip = V(0, jab * 0.03f, 0.02f);
+                Body.Target.Lean = V(4 + jab * 9, Mathf.Sin(clock * 4) * 8, 0);
+                Body.Target.Right = V(0.13f, 0.38f + jab * 0.07f, 0.2f + jab * 0.13f);
+                Body.Target.Left = V(-0.23f, 0.05f, 0);
+                Body.Target.BrowTilt = -26; Body.Target.Brow = -0.008f;
+                Body.Target.Lid = 0.85f;
+                if (t > next && Body.Grounded) { next += 0.42f; Body.Jump(1.25f); }
+            });
+            // Snow on the boots. That will teach them.
+            bool swung = false;
+            yield return For(0.75f, t =>
+            {
+                face = PlayerAt;
+                Look(Eye);
+                float swing = t < 0.45f ? -Kit.Smooth(t / 0.45f) : Mathf.Lerp(-1, 1.1f, Kit.Out((t - 0.45f) / 0.22f));
+                Body.Target.Stiff = 2.4f;
+                Body.Target.Loose = true;
+                Body.Target.FootLeft = V(-0.08f, 0.03f, 0.05f);
+                Body.Target.FootRight = V(0.09f, 0.08f + Mathf.Abs(swing) * 0.08f, 0.05f + swing * 0.28f);
+                Body.Target.Lean = V(-swing * 12, swing * 14, 5);
+                Body.Target.Left = V(-0.34f, 0.3f, swing * 0.15f); Body.Target.Right = V(0.34f, 0.26f, -swing * 0.2f);
+                Body.Target.BrowTilt = -26;
+                if (t < 0.52f || swung) return;
+                swung = true;
+                yard.Puff(16, Foot + Up(Body.Heading, 0.3f) * 0.35f, 0.08f, Up(Body.Heading, 0.75f) * 2.6f, 0.6f, 0.16f, 0.7f);
+                yard.Say("Step", Foot, 0.4f, 1.2f, 16);
+            });
+            // Off with a straight back.
+            Vector2 away = At + (At - PlayerAt).normalized * 4;
+            for (float t = 0; t < 1.5f; t += dt) { want = (away - At).normalized * 1.7f; goal = away; Stomp(); Body.Target.Head = V(-12, 0, 0); yield return null; }
+
+            void Stomp()
+            {
+                Steam();
+                float beat = Mathf.Sin(clock * 12);
+                Body.Target.Swing = 0.3f;
+                Body.Target.Stiff = 1.5f;
+                Body.Target.Lean = V(16, 0, beat * 7);
+                Body.Target.Hip.y += Mathf.Abs(beat) * 0.016f;
+                Body.Target.Left = V(-0.27f, 0.0f, 0.05f); Body.Target.Right = V(0.27f, 0.0f, 0.05f);
+                if (!Alone) Look(Eye);
+                Body.Target.BrowTilt = -28; Body.Target.Brow = -0.01f; Body.Target.Lid = 0.7f;
+            }
+            void Steam()
+            {
+                if ((steam -= dt) > 0) return;
+                steam = 0.13f;
+                foreach (int x in new[] { -1, 1 }) yard.Mist(Body.Head.TransformPoint(x * 0.17f, 0.1f, 0), Body.Head.TransformDirection(x * 1.1f, 0.5f, 0));
+            }
         }
 
         /// <summary>The pose of a body in flight.</summary>
@@ -1246,7 +1495,7 @@ namespace Snowstar
         }
 
         /// <summary>From wherever the body has come to rest back onto the boots.</summary>
-        IEnumerator Rise(float daze)
+        IEnumerator Rise(float daze, bool stars = false)
         {
             GnomeBody.Landing how = Body.Settle();
             if (how == GnomeBody.Landing.Feet)
@@ -1259,6 +1508,7 @@ namespace Snowstar
             {
                 yield return For(daze, t =>
                 {
+                    if (stars) Dizzy();
                     Body.Target.Loose = true;
                     Body.Target.Lie = 90;
                     float twitch = Mathf.Sin(clock * 22) * Mathf.Clamp01(1 - t * 2.5f) * 0.05f;
@@ -1277,6 +1527,7 @@ namespace Snowstar
                 // Sits up with the world still turning.
                 yield return For(0.4f + daze, t =>
                 {
+                    if (stars) Dizzy();
                     float s = Kit.Smooth(t * (0.4f + daze) / 0.4f), round = clock * 7;
                     Body.At = Vector2.Lerp(lying, sitting, s);
                     Body.Target.Loose = true;
@@ -1296,13 +1547,13 @@ namespace Snowstar
         }
 
         /// <summary>A fist, a finger and a formal objection.</summary>
-        IEnumerator Complain()
+        IEnumerator Complain(Topic gripe)
         {
-            yard.Speak(this, "GnomeHit", Words.GnomeHit, true);
+            yard.Speak(this, gripe, null, true);
             yield return For(1.5f, t =>
             {
-                face = yard.Now.Player;
-                Look(yard.Now.Eye);
+                face = PlayerAt;
+                Look(Eye);
                 float shake = Mathf.Sin(clock * 24) * Mathf.Clamp01((1 - t) * 3);
                 Body.Target.Right = V(0.24f, 0.44f + shake * 0.05f, 0.2f);
                 Body.Target.Left = V(-0.2f, 0.06f, 0.05f);
@@ -1322,7 +1573,7 @@ namespace Snowstar
             yield return For(0.5f, t => { face = yard.FireAt(fire); Body.Target.Lid = 1.4f; Body.Target.Brow = 0.02f; Torch(0); });
             yield return Go(() => yard.FireAt(fire) + from * 1.3f, 2.3f, 0.2f);
             if (yard.FireOut(fire) <= 0) yield break;
-            yard.Speak(this, "GnomeIdle", Words.GnomeCold);
+            yard.Speak(this, GnomeLines.FireOut);
             yield return For(1.3f, t => { By(); Torch(0); Body.Target.Head = V(10, Mathf.Sin(t * 8) * 16, 0); Body.Target.BrowTilt = -16; });
             int tries = 0;
             while (yard.FireOut(fire) > 1.6f)
@@ -1369,7 +1620,7 @@ namespace Snowstar
             Vector2 back = -Body.Heading;
             yard.Spark(Bowl(), 24);
             yard.Say("Burst", Bowl(), 0.3f, 0.8f, 26);
-            Do(Tumble(Up(back * 2.6f, 3)), Down);
+            Do(Tumble(Up(back * 2.6f, 3), GnomeLines.Hit, false), Down);
 
             void By()
             {
@@ -1424,6 +1675,7 @@ namespace Snowstar
                 yield return null;
             }
             yard.Puff(14, Foot - Up(Body.Heading, 0) * 0.4f, 0.3f, Vector3.up * 1.2f, 1, 0.26f, 0.8f);
+            yard.Witnessed(this);
             yard.Say("Thud", Foot, 0.2f, 1.5f, 18);
             bool lostHat = Chance < 0.5f;
             if (lostHat) Body.LoseHat(-Up(Body.Heading, 0) * 1.7f + Vector3.up * 1.6f);
@@ -1440,6 +1692,7 @@ namespace Snowstar
                 Body.Target.Lid = t < 0.5f ? 1.2f : 0.7f;
             });
             yield return GetUp();
+            yard.Speak(this, GnomeLines.Hit, null, true);
             if (lostHat) yield return FetchHat();
             // Looks round whether anyone saw it, and rubs the sore spot.
             yield return For(1.1f, t =>
@@ -1479,18 +1732,19 @@ namespace Snowstar
             });
         }
 
-        IEnumerator FetchHat()
+        /// <summary>Haste above 1 is for those with something to say to somebody.</summary>
+        IEnumerator FetchHat(float haste = 1)
         {
             if (Body.Hat != GnomeBody.HatState.Lost) yield break;
             // Pats the bald head first.
-            yield return For(0.75f, t =>
+            yield return For(0.75f / haste, t =>
             {
                 float p = Mathf.Abs(Mathf.Sin(t * 10)) * 0.05f;
                 Body.Target.Left = V(-0.06f, 0.55f + p, 0.05f);
                 Body.Target.Right = V(0.06f, 0.6f - p, 0.03f);
                 Body.Target.Lid = 1.3f; Body.Target.Brow = 0.02f;
             });
-            yield return Go(() => new Vector2(Body.HatPlace.x, Body.HatPlace.z), 1.35f, 0.42f);
+            yield return Go(() => new Vector2(Body.HatPlace.x, Body.HatPlace.z), 1.35f * haste, 0.42f);
             yield return For(0.4f, t =>
             {
                 face = new Vector2(Body.HatPlace.x, Body.HatPlace.z);
@@ -1565,7 +1819,7 @@ namespace Snowstar
             yield return Shake(0.75f);
             rank = Fleeing;
             yield return FetchHat();
-            yield return Complain();
+            yield return Complain(GnomeLines.RunOver);
         }
 
         void Pancake(float stiff, float tilt)
@@ -1584,6 +1838,14 @@ namespace Snowstar
 
         IEnumerator Panic()
         {
+            if (yard.Antics == Ninja)
+            {
+                Vector2 roll = yard.BallSpeed.normalized, aside = new Vector2(roll.y, -roll.x) * (Vector2.Dot(At - yard.Now.Ball, new Vector2(roll.y, -roll.x)) < 0 ? -1 : 1);
+                yield return Vanish(At + aside * (Mathf.Sqrt(yard.Now.Diameter * 0.5f) + 1.6f), 0);
+                yield break;
+            }
+            // Would rather be flattened than miss that entrance.
+            if (yard.Antics == Dramatic && Chance < 0.5f) { yield return Faint(); yield break; }
             Body.Jump(1.6f);
             fright = 0.3f;
             yard.Say("Pop", Nose, 0.12f, 1.7f, 20);
@@ -1604,8 +1866,11 @@ namespace Snowstar
                 Body.Target.Lean = V(10, 0, Mathf.Sin(a * 0.5f) * 6);
                 Body.Target.Head = run % 0.9f < 0.4f ? Body.TurnTo(yard.Ball3) : V(-14, 0, 0);
                 Body.Target.Lid = 1.4f; Body.Target.Brow = 0.024f; Body.Target.BrowTilt = 20;
+                // Even in mortal danger there is time for a turn.
+                if (yard.Antics == Dancer) { Body.Yaw += 900 * dt; Arms(1); }
                 yield return null;
             }
+            if (yard.Antics == Clumsy && Chance < 0.6f) { yield return Trip(); yield break; }
             // Out of breath.
             yield return For(Between(1.3f, 2), t =>
             {
@@ -1640,13 +1905,610 @@ namespace Snowstar
             yield return For(1.4f, t => { Body.Target.Hip.y = -0.05f; Body.Target.Lean = V(16, 0, 0); Body.Target.Head = V(20, 0, 0); Body.Target.Lid = 0.2f; });
         }
 
+        // ---- Behaviours from the wardrobe ----
+
+        /// <summary>The choices after "professional".</summary>
+        const int Dancer = 1, Clumsy = 2, Dramatic = 3, Ninja = 4;
+
+        /// <summary>Leaves everything and shows off for a while.</summary>
+        public void Perform()
+        {
+            Do(Antic(yard.Antics), Working);
+            greet = 0;
+            greetAgain = Mathf.Max(greetAgain, 11);
+        }
+
+        IEnumerator Antic(int kind)
+        {
+            switch (kind)
+            {
+                case Dancer: return Dance(Between(6, 8));
+                case Clumsy: return Chance < 0.5f ? Trip() : LeanOnNothing();
+                case Dramatic: return Chance < 0.55f ? Faint() : Declaim(true);
+                case Ninja: return Chance < 0.5f ? Kata() : Vanish(Hideout(), 0.5f);
+                default: return Idle(1);
+            }
+        }
+
+        /// <summary>The behaviour as it shows while working and walking, on top of everything else.</summary>
+        void Flair()
+        {
+            int kind = yard.Antics;
+            treeAgain -= dt;
+            if (kind == 0 || rank != Working || asleep || Alone || Vanished) return;
+            float speed = Body.Velocity.magnitude;
+            bool free = !handsFull && !engrossed && greet <= 0 && fright <= 0 && glare <= 0 && curious <= 0 && ducking <= 0 && yard.Partner(this) == null;
+            if (kind == Dancer) Groove(free, speed);
+            else if (kind == Clumsy)
+            {
+                // Two left feet, and neither knows about the other.
+                float loose = Mathf.Clamp01(speed * 1.4f);
+                Body.Target.Lean += V(Wave(3.7f) * 9, Wave(2.9f, 1) * 9, Wave(5.3f) * 11) * loose;
+                Body.Target.Head += V(Wave(4.9f) * 8, 0, -Wave(5.3f) * 13) * loose;
+                want = Quaternion.Euler(0, 0, Wave(1.7f) * 26) * want;
+                if (free) { Body.Target.Left += V(-0.08f, 0.1f + Wave(6.1f) * 0.08f, 0) * loose; Body.Target.Right += V(0.08f, 0.1f - Wave(6.1f, 2) * 0.08f, 0) * loose; }
+                if (speed < 0.35f || !Body.Grounded || Tending >= 0 || (tripIn -= dt) > 0) return;
+                tripIn = Between(5, 13);
+                // With a colleague on the other end of the ladder it stays at nearly.
+                if (ladderOut || Job == GnomeJob.LadderBack || handsFull && Chance < 0.5f) { Body.Kick(V(330, 90, 170), V(-240, 0, 0), 1.4f); fright = 0.45f; yard.Say("GnomeKick", Nose, 0.3f, Voice, 14); }
+                else Do(Trip(), Working);
+            }
+            else if (kind == Dramatic)
+            {
+                // Every errand is an entrance.
+                float grand = Mathf.Sin(clock * 0.9f + seed);
+                Body.Target.Lean.x -= 7;
+                Body.Target.Head.x -= 11;
+                Body.Target.Head.z += grand * 9;
+                Body.Target.Hip.y += speed > 0.2f ? 0.014f : 0;
+                Body.Target.BrowTilt = 20;
+                Body.Target.Lid = Mathf.Min(Body.Target.Lid, 0.62f);
+                if (!free) return;
+                Body.Target.Swing *= 0.3f;
+                if (grand > 0) { Body.Target.Right = V(0.07f, 0.49f, 0.16f); Body.Target.Left = V(-0.36f, 0.2f + grand * 0.06f, -0.08f); }
+                else { Body.Target.Left = V(-0.34f, 0.42f - grand * 0.05f, 0.18f); Body.Target.Right = V(0.01f, 0.2f, 0.23f); }
+                want *= 0.85f;
+            }
+            else
+            {
+                Body.Target.Hip.y -= free ? 0.065f : 0.03f;
+                Body.Target.Lid = Mathf.Min(Body.Target.Lid, 0.55f);
+                Body.Target.Stiff = Mathf.Max(Body.Target.Stiff, 1.3f);
+                if (!free) { Body.Target.Head.y += Mathf.Round(Wave(1.9f)) * 24; return; }
+                if (tree <= 0 && treeAgain < 0 && Watched(6.5f)) { tree = Between(1.8f, 3); treeAgain = Between(12, 24); }
+                if (tree > 0) { BeATree(); return; }
+                if (speed > 1.5f)
+                {
+                    // Arms behind, nose ahead.
+                    Body.Target.Swing = 0;
+                    Body.Target.Lean.x += 30;
+                    Body.Target.Head.x -= 26;
+                    Body.Target.Left = V(-0.25f, 0.2f, -0.26f); Body.Target.Right = V(0.25f, 0.2f, -0.26f);
+                    return;
+                }
+                Body.Target.Swing = 0.2f;
+                Body.Target.Lean += V(17, 0, 0);
+                Body.Target.Head += V(-14, Mathf.Round(Wave(2.3f) * 1.3f) * 45, 0);
+                Body.Target.Left = V(-0.07f, 0.24f, 0.3f); Body.Target.Right = V(0.11f, 0.32f, 0.2f);
+            }
+        }
+
+        /// <summary>The player is close and looks straight at this one.</summary>
+        bool Watched(float reach)
+        {
+            Vector2 way = At - PlayerAt;
+            return yard.Now.Playing && way.magnitude < reach && Mathf.Abs(Mathf.DeltaAngle(yard.Now.Yaw, Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg)) < 9;
+        }
+
+        /// <summary>Nobody here but us pines.</summary>
+        void BeATree()
+        {
+            tree -= dt;
+            want = Vector2.zero;
+            face = PlayerAt;
+            float wind = Wave(2.2f);
+            Body.Target.Stiff = 1.6f;
+            Body.Target.Hip = V(wind * 0.012f, 0.02f, 0);
+            Body.Target.Lean = V(0, 0, wind * 5);
+            Body.Target.Head = V(-4, 0, wind * 4);
+            Body.Target.Left = V(-0.36f, 0.5f + wind * 0.02f, 0); Body.Target.Right = V(0.36f, 0.42f - wind * 0.02f, 0);
+            Body.Target.Swing = 0;
+            // One eye checks whether it works.
+            Body.Target.Lid = tree % 1.1f < 0.35f ? 1.1f : 0;
+            greetAgain = Mathf.Max(greetAgain, 6);
+        }
+
+        /// <summary>Everything on the beat: steps, hips, and now and then a turn.</summary>
+        void Groove(bool free, float speed)
+        {
+            float beat = yard.CongaBeat, sway = Mathf.Sin(beat * Mathf.PI), bob = Mathf.Abs(sway);
+            Body.Target.Head.z += sway * 11;
+            if (!free) { Body.Target.Hip.x += sway * 0.024f; Body.Target.Hip.y -= bob * 0.014f; Body.Target.Lean.z -= sway * 5; return; }
+            Body.Target.Hip += V(sway * 0.05f, bob * 0.03f - 0.03f, 0);
+            Body.Target.Lean += V(4, sway * 16, -sway * 10);
+            Body.Target.Swing = 0;
+            Body.Target.Lid = 0.7f; Body.Target.Brow = 0.014f;
+            Body.Target.Left = V(-0.25f, 0.2f + sway * 0.13f, 0.17f); Body.Target.Right = V(0.25f, 0.2f - sway * 0.13f, 0.17f);
+            if (speed < 0.2f) return;
+            want *= 0.6f + bob * 0.85f;
+            float bar = Mathf.Floor((beat + seed * 2) / 8);
+            if (bar != spun && Mathf.Repeat(beat, 1) < 0.2f) { spun = bar; Body.Jump(1.2f); }
+            if (Mathf.Repeat(beat + seed * 2, 8) < 1) { Body.Yaw += 2.5f * 360 * dt; Arms(0.5f); }
+        }
+
+        /// <summary>A routine that everybody knows. The beat belongs to the yard, so whoever dances does the same step.</summary>
+        IEnumerator Dance(float seconds)
+        {
+            if (Chance < 0.35f) yard.Speak(this, GnomeLines.Dancer);
+            float last = 0;
+            for (float t = 0; t < seconds; t += dt)
+            {
+                float beat = yard.CongaBeat, part = Mathf.Repeat(beat, 8), sway = Mathf.Sin(beat * Mathf.PI), bob = Mathf.Abs(sway);
+                int step = (int)Mathf.Repeat(Mathf.Floor(beat / 8), 5);
+                bool hit = Mathf.Floor(beat) != last;
+                last = Mathf.Floor(beat);
+                engrossed = true;
+                face = PlayerAt;
+                Look(Eye);
+                Body.Target.Head.z += sway * 10;
+                Body.Target.Stiff = 1.5f;
+                Body.Target.Lid = 0.75f; Body.Target.Brow = 0.016f;
+                Body.Target.Hip = V(sway * 0.055f, bob * 0.03f - 0.035f, 0);
+                Body.Target.Lean = V(3, 0, -sway * 10);
+                if (hit && Body.Grounded) yard.Say("Step", Foot, 0.12f, 0.8f, 14);
+                switch (step)
+                {
+                    case 0:
+                        // Up to the star, down to the budget.
+                        bool up = Mathf.Floor(beat) % 2 == 0;
+                        Body.Target.Right = up ? V(0.27f, 0.6f, 0.1f) : V(-0.13f, 0.0f, 0.24f);
+                        Body.Target.Left = V(-0.21f, 0.05f, 0.02f);
+                        Body.Target.Lean = V(up ? -6 : 14, up ? 16 : -18, -sway * 6);
+                        if (up) Body.Target.Head = V(-22, 24, 0);
+                        break;
+                    case 1:
+                        // The twist, close to the ground.
+                        float low = Mathf.Sin(part / 8 * Mathf.PI) * 0.07f;
+                        Body.Target.Hip = V(0, -0.03f - low, 0);
+                        Body.Target.Lean = V(6, sway * 36, 0);
+                        Body.Target.Head.y -= sway * 30;
+                        Body.Target.Left = V(-0.2f, 0.2f, 0.18f + sway * 0.1f); Body.Target.Right = V(0.2f, 0.2f, 0.18f - sway * 0.1f);
+                        break;
+                    case 2:
+                        // Down on the heels, arms folded, legs out.
+                        bool left = Mathf.Floor(beat) % 2 == 0;
+                        float kick = Mathf.Sin(Mathf.Repeat(beat, 1) * Mathf.PI);
+                        Folded();
+                        Body.Target.Loose = true;
+                        Body.Target.Hip = V(0, -0.115f + kick * 0.03f, -0.04f);
+                        Body.Target.Lean = V(-7, 0, left ? 6 : -6);
+                        Body.Target.FootLeft = left ? V(-0.12f, 0.07f + kick * 0.06f, 0.12f + kick * 0.26f) : V(-0.09f, 0.03f, 0.02f);
+                        Body.Target.FootRight = left ? V(0.09f, 0.03f, 0.02f) : V(0.12f, 0.07f + kick * 0.06f, 0.12f + kick * 0.26f);
+                        Body.Target.Stiff = 2;
+                        break;
+                    case 3:
+                        // The machine that will replace us all. It stops at every half beat.
+                        float tick = Mathf.Floor(beat * 2) / 2, swing = Mathf.Sin(tick * Mathf.PI * 0.5f);
+                        Body.Target.Stiff = 2.8f;
+                        Body.Target.Hip = V(0, -0.02f, 0);
+                        Body.Target.Lean = V(0, swing * 38, 0);
+                        Body.Target.Head = V(0, -swing * 38, 0);
+                        Body.Target.Left = V(-0.3f, swing > 0 ? 0.46f : 0.1f, 0.13f); Body.Target.Right = V(0.3f, swing > 0 ? 0.1f : 0.46f, 0.13f);
+                        Body.Target.Lid = 1.2f;
+                        break;
+                    default:
+                        // Arms in a wave, then once around, up and done.
+                        float wave = beat * Mathf.PI * 0.5f;
+                        Body.Target.Left = V(-0.34f, 0.32f + Mathf.Sin(wave) * 0.14f, 0.07f); Body.Target.Right = V(0.34f, 0.32f + Mathf.Sin(wave - 1.6f) * 0.14f, 0.07f);
+                        if (part > 5.6f && part < 7) { face = null; Body.Yaw += 360 / 1.4f * 2.5f * dt; Arms(0.9f); Body.Target.Head = Vector3.zero; }
+                        if (part >= 7) Arms(1);
+                        if (hit && part >= 7) Body.Jump(2.3f);
+                        break;
+                }
+                yield return null;
+            }
+            yield return For(0.7f, t => { face = PlayerAt; Body.Target.Lean = V(34 * Mathf.Sin(t * Mathf.PI), 0, 0); Body.Target.Right = V(-0.02f, 0.12f, 0.24f); Body.Target.Left = V(-0.3f, 0.2f, -0.12f); });
+        }
+
+        /// <summary>One boot stays, the rest of the gnome had other plans.</summary>
+        IEnumerator Trip()
+        {
+            Vector2 way = Body.Heading;
+            float side = Chance < 0.5f ? -1 : 1;
+            yard.Say("GnomeKick", Nose, 0.35f, Voice, 18);
+            Body.Kick(V(170, 0, 0), V(-120, 0, 0), 0.6f);
+            yield return For(0.5f, t =>
+            {
+                if (!Alone) { want = way * (1.7f - t * 0.6f); goal = At + way * 2; }
+                float a = clock * 25;
+                Body.Target.Swing = 0;
+                Body.Target.Stiff = 1.5f;
+                Body.Target.Lean = V(14 + 34 * t, 0, side * Mathf.Sin(t * 9) * 16);
+                Body.Target.Left = V(-0.34f, 0.32f + Mathf.Sin(a) * 0.17f, 0.08f + Mathf.Cos(a) * 0.15f); Body.Target.Right = V(0.34f, 0.32f - Mathf.Sin(a) * 0.17f, 0.08f - Mathf.Cos(a) * 0.15f);
+                Body.Target.Lid = 1.45f; Body.Target.Brow = 0.026f;
+            });
+            yield return Topple(Up(way * (Alone ? 0.25f : Between(1.5f, 2.3f)), 1.9f), Vector3.Cross(Vector3.up, Up(way, 0)) * Between(5, 7) + Vector3.up * side);
+        }
+
+        /// <summary>Rests an elbow on a wall that has never been there.</summary>
+        IEnumerator LeanOnNothing()
+        {
+            Vector2 right = new Vector2(Body.Heading.y, -Body.Heading.x);
+            yield return For(1.9f, t =>
+            {
+                float s = Kit.Smooth(t * 4), more = Kit.Smooth((t - 0.6f) * 2.5f);
+                face = At + Body.Heading;
+                Body.Target.Lean = V(-3, 0, -15 * s - 13 * more);
+                Body.Target.Hip = V(0.03f * s, -0.01f, 0);
+                Body.Target.Head = V(-10, 22, 14 * s);
+                Body.Target.Right = V(0.38f, 0.36f, 0.02f);
+                Body.Target.Left = V(-0.19f, 0.05f, 0.05f);
+                Body.Target.Lid = 0.5f; Body.Target.Brow = 0.012f;
+            });
+            yield return For(0.4f, t =>
+            {
+                float a = clock * 27;
+                Body.Target.Stiff = 1.6f;
+                Body.Target.Lean = V(0, 0, -34);
+                Body.Target.Left = V(-0.34f, 0.36f + Mathf.Sin(a) * 0.17f, Mathf.Cos(a) * 0.14f); Body.Target.Right = V(0.34f, 0.36f - Mathf.Sin(a) * 0.17f, -Mathf.Cos(a) * 0.14f);
+                Body.Target.Lid = 1.45f; Body.Target.Brow = 0.028f;
+            });
+            yield return Topple(Up(right * (Alone ? 0.3f : 1.1f), 1.5f), -Up(Body.Heading, 0) * 5);
+        }
+
+        /// <summary>Goes down, gets up again and blames the ground.</summary>
+        IEnumerator Topple(Vector3 speed, Vector3 spin)
+        {
+            int before = rank;
+            rank = Mathf.Max(rank, Down);
+            Body.Throw(speed, spin);
+            Body.Flight.Bounce = 0.5f;
+            if (!Alone && Chance < 0.6f) Body.LoseHat(speed * 0.8f + Vector3.up * Between(1.4f, 2.4f));
+            yard.Say("GnomeHit", Nose, 0.35f, Voice, 18);
+            yard.Witnessed(this);
+            while (!Body.Flight.Still) { Limp(); yield return null; }
+            yield return Rise(Between(0.4f, 0.9f), true);
+            if (!Alone || Chance < 0.5f) yard.Speak(this, GnomeLines.Clumsy, null, true);
+            // Looks back at whatever that was. There is nothing.
+            Vector2 back = At - new Vector2(speed.x, speed.z).normalized;
+            yield return For(1.2f, t =>
+            {
+                face = back;
+                Look(Up(back, 0));
+                Body.Target.Right = V(0.15f, 0.2f + Mathf.Sin(clock * 16) * 0.03f, 0.31f);
+                Body.Target.Left = V(-0.21f, 0.05f, 0.02f);
+                Body.Target.BrowTilt = -18;
+            });
+            rank = before;
+            yield return FetchHat();
+        }
+
+        /// <summary>Back of the hand to the brow, a last look at the sky, and down. Then one eye, to see how it was received.</summary>
+        IEnumerator Faint()
+        {
+            int before = rank;
+            if (rank < Fleeing) rank = Fleeing;
+            yard.Speak(this, GnomeLines.Dramatic, null, true);
+            yield return For(1.9f, t =>
+            {
+                float reel = Mathf.Sin(t * 10) * t;
+                // Falls across the picture, not into it.
+                FaceAudience(80 * Kit.Smooth(t * 2 - 0.8f));
+                Body.Target.Swing = 0;
+                Body.Target.Hip = V(reel * 0.04f, 0.01f, 0);
+                Body.Target.Lean = V(-6 - 12 * t, reel * 12, reel * 11);
+                Body.Target.Head = V(-26, -18 * t, 12);
+                Body.Target.Right = V(0.06f, 0.5f, 0.17f);
+                Body.Target.Left = V(-0.38f, 0.26f + Mathf.Sin(clock * 5) * 0.04f, -0.06f);
+                Body.Target.Lid = 0.35f; Body.Target.BrowTilt = 24; Body.Target.Brow = 0.014f;
+            });
+            Body.Jump(1.5f);
+            while (!Body.Grounded)
+            {
+                Body.Target.Lie = -88;
+                Body.Target.Stiff = 0.9f;
+                Body.Target.FootLeft = V(-0.1f, 0.08f, 0.12f); Body.Target.FootRight = V(0.1f, 0.13f, 0.2f);
+                Body.Target.Right = V(0.06f, 0.5f, 0.17f); Body.Target.Left = V(-0.4f, 0.4f, 0);
+                Body.Target.Lid = 0;
+                yield return null;
+            }
+            yard.Puff(16, Foot - Up(Body.Heading, 0) * 0.45f, 0.35f, Vector3.up * 1.1f, 1, 0.25f, 0.9f);
+            yard.Say("Thud", Foot, 0.22f, 1.4f, 18);
+            yard.Witnessed(this);
+            bool dropped = false;
+            yield return For(3.4f, t =>
+            {
+                Body.Target.Lie = -87;
+                Body.Target.Loose = true;
+                Body.Target.FootLeft = V(-0.13f, 0.05f, 0.08f); Body.Target.FootRight = V(0.13f, 0.05f, 0.12f);
+                Body.Target.Left = V(-0.42f, 0.34f, -0.05f);
+                // One arm still has something to say.
+                bool reaches = t < 0.42f;
+                Body.Target.Right = reaches ? V(0.12f, 0.34f + t * 0.25f, 0.33f + Mathf.Sin(clock * 24) * 0.012f) : V(0.42f, 0.36f, -0.05f);
+                if (!reaches && !dropped) { dropped = true; yard.Puff(5, Body.Hand(1), 0.06f, Vector3.up * 0.7f, 0.5f, 0.14f, 0.5f); yard.Say("Step", Foot, 0.16f, 0.9f, 12); }
+                bool peeks = t > 0.62f && t < 0.86f;
+                Body.Target.Head = peeks ? V(48, Mathf.Sin((t - 0.62f) * 26) * 32, 0) : V(-6, 24, 0);
+                Body.Target.Lid = peeks ? 0.9f : 0;
+                Body.Target.BrowTilt = 18;
+            });
+            yield return GetUp();
+            yield return Bow();
+            rank = before;
+        }
+
+        /// <summary>A speech to the tree, the stars and whoever is paid to listen.</summary>
+        IEnumerator Declaim(bool aloud)
+        {
+            if (aloud) yard.Speak(this, GnomeLines.Dramatic, null, true);
+            yield return For(3.2f, t =>
+            {
+                engrossed = true;
+                float s = Mathf.Sin(t * 11), up = Kit.Smooth(t * 5) * Kit.Smooth((1 - t) * 6);
+                face = PlayerAt;
+                Body.Target.Loose = true;
+                Body.Target.FootLeft = V(-0.1f, 0.04f, 0.18f * up + 0.04f); Body.Target.FootRight = V(0.1f, 0.05f, 0.04f - 0.2f * up);
+                Body.Target.Hip = V(0, -0.1f * up, 0);
+                Body.Target.Lean = V(-9, s * 15, 0);
+                Body.Target.Head = V(-26, s * 18, s * 7);
+                Body.Target.Left = V(-0.24f + s * 0.1f, 0.56f, 0.24f);
+                Body.Target.Right = V(-0.01f, 0.2f, 0.235f);
+                Body.Target.Lid = 0.5f; Body.Target.BrowTilt = 24; Body.Target.Brow = 0.014f;
+            });
+            yield return Bow();
+        }
+
+        IEnumerator Bow()
+        {
+            return For(1.6f, t =>
+            {
+                float down = Mathf.Sin(Mathf.Clamp01(t * 1.25f) * Mathf.PI);
+                face = PlayerAt;
+                Body.Target.Lean = V(58 * down, 0, 0);
+                Body.Target.Hip = V(0, -0.02f * down, -0.05f * down);
+                Body.Target.Head = V(12 * down, 0, 0);
+                Body.Target.Right = V(-0.03f, 0.12f, 0.24f);
+                Body.Target.Left = V(-0.3f, 0.22f, -0.2f * down);
+                Body.Target.Lid = 0.3f;
+            });
+        }
+
+        /// <summary>A behind nobody looks for: the far side of something a few metres away.</summary>
+        Vector2 Hideout()
+        {
+            if (Alone) return At;
+            float a = Between(0, Mathf.PI * 2);
+            Vector2 near = At + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 3.2f;
+            Vector3 cover = yard.Cover(near, 4);
+            return cover.z > 0 ? new Vector2(cover.x, cover.y) : yard.FreeSpot(At, 6, 12);
+        }
+
+        /// <summary>Gone in a puff of snow, and back somewhere else as if nothing had happened.</summary>
+        IEnumerator Vanish(Vector2 to, float seal)
+        {
+            yield return For(0.12f + seal, t =>
+            {
+                Body.Target.Stiff = 1.8f;
+                Body.Target.Hip.y = -0.07f;
+                Body.Target.Lean = V(16, 0, 0);
+                Body.Target.Head = V(10, 0, 0);
+                Body.Target.Left = V(-0.02f, 0.24f, 0.25f); Body.Target.Right = V(0.02f, 0.3f, 0.25f);
+                Body.Target.Lid = 0.3f; Body.Target.BrowTilt = -14;
+            });
+            Cloud();
+            Vanished = true;
+            yield return For(Between(0.6f, 0.9f), null);
+            if (!Alone) Body.Move(to, Mathf.Atan2(PlayerAt.x - to.x, PlayerAt.y - to.y) * Mathf.Rad2Deg);
+            Cloud();
+            Vanished = false;
+            Body.Force(V(1.2f, 0.6f, 1.2f), 0);
+            if (Chance < 0.5f) yard.Speak(this, GnomeLines.Ninja);
+            // Down on one fist, then up as if this were the usual way to come in.
+            yield return For(1.1f, t =>
+            {
+                float low = 1 - Kit.Smooth((t - 0.45f) * 3);
+                Body.Target.Stiff = 1.6f;
+                Body.Target.Loose = low > 0.5f;
+                Body.Target.FootLeft = V(-0.15f, 0.04f, 0.13f); Body.Target.FootRight = V(0.14f, 0.05f, -0.16f);
+                Body.Target.Hip = V(0, -0.1f * low, 0);
+                Body.Target.Lean = V(30 * low, -10 * low, 0);
+                Body.Target.Head = V(-28 * low, Mathf.Sin(t * 14) * 40 * (1 - low), 0);
+                Body.Target.Right = Vector3.Lerp(V(0.2f, 0.05f, 0.05f), V(0.12f, -0.16f, 0.26f), low); Body.Target.Left = Vector3.Lerp(V(-0.2f, 0.05f, 0.05f), V(-0.3f, 0.32f, -0.16f), low);
+                Body.Target.Lid = 0.6f; Body.Target.BrowTilt = -14;
+            });
+
+            void Cloud()
+            {
+                yard.Puff(34, Foot + Vector3.up * 0.4f, 0.32f, Vector3.up * 0.5f, 1.1f, 0.42f, 0.9f);
+                yard.Say("Pop", Foot, 0.24f, 0.65f, 18);
+            }
+        }
+
+        /// <summary>From cover to cover, as fast as short legs go, with a look round each corner.</summary>
+        IEnumerator Sneak(Func<Vector2> to)
+        {
+            for (int hop = 0; hop < 5; hop++)
+            {
+                Vector2 way = to() - At;
+                if (way.magnitude < 3) yield break;
+                Vector2 spot = At + way.normalized * 2.4f;
+                Vector3 cover = yard.Cover(At + way.normalized * Mathf.Min(3.6f, way.magnitude - 1), 2.6f);
+                if (cover.z > 0 && (to() - new Vector2(cover.x, cover.y)).magnitude < way.magnitude - 1) spot = new Vector2(cover.x, cover.y);
+                for (float t = 0; t < 2 && (spot - At).magnitude > 0.25f; t += dt) { goal = spot; want = (spot - At).normalized * 3.1f; yield return null; }
+                float first = Chance < 0.5f ? 1 : -1;
+                yield return For(Between(0.7f, 1.4f), t =>
+                {
+                    if (tree > 0) return;
+                    engrossed = true;
+                    face = At * 2 - PlayerAt;
+                    Body.Target.Hip.y = -0.05f;
+                    Body.Target.Lean = V(-7, first * Mathf.Sin(t * 6.3f) * 22, 0);
+                    Body.Target.Head = V(2, first * Mathf.Sin(t * 6.3f) * 70, 0);
+                    Body.Target.Left = V(-0.27f, 0.14f, -0.1f); Body.Target.Right = V(0.27f, 0.14f, -0.1f);
+                    Body.Target.Lid = 1.1f;
+                });
+            }
+        }
+
+        /// <summary>Learned from a calendar in the break room.</summary>
+        IEnumerator Kata()
+        {
+            float yaw = Body.Yaw;
+            yield return For(0.55f, t => { Stance(); Body.Target.Left = V(-0.06f, 0.3f, 0.32f); Body.Target.Right = V(0.13f, 0.18f, 0.12f); });
+            for (int i = 0; i < 4; i++)
+            {
+                bool left = i % 2 == 0;
+                bool struck = false;
+                yield return For(0.27f, t =>
+                {
+                    Stance();
+                    if (!struck) { struck = true; yard.Say("Hover", Nose, 0.2f, 1.3f + i * 0.08f, 14); yard.Say("GnomeKick", Nose, 0.22f, Voice * 1.15f, 14); }
+                    float reach = Kit.Out(t * 2.4f);
+                    Vector3 fist = V(0, 0.3f, 0.2f + reach * 0.16f), rest = V(0.17f, 0.15f, 0.08f);
+                    Body.Target.Left = left ? fist : V(-rest.x, rest.y, rest.z);
+                    Body.Target.Right = left ? rest : fist;
+                    Body.Target.Lean = V(10, left ? 26 : -26, 0);
+                    Body.Target.Head.y = left ? -26 : 26;
+                });
+            }
+            // The kick, which goes higher in the calendar.
+            yield return For(0.5f, t =>
+            {
+                float up = Mathf.Sin(Mathf.Clamp01(t * 1.3f) * Mathf.PI);
+                Stance();
+                Body.Target.Loose = true;
+                Body.Target.FootLeft = V(-0.05f, 0.03f, 0); Body.Target.FootRight = V(0.09f, 0.05f + up * 0.34f, 0.05f + up * 0.33f);
+                Body.Target.Lean = V(-26 * up, -14, 0);
+                Body.Target.Hip.y = -0.01f;
+                Body.Target.Left = V(-0.3f, 0.32f, 0.12f); Body.Target.Right = V(0.3f, 0.12f, -0.12f);
+            });
+            Body.Jump(2.7f);
+            yard.Say("Hover", Nose, 0.25f, 0.9f, 16);
+            while (!Body.Grounded) { Body.Yaw += 760 * dt; Arms(0.35f); Body.Target.FootLeft = V(-0.12f, 0.16f, 0.12f); Body.Target.FootRight = V(0.12f, 0.1f, 0.22f); Body.Target.Lid = 0.4f; yield return null; }
+            yield return For(0.5f, t => { Stance(); face = PlayerAt; Body.Target.Hip.y = -0.1f; Body.Target.Left = V(-0.3f, 0.42f, 0.05f); Body.Target.Right = V(0.06f, 0.26f, 0.32f); });
+            yield return For(0.8f, t => { face = PlayerAt; Body.Target.Left = V(-0.015f, 0.24f, 0.24f); Body.Target.Right = V(0.015f, 0.24f, 0.24f); Body.Target.Lean = V(34 * Mathf.Sin(t * Mathf.PI), 0, 0); Body.Target.Lid = 0; });
+
+            void Stance()
+            {
+                engrossed = true;
+                Body.Target.Stiff = 2.4f;
+                Body.Target.Hip = V(0, -0.075f, 0);
+                Body.Target.Lean = V(10, 0, 0);
+                Body.Target.Head = V(-6, 0, 0);
+                Body.Target.Swing = 0;
+                Body.Target.Lid = 0.55f; Body.Target.BrowTilt = -20;
+            }
+        }
+
+        // ---- The model in the wardrobe ----
+
+        public void Present() { Reset(Vector2.zero, 180); Do(Catwalk(null), OnStage); }
+
+        /// <summary>Something has changed: shows that first.</summary>
+        public void Show(Choice what)
+        {
+            // Whatever was going on is over, also in the air.
+            if (Body.Thrown || Vanished || Mathf.Abs(Body.Target.Lie) > 10) Reset(Vector2.zero, 180);
+            Do(Catwalk(what), OnStage);
+        }
+
+        IEnumerator Catwalk(Choice? what)
+        {
+            yard.Puff(what == null ? 26 : 14, Foot + Vector3.up * 0.4f, 0.28f, Vector3.up * 0.7f, 1, 0.3f, 0.8f);
+            yard.Say("Pop", Foot, 0.2f, 1, 20);
+            if (what == null) { Body.Force(V(1.25f, 0.4f, 1.25f), 0); Body.Jump(2.4f); while (!Body.Grounded) { Arms(1); yield return null; } }
+            else Body.Kick(Vector3.zero, Vector3.zero, 2.6f);
+            for (Choice show = what ?? Choice.GnomeClothes; ; show = (Choice)UnityEngine.Random.Range((int)Choice.GnomeClothes, (int)Choice.GnomeAntics + 1))
+            {
+                switch (show)
+                {
+                    case Choice.GnomeClothes: yield return ShowClothes(); break;
+                    case Choice.GnomeHats: yield return ShowHat(); break;
+                    case Choice.GnomeBeards: yield return ShowBeard(); break;
+                    case Choice.GnomeVoices: yield return ShowVoice(); break;
+                    default: yield return Antic(yard.Behaviour); break;
+                }
+                yield return Turntable(Between(3, 4.5f));
+            }
+        }
+
+        /// <summary>Back to the mark, and slowly from side to side.</summary>
+        IEnumerator Turntable(float seconds)
+        {
+            return For(seconds, t =>
+            {
+                if (At.magnitude > 0.05f) { want = -At * 2.2f; goal = Vector2.zero; }
+                FaceAudience(Mathf.Sin(t * Mathf.PI * 2) * 75);
+                Look(Eye);
+                Body.Target.Left = V(-0.21f, 0.05f, 0.02f);
+                Body.Target.Lean.z += 4;
+                Body.Target.Hip.x += 0.02f;
+                Body.Target.Brow = 0.01f;
+            });
+        }
+
+        void FaceAudience(float turn) { Vector3 way = Quaternion.Euler(0, turn, 0) * Up(PlayerAt - At, 0); face = At + new Vector2(way.x, way.z); }
+
+        IEnumerator ShowClothes()
+        {
+            // Both hands on the front, a tug, and once around with everything that swings.
+            yield return For(0.8f, t => { FaceAudience(0); Look(Eye); float tug = Mathf.Abs(Mathf.Sin(t * 9)) * 0.03f; Body.Target.Left = V(-0.08f, 0.19f - tug, 0.23f); Body.Target.Right = V(0.08f, 0.19f - tug, 0.23f); Body.Target.Lean = V(-7, 0, 0); Body.Target.Brow = 0.014f; });
+            Body.Jump(1.6f);
+            float yaw = Body.Yaw;
+            yield return For(1.15f, t => { Body.Yaw = yaw + 360 * Kit.Smooth(t); Body.Target.Left = V(-0.34f, 0.26f, 0.05f); Body.Target.Right = V(0.34f, 0.26f, 0.05f); Body.Target.Head = V(-6, 0, 0); });
+            yield return For(1.3f, t => { FaceAudience(28); Look(Eye); Body.Target.Left = V(-0.21f, 0.06f, 0.02f); Body.Target.Right = V(0.21f, 0.06f, 0.02f); Body.Target.Lean = V(-9, -14, 5); Body.Target.Hip.x = 0.04f; Body.Target.Head.z += 9; Body.Target.Lid = 0.55f; Body.Target.Brow = 0.018f; });
+        }
+
+        IEnumerator ShowHat()
+        {
+            // Up, all the way, and back without looking.
+            yield return For(0.5f, t => { FaceAudience(0); Look(Eye); Body.Target.Right = V(0.17f, 0.54f, 0.08f); Body.Target.Head.x += 10; Body.Target.Lean.x += 8; });
+            Body.ThrowHat(3.4f);
+            yield return For(0.62f, t => { FaceAudience(0); Arms(0.8f); Body.Target.Head = V(-26, 0, 0); });
+            while (Body.Hat != GnomeBody.HatState.On) { FaceAudience(0); Body.Target.Head = V(-16, 0, 0); yield return null; }
+            yield return For(1.5f, t => { FaceAudience(-34); Look(Eye); Body.Target.Right = V(0.15f, 0.5f + Mathf.Abs(Mathf.Sin(t * 9)) * 0.02f, 0.13f); Body.Target.Left = V(-0.21f, 0.05f, 0.02f); Body.Target.Head.z = 11; Body.Target.Brow = 0.02f; Body.Target.Lid = 0.7f; });
+        }
+
+        IEnumerator ShowBeard()
+        {
+            yield return For(1.7f, t =>
+            {
+                FaceAudience(Mathf.Sin(t * 5) * 30);
+                Look(Eye);
+                // One hand after the other, from the chin to the tip.
+                float a = Mathf.Repeat(t * 2, 1), b = Mathf.Repeat(t * 2 + 0.5f, 1);
+                Body.Target.Left = V(-0.06f, 0.3f - a * 0.2f, 0.27f + Mathf.Sin(a * Mathf.PI) * 0.03f); Body.Target.Right = V(0.06f, 0.3f - b * 0.2f, 0.27f + Mathf.Sin(b * Mathf.PI) * 0.03f);
+                Body.Target.Head.x -= 12;
+                Body.Target.Lid = 0.45f;
+            });
+            // As in the advertisement.
+            yield return For(1.2f, t => { FaceAudience(0); float s = Mathf.Sin(t * 12) * (1 - t * 0.5f); Body.Target.Stiff = 1.6f; Body.Target.Head = V(-8, s * 62, s * 10); Body.Target.Lean = V(-6, s * 16, 0); Body.Target.Lid = 0.3f; Body.Target.Left = V(-0.21f, 0.05f, 0.02f); Body.Target.Right = V(0.21f, 0.05f, 0.02f); });
+        }
+
+        IEnumerator ShowVoice()
+        {
+            yield return For(0.4f, t => { FaceAudience(0); Look(Eye); Body.Target.Right = V(0.03f, 0.26f, 0.27f); Body.Target.Lean = V(-8, 0, 0); });
+            yard.Speak(this, GnomeLines.Model, null, true);
+            yield return For(2, t =>
+            {
+                FaceAudience(0);
+                Look(Eye);
+                float s = Mathf.Sin(clock * 7);
+                Body.Target.Lean = V(-7 - s * 3, s * 5, 0);
+                Body.Target.Left = V(-0.3f, 0.3f + s * 0.07f, 0.17f); Body.Target.Right = V(0.3f, 0.36f - s * 0.07f, 0.17f);
+                Body.Target.Brow = 0.018f;
+            });
+        }
+
         // ---- Joy ----
 
         IEnumerator Rejoice()
         {
             yield return For(Between(0, 0.45f), t => Look(V(0, 3, 0)));
             bool hat = Chance < 0.45f;
-            if (Chance < 0.4f) yard.Speak(this, "GnomeCheer", Words.GnomeCheer, true);
+            if (Chance < 0.4f) yard.Speak(this, GnomeLines.Cheer, null, true);
+            if (yard.Antics == Dancer) { yield return Dance(4.8f); yield break; }
+            if (yard.Antics == Dramatic) { yield return Declaim(false); yield break; }
+            if (yard.Antics == Ninja && !hat) { yield return Kata(); yield break; }
             for (int hop = UnityEngine.Random.Range(2, 5); hop > 0; hop--)
             {
                 yield return For(0.15f, t => { Body.Target.Hip.y = -0.07f; Body.Target.Scale = V(1.1f, 0.82f, 1.1f); Body.Target.Stiff = 1.8f; Arms(0); });
@@ -1673,6 +2535,7 @@ namespace Snowstar
                 Body.Target.Hip.x = Mathf.Sin(clock * 9) * 0.03f;
                 yield return null;
             }
+            if (yard.Antics == Clumsy && Chance < 0.5f) { yield return Trip(); yield break; }
             yield return For(0.7f, t =>
             {
                 Body.Target.Left = V(-0.1f, 0.3f, 0.22f); Body.Target.Right = V(0.1f + Mathf.Sin(clock * 20) * 0.05f, 0.31f, 0.22f);
@@ -1782,15 +2645,15 @@ namespace Snowstar
                 yield return null;
             }
             // Ta-da.
-            yield return For(0.95f, t => { face = yard.Now.Player; Body.Target.Lean = V(-9, 0, 0); Arms(0.62f); Body.Target.Head = V(-4, 0, Mathf.Sin(t * 14) * 8); Body.Target.Brow = 0.018f; });
+            yield return For(0.95f, t => { face = PlayerAt; Body.Target.Lean = V(-9, 0, 0); Arms(0.62f); Body.Target.Head = V(-4, 0, Mathf.Sin(t * 14) * 8); Body.Target.Brow = 0.018f; });
             yield return Shake(0.45f);
             // Reports for duty.
-            yard.Speak(this, "GnomeHello", Words.GnomeHello);
+            yard.Speak(this, GnomeLines.Hello);
             waving = false;
             greetAgain = 0;
             greet = 1.3f;
             rank = Working;
-            yield return For(1.35f, t => face = yard.Now.Player);
+            yield return For(1.35f, t => face = PlayerAt);
             greetAgain = 20;
         }
 
@@ -1798,7 +2661,7 @@ namespace Snowstar
         IEnumerator GoAway()
         {
             yield return For(Between(0.1f, 1.2f), null);
-            yield return For(0.9f, t => { Body.Target.Right = V(0.27f + Mathf.Sin(clock * 15) * 0.1f, 0.52f, 0.1f); Look(yard.Now.Eye); Body.Target.BrowTilt = 18; });
+            yield return For(0.9f, t => { Body.Target.Right = V(0.27f + Mathf.Sin(clock * 15) * 0.1f, 0.52f, 0.1f); Look(Eye); Body.Target.BrowTilt = 18; });
             yield return For(0.18f, t => { Body.Target.Hip.y = -0.07f; Body.Target.Scale = V(1.1f, 0.8f, 1.1f); Body.Target.Stiff = 1.6f; });
             Body.Jump(3);
             Body.Sinks = true;

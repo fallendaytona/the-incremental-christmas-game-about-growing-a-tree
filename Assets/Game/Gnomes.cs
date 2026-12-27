@@ -15,7 +15,8 @@ namespace Snowstar
         /// <summary>Seconds until a meeting starts again from the top, and the speed of a conga line.</summary>
         public const float MeetingRound = 12.5f, CongaPace = 0.95f;
 
-        const int Most = 28;
+        /// <summary>How many there are, each with a name of their own.</summary>
+        public const int Most = 28;
         const float Seen = 120, Detailed = 34, Coarse = 48, CongaRadius = 6.3f, Hearing = 30;
 
         /// <summary>Who is hired in which order; the first ones show the most.</summary>
@@ -72,7 +73,8 @@ namespace Snowstar
         readonly List<int> fires = new List<int>();
         /// <summary>Numbers of the props that were kicked or shoved hard enough to hurt.</summary>
         readonly List<int> flying = new List<int>();
-        readonly Dictionary<string[], int> lastLine = new Dictionary<string[], int>();
+        /// <summary>The line said last, by topic or list of lines.</summary>
+        readonly Dictionary<object, int> lastLine = new Dictionary<object, int>();
         GnomeArrival arrival;
         float quiet, shouts, nextLine;
         Vector2 playerWas;
@@ -98,16 +100,11 @@ namespace Snowstar
         {
             ClearYard();
             hired = Wanted;
+            ChangeClothes(1);
             arrival.Start(crew.GetRange(0, Mathf.Min(hired, GnomeArrival.Cast)));
         }
 
         /// <summary>Also called when the player skips the scene: whoever was still acting is simply at work.</summary>
-        /// <summary>What the gnomes wear has changed in the wardrobe.</summary>
-        public void Dress() { }
-
-        /// <summary>While the wardrobe shows gnome things, one gnome stands in front of the camera as a model.</summary>
-        public void Model(bool on) { }
-
         public void EndScene()
         {
             // Cut short: the crate walls must not go on falling.
@@ -167,11 +164,15 @@ namespace Snowstar
             Now = Known(new Frame { Ball = new Vector2(g.S.BallX, g.S.BallZ), Player = new Vector2(g.S.PlayerX, g.S.PlayerZ), Diameter = g.S.BallDiameter, HasBall = g.S.HasBall });
             playerWas = Now.Player;
             PlayerSpeed = Vector2.zero;
+            for (Look k = Look.GnomeClothes; k <= Look.GnomeAntics; k++) worn[(int)k] = game.S.Worn[(int)k];
+            // Without a cloud: they came to work like this.
+            undressed = 0;
+            dressedBefore = true;
             for (int i = 0; i < hired; i++) crew[i].StartWorking(Station(i), Random.Range(0, 360));
             foreach (Stand s in stands) { s.FlatFor = 0; s.Size.Value = s.Wanted() ? 1 : 0; s.Height.Value = 1; s.Size.Velocity = s.Height.Velocity = 0; Place(s, 0); }
 
             g.Kicked += Booted;
-            g.Bumped += who => { if (who >= 0 && who < hired) crew[who].Startle(0); };
+            g.Bumped += who => { if (who >= 0 && who < hired) crew[who].Nudged(); };
             g.Deposited += _ => Celebrate();
             g.MilestoneReached += _ => StartConga(14);
             g.Won += () => StartConga(26);
@@ -191,6 +192,12 @@ namespace Snowstar
             snow.Clear(); mist.Clear(); sparks.Clear();
             CongaLeft = Meeting = flip = nextCrate = quiet = 0;
             nextLine = 6;
+            nextShow = 8;
+            crouched = jumpWait = witnessIn = 0;
+            script = null;
+            witness = null;
+            later.Clear();
+            Model(false);
             foreach (Gnome n in crew) n.Hide();
             Array.Clear(owed, 0, Most);
         }
@@ -211,6 +218,9 @@ namespace Snowstar
         /// <summary>The first contract brings a whole team.</summary>
         int Wanted { get { int level = rehearsing ? Most : game.Level(Upgrade.Gnomes); return level == 0 ? 0 : Mathf.Min(Most, Mathf.RoundToInt(4 + level * 1.2f)); } }
 
+        /// <summary>From growl to squeak, evenly spread, and never close to the one hired just before.</summary>
+        public static float PitchOf(int n) { return 0.7f * Mathf.Pow(1.5f / 0.7f, Mathf.Repeat(n * 0.618034f + 0.35f, 1)); }
+
         /// <summary>Builds the next gnome of the roster. The same one looks the same in every game.</summary>
         void Recruit()
         {
@@ -220,7 +230,8 @@ namespace Snowstar
             GnomeJob job = Roster[n];
             var look = new GnomeBody.Traits
             {
-                Size = between(0.86f, 1.12f), Girth = between(0.9f, 1.14f), Stride = between(0.85f, 1.15f), Pace = between(0.86f, 1.15f), Nerve = between(0, 1),
+                // The deep voices belong to the big ones.
+                Size = Mathf.Lerp(1.12f, 0.86f, Mathf.InverseLerp(0.7f, 1.5f, PitchOf(n))) + between(-0.015f, 0.015f), Girth = between(0.9f, 1.14f), Stride = between(0.85f, 1.15f), Pace = between(0.86f, 1.15f), Nerve = between(0, 1),
                 Coat = n % 5, Vest = random.Next(4) == 0 ? 1 : 0, Hat = (n * 5 + n / 6) % 6, Beard = (n * 2 + n / 5) % 5, BeardShape = (n + n / 3) % 3,
                 Boots = random.Next(4), Skin = random.Next(3),
                 // 1 glasses, 2 headset, 3 hard hat, 4 tie.
@@ -230,7 +241,7 @@ namespace Snowstar
             if (look.Extra == 4) look.BeardShape = 1;
             int same = 0;
             for (int k = 0; k < n; k++) if (Roster[k] == job) same++;
-            var gnome = new Gnome(this, new GnomeBody(transform, look, n + 1), job, n + 1) { Post = same };
+            var gnome = new Gnome(this, new GnomeBody(transform, look, n + 1), job, n + 1, GnomeLines.Names[n], PitchOf(n)) { Post = same };
             crew.Add(gnome);
             // Pairs stand next to each other in the roster.
             if (job == GnomeJob.LadderBack || job == GnomeJob.Sceptic) { gnome.Mate = crew[n - 1]; crew[n - 1].Mate = gnome; }
@@ -523,6 +534,7 @@ namespace Snowstar
 
         public void Puff(int count, Vector3 at, float radius, Vector3 push, float spread, float size, float life)
         {
+            if (posing) { snow.Burst(count, onStage.MultiplyPoint3x4(at), radius * Small, push * Small, spread * Small, size * Small, life, new Color(0.88f, 0.93f, 1, 0.55f)); return; }
             if ((at - Now.Eye).sqrMagnitude < 2500) snow.Burst(count, at, radius, push, spread, size, life, new Color(0.88f, 0.93f, 1, 0.55f));
         }
 
@@ -592,7 +604,7 @@ namespace Snowstar
                     Vector2 off = crew[i].At - new Vector2(p.X, p.Z);
                     if (crew[i].Gone || off.magnitude > p.Size * 0.5f + 0.24f || Vector2.Dot(off, speed) <= 0) continue;
                     if (p.Size < 0.4f) crew[i].Startle(0.2f);
-                    else crew[i].Struck(new Vector3(speed.x, 1.5f + speed.magnitude * 0.25f, speed.y) * Mathf.Min(1, 0.5f + p.Size * 0.4f));
+                    else crew[i].Struck(new Vector3(speed.x, 1.5f + speed.magnitude * 0.25f, speed.y) * Mathf.Min(1, 0.5f + p.Size * 0.4f), GnomeLines.Hit);
                 }
             }
         }
@@ -622,17 +634,150 @@ namespace Snowstar
         /// <summary>Says one of the lines if anybody can hear it. Shouts may overlap, everything else waits for its turn.</summary>
         public void Speak(Gnome who, string sound, string[] lines, bool shout = false)
         {
-            Vector3 at = who.Body.Head.position;
-            if ((at - Now.Eye).magnitude > (Acting ? 60 : 15) || (shout ? shouts < 1 : quiet > 0)) return;
-            int last, n = Random.Range(0, lines.Length);
-            if (lastLine.TryGetValue(lines, out last) && n == last) n = (n + 1) % lines.Length;
-            lastLine[lines] = n;
-            string line = lines[n];
+            if (!Heard(who, shout)) return;
+            Utter(who, sound, lines[Pick(lines, lines.Length, n => true)], null, false, shout);
+        }
+
+        /// <summary>The same with lines that may name a colleague: the one involved, or somebody who is near. False if it was not the moment.</summary>
+        public bool Speak(Gnome who, Topic topic, Gnome about = null, bool shout = false)
+        {
+            if (!Heard(who, shout)) return false;
+            Gnome other = about != null && about != who && !about.Gone ? about : who.Alone ? crew[Random.Range(0, Most)] : Near(who, 8, g => true);
+            int n = Pick(topic, topic.Count, k => other != null || !GnomeLines.HasName(topic[k]));
+            if (other == null && GnomeLines.HasName(topic[n])) return false;
+            Utter(who, topic.Sound, topic[n], other, topic.Swears(n), shout);
+            return true;
+        }
+
+        bool Heard(Gnome who, bool shout) { return (MouthOf(who) - Now.Eye).magnitude <= (Acting ? 60 : 15) && (shout ? shouts >= 1 : quiet <= 0); }
+
+        /// <summary>Any of the lines that will do, but not the same twice in a row.</summary>
+        int Pick(object list, int count, Func<int, bool> fits)
+        {
+            int last, n = Random.Range(0, count);
+            if (!lastLine.TryGetValue(list, out last)) last = -1;
+            for (int k = 0; k < count && (n == last || !fits(n)); k++) n = (n + 1) % count;
+            return lastLine[list] = n;
+        }
+
+        /// <summary>The voice says made-up words, but the name in the line can be made out. The bubble has all of it.</summary>
+        void Utter(Gnome who, string sound, string line, Gnome about, bool swears, bool shout)
+        {
             if (shout) shouts--;
+            int name = line.IndexOf("{0}", StringComparison.Ordinal);
+            if (name >= 0) line = GnomeLines.Fill(line, about.Name);
             quiet = 2.2f + line.Length * 0.055f;
-            Play(sound, at, 0.5f, who.Voice, 3.5f, 0.05f);
-            who.Body.Talk(0.45f + line.Length * 0.022f);
-            if (Spoke != null && !rehearsing) Spoke(who.Body.Root, line);
+            // Who swears starts with that. A name comes first or last, as it does in the line.
+            string said = swears ? "GnomeCurse" : who.Hoarse && (sound == "GnomeWork" || sound == "GnomeIdle") ? "GnomeGruff" : sound;
+            float slow = 1 / Spoken(who.Voice);
+            if (name < 0) Voice(who, said, 0);
+            else if (name < 5) { Voice(who, "GnomeName" + about.Name, 0); Voice(who, said, 0.68f * slow); }
+            else { Voice(who, said, 0); Voice(who, "GnomeName" + about.Name, 0.95f * slow); }
+            who.Body.Talk((name < 0 ? 0.45f : 0.9f) + line.Length * 0.022f);
+            if (Spoke != null && !rehearsing) Spoke(who.Alone ? mark : who.Body.Root, line);
+        }
+
+        struct Later { public Gnome Who; public string Sound; public float In; }
+        readonly List<Later> later = new List<Later>();
+
+        void Voice(Gnome who, string sound, float wait)
+        {
+            if (wait > 0) later.Add(new Later { Who = who, Sound = sound, In = wait });
+            else Play(sound, MouthOf(who), 0.5f, who.Voice, 3.5f, 0.05f);
+        }
+
+        Vector3 MouthOf(Gnome who) { return who.Alone ? mark.position + Vector3.up : who.Body.Head.position; }
+
+        // The kinds of voices in the wardrobe.
+        const int Helium = 1, Gravel = 2, Opera = 3;
+
+        /// <summary>The pitch at which a voice comes out, depending on what the canteen put into the air.</summary>
+        float Spoken(float pitch)
+        {
+            int kind = worn[(int)Look.GnomeVoices];
+            return kind == Helium ? 1.75f * Mathf.Pow(pitch, 0.6f) : kind == Gravel ? 0.72f * Mathf.Pow(pitch, 0.6f) : pitch;
+        }
+
+        static readonly string[] Speeches = { "GnomeHello", "GnomeWork", "GnomeIdle", "GnomeCheer", "GnomeSalute", "GnomeGruff", "GnomeWhisper" }, Cries = { "GnomeHit", "GnomeFly", "GnomeWail" };
+
+        /// <summary>What the chosen kind of voice makes of a sound. Names and curses stay what they are.</summary>
+        string Sung(string sound)
+        {
+            int kind = worn[(int)Look.GnomeVoices];
+            if (kind == Gravel && Array.IndexOf(Speeches, sound) >= 0) return "GnomeGruff";
+            if (kind == Opera) return Array.IndexOf(Speeches, sound) >= 0 ? "GnomeOpera" : Array.IndexOf(Cries, sound) >= 0 ? "GnomeWail" : sound;
+            return sound;
+        }
+
+        /// <summary>The nearest colleague within reach who will do.</summary>
+        Gnome Near(Gnome who, float reach, Func<Gnome, bool> fits)
+        {
+            Gnome best = null;
+            for (int i = 0; i < hired; i++)
+            {
+                float far = (crew[i].At - who.At).magnitude;
+                if (crew[i] == who || crew[i].Gone || far > reach || !fits(crew[i]) || !IsHired(crew[i])) continue;
+                reach = far; best = crew[i];
+            }
+            return best;
+        }
+
+        // ---- Conversations ----
+
+        string[] script;
+        Gnome talker, answerer, witness, fallen;
+        int saying;
+        float nextWord, witnessIn, crouched, jumpWait;
+
+        /// <summary>Whom a gnome is having a word with, or null.</summary>
+        public Gnome Partner(Gnome g) { return script == null ? null : g == talker ? answerer : g == answerer ? talker : null; }
+        /// <summary>Whether it is this one's turn.</summary>
+        public bool Speaks(Gnome g) { return script != null && (saying % 2 == 1) == (g == talker) && quiet > 0.7f; }
+
+        void Converse(float dt)
+        {
+            if (script == null) return;
+            nextWord -= dt;
+            if (!talker.Listens || !answerer.Listens || (talker.At - answerer.At).magnitude > 6 || !IsHired(talker) || !IsHired(answerer)) { script = null; return; }
+            if (nextWord > 0) return;
+            if (saying == script.Length) { script = null; return; }
+            Gnome who = saying % 2 == 0 ? talker : answerer;
+            string line = script[saying];
+            Utter(who, saying == 0 ? "GnomeWork" : "GnomeIdle", line, Partner(who), false, false);
+            nextWord = 1.5f + line.Length * 0.04f;
+            saying++;
+        }
+
+        /// <summary>Somebody went down. A colleague nearby has an opinion about it.</summary>
+        public void Witnessed(Gnome who)
+        {
+            if (who.Alone || witnessIn > 0 || Random.value > 0.6f) return;
+            witness = Near(who, 7, g => g.Chatty);
+            fallen = who;
+            witnessIn = 1.1f;
+        }
+
+        /// <summary>What the player does right in front of somebody: crouching down to them, or leaping over their hat.</summary>
+        void Antagonise(float dt)
+        {
+            jumpWait -= dt;
+            crouched = Now.Crouching && Now.Playing ? crouched + dt : Mathf.Min(0, crouched + dt);
+            if (Acting || !Now.Playing) return;
+            Gnome near = null;
+            float best = crouched > 0.6f ? 2.6f : Now.Lift > 0.5f ? 0.6f : 0;
+            for (int i = 0; i < hired && best > 0; i++)
+            {
+                Vector2 off = crew[i].At - Now.Player;
+                if (!crew[i].Listens || off.magnitude > best || crouched > 0.6f && Mathf.Abs(Mathf.DeltaAngle(Now.Yaw, Mathf.Atan2(off.x, off.y) * Mathf.Rad2Deg)) > 50) continue;
+                best = off.magnitude; near = crew[i];
+            }
+            if (near == null) return;
+            if (crouched > 0.6f)
+            {
+                // Once each time, and not again right away.
+                if (Speak(near, GnomeLines.Crouched, null, true)) { crouched = -6; near.Meet(); }
+            }
+            else if (jumpWait < 0) { jumpWait = 3; near.Vaulted(); }
         }
 
         /// <summary>Now and then somebody near the player has something to say.</summary>
@@ -640,34 +785,226 @@ namespace Snowstar
         {
             quiet -= dt;
             shouts = Mathf.Min(3, shouts + dt * 0.7f);
+            for (int i = 0; i < later.Count; i++)
+            {
+                Later l = later[i];
+                l.In -= dt;
+                later[i] = l;
+                if (l.In > 0) continue;
+                if (!l.Who.Gone) Voice(l.Who, l.Sound, 0);
+                later.RemoveAt(i--);
+            }
+            Converse(dt);
+            if (witnessIn > 0 && (witnessIn -= dt) <= 0 && witness != null && witness.Chatty) Speak(witness, GnomeLines.Down, fallen, true);
+            Antagonise(dt);
             nextLine -= dt;
-            if (nextLine > 0 || !Now.Playing) return;
+            if (nextLine > 0 || script != null || !Now.Playing || Acting || model != null && !model.Gone) return;
+            Gnome who = InView(12);
+            nextLine = who == null ? 1 : Random.Range(7f, 17);
+            if (who == null || quiet > 0) return;
+            Gnome other = Near(who, 3.6f, g => g.Chatty);
+            if (other != null && Random.value < 0.45f)
+            {
+                bool rude = Random.value < 0.25f;
+                string[][] talks = rude ? GnomeLines.RudeTalks : GnomeLines.Talks;
+                script = talks[Pick(talks, talks.Length, n => true)];
+                talker = who; answerer = other; saying = 0; nextWord = 0;
+                return;
+            }
+            if (Now.Diameter > 2.8f && (who.At - Now.Ball).magnitude < Now.Diameter + 14 && Random.value < 0.35f) { Speak(who, GnomeLines.HugeBall); return; }
+            Topic own = Antics == 1 ? GnomeLines.Dancer : Antics == 3 ? GnomeLines.Dramatic : Antics == 4 ? GnomeLines.Ninja : null;
+            bool busy = who.Job != GnomeJob.Warmer && who.Job != GnomeJob.Napper && Random.value < 0.6f;
+            Speak(who, own != null && Random.value < 0.3f ? own : busy ? GnomeLines.Work : GnomeLines.Idle);
+        }
+
+        /// <summary>Somebody with time to spare whom the player can see.</summary>
+        Gnome InView(float reach, bool free = false)
+        {
             Gnome who = null;
-            float best = 12;
             for (int i = 0; i < hired; i++)
             {
-                float far = (crew[i].At - Now.Player).magnitude + Random.Range(0f, 4);
-                if (!crew[i].Chatty || far > best || Mathf.Abs(Mathf.DeltaAngle(Now.Yaw, Bearing(crew[i].At - Now.Player))) > 55) continue;
-                best = far; who = crew[i];
+                Vector2 off = crew[i].At - Now.Player;
+                float far = off.magnitude + Random.Range(0f, 4);
+                if (!(free ? crew[i].IsFree : crew[i].Chatty) || far > reach || Mathf.Abs(Mathf.DeltaAngle(Now.Yaw, Mathf.Atan2(off.x, off.y) * Mathf.Rad2Deg)) > 55) continue;
+                reach = far; who = crew[i];
             }
-            nextLine = who == null ? 1 : Random.Range(8f, 20);
-            if (who == null) return;
-            bool busy = who.Job != GnomeJob.Warmer && who.Job != GnomeJob.Napper && Random.value < 0.6f;
-            Speak(who, busy ? "GnomeWork" : "GnomeIdle", busy ? Words.GnomeWork : Words.GnomeIdle);
-
-            float Bearing(Vector2 way) { return Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg; }
+            return who;
         }
+
+        // ---- Wardrobe ----
+
+        /// <summary>What is worn, by Look, as far as it has reached the crew.</summary>
+        readonly int[] worn = new int[Wardrobe.Unlock.Length];
+        int undressed = Most;
+        bool dressedBefore;
+        float nextShow;
+
+        /// <summary>The behaviour that was chosen, whatever is going on.</summary>
+        public int Behaviour { get { return worn[(int)Look.GnomeAntics]; } }
+
+        /// <summary>How the crew behaves: 0 professional, 1 dancers, 2 clumsy, 3 dramatic, 4 ninjas. In a scene and behind the title everybody pulls themselves together.</summary>
+        public int Antics { get { return Acting || rehearsing ? 0 : Behaviour; } }
+
+        bool PutOn(GnomeBody body) { return body.Dress(worn[(int)Look.GnomeClothes], worn[(int)Look.GnomeHats], worn[(int)Look.GnomeBeards]); }
+
+        /// <summary>What the gnomes wear has changed in the wardrobe.</summary>
+        public void Dress()
+        {
+            Look? changed = null;
+            for (Look k = Look.GnomeClothes; k <= Look.GnomeAntics; k++)
+                if (worn[(int)k] != game.S.Worn[(int)k]) { worn[(int)k] = game.S.Worn[(int)k]; changed = k; }
+            if (changed == null) return;
+            // The crew follows within half a second. All in one frame would be a stumble.
+            undressed = 0;
+            dressedBefore = false;
+            script = null;
+            if (model == null || model.Gone) return;
+            PutOn(model.Body);
+            model.Show(changed.Value);
+        }
+
+        /// <summary>The next ones have changed, in a little cloud. New clothes have to be sewn first, so each frame gives this only a few milliseconds.</summary>
+        void ChangeClothes(float seconds)
+        {
+            for (float start = Time.realtimeSinceStartup; undressed < Most && Time.realtimeSinceStartup - start < seconds; undressed++)
+            {
+                Gnome g = crew[undressed];
+                if (!PutOn(g.Body) || g.Gone || dressedBefore) continue;
+                Puff(6, new Vector3(g.At.x, 0.4f, g.At.y), 0.25f, Vector3.up * 0.8f, 0.7f, 0.2f, 0.6f);
+                g.Body.Kick(Vector3.zero, Vector3.zero, 2.2f);
+            }
+        }
+
+        /// <summary>Every now and then somebody in sight cannot help it.</summary>
+        void PutOnShow(float dt)
+        {
+            nextShow -= dt;
+            if (nextShow > 0 || Antics == 0 || CongaLeft > 0 || !Now.Playing) return;
+            Gnome star = InView(13, true);
+            nextShow = star == null ? 1 : Random.Range(5f, 9);
+            if (star == null) return;
+            star.Perform();
+            // Nobody dances alone.
+            if (Antics == 1) for (int i = 0; i < hired; i++) if (crew[i] != star && crew[i].IsFree && (crew[i].At - star.At).magnitude < 7) crew[i].Perform();
+        }
+
+        /// <summary>The thing nearest to a place that a small person can hide behind, seen from the player. Radius 0 means there is none.</summary>
+        public Vector3 Cover(Vector2 near, float reach)
+        {
+            Vector3 best = Vector3.zero;
+            foreach (int i in solid)
+            {
+                Prop p = game.Props[i];
+                if (p.Present && p.Size > 0.55f) Consider(new Vector2(p.X, p.Z), p.Size * 0.45f);
+            }
+            foreach (Stand s in stands) if (s.Size.Value > 0.8f) Consider(s.At, s.Radius);
+            return best;
+
+            void Consider(Vector2 at, float radius)
+            {
+                float far = (at - near).magnitude;
+                if (far > reach) return;
+                reach = far;
+                Vector2 spot = at + (at - Now.Player).normalized * (radius + 0.42f);
+                best = new Vector3(spot.x, spot.y, radius);
+            }
+        }
+
+        // ---- The model in the wardrobe ----
+
+        /// <summary>
+        /// The model is played out at full size on a stage of its own and then shown small and close to the camera, where it looks the same
+        /// but cannot stand inside a snowball or a wall.
+        /// </summary>
+        const float Small = 0.3f, StageAhead = 1.75f, StageDown = 0.5f;
+
+        Gnome model;
+        Transform stage, mark;
+        readonly Light[] lights = new Light[2];
+        CameraRig rig;
+        Matrix4x4 onStage;
+        bool posing;
+        /// <summary>Where the camera would stand on the stage of the model.</summary>
+        public Vector3 StageEye { get; private set; }
+
+        /// <summary>While the wardrobe shows gnome things, one gnome stands in front of the camera as a model.</summary>
+        public void Model(bool on)
+        {
+            if (on == (model != null && !model.Gone)) return;
+            if (!on)
+            {
+                model.Hide();
+                stage.gameObject.SetActive(false);
+                later.RemoveAll(l => l.Who == model);
+                return;
+            }
+            if (model == null)
+            {
+                rig = FindAnyObjectByType<CameraRig>();
+                stage = Kit.Group("Catwalk", transform);
+                mark = Kit.Group("Mark", transform);
+                var look = new GnomeBody.Traits { Size = 1, Girth = 1.04f, Stride = 1, Pace = 1, Nerve = 0.5f, Hat = 0, Beard = 1, Extra = 0 };
+                model = new Gnome(this, new GnomeBody(stage, look, 3), GnomeJob.Sweeper, 3, "Gerhard", 1, true);
+                model.Body.SetNear(true);
+                Kit.Make("Podium", GnomeParts.Podium(), stage);
+                // A shadow of this size and place would only confuse the village.
+                foreach (Renderer r in stage.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                for (int i = 0; i < 2; i++)
+                {
+                    lights[i] = Kit.Group("Light", stage, i == 0 ? new Vector3(0.75f, 1.15f, -1.25f) : new Vector3(-0.9f, 1.3f, 0.75f)).gameObject.AddComponent<Light>();
+                    lights[i].color = i == 0 ? new Color(1, 0.86f, 0.68f) : new Color(0.55f, 0.72f, 1);
+                    lights[i].intensity = i == 0 ? 0.26f : 0.34f;
+                    lights[i].range = 1.6f;
+                }
+            }
+            stage.gameObject.SetActive(true);
+            PutOn(model.Body);
+            model.Present();
+        }
+
+        void Pose(float dt)
+        {
+            if (model == null || model.Gone) return;
+            // The stage is level and at the origin while the gnome moves on it. The camera looks at it along +Z.
+            stage.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            stage.localScale = Vector3.one;
+            Camera eye = rig.Camera;
+            // In the middle of the part that the menu leaves free.
+            float side = Mathf.Tan(eye.fieldOfView * 0.5f * Mathf.Deg2Rad) * eye.aspect * StageAhead * -0.32f;
+            StageEye = new Vector3(-side, StageDown, -StageAhead);
+            Transform view = rig.transform;
+            onStage = Matrix4x4.TRS(view.position, view.rotation, Vector3.one * Small) * Matrix4x4.Translate(new Vector3(side, -StageDown, StageAhead));
+            posing = true;
+            model.Tick(Mathf.Min(dt, 0.1f));
+            posing = false;
+            stage.SetPositionAndRotation(onStage.MultiplyPoint3x4(Vector3.zero), view.rotation);
+            stage.localScale = Vector3.one * Small;
+            // Bubbles are hung above the spot where a full-sized gnome would stand.
+            Vector3 head = new Vector3(side + model.At.x, 0.98f - StageDown, StageAhead + model.At.y);
+            mark.position = view.position + view.rotation * head - Vector3.up * 1.25f;
+        }
+
+        /// <summary>Where a model on its small stage really is.</summary>
+        Vector3 Shown(Vector3 at) { return posing ? onStage.MultiplyPoint3x4(at) : at; }
 
         public void Spark(Vector3 at, int count) { sparks.Burst(count, at, 0.03f, Vector3.up * 1.2f, 1.4f, 0.045f, 0.5f, new Color(1, 0.6f, 0.2f, 1)); }
 
+        /// <summary>One of the little stars that a hard landing brings with it.</summary>
+        public void Star(Vector3 at, Vector3 speed)
+        {
+            if ((at - Now.Eye).sqrMagnitude < 400) sparks.Spawn(at, speed, 0.075f, 0.34f, new Color(1, 0.82f, 0.3f, 1));
+        }
+
         public void Mist(Vector3 at, Vector3 speed)
         {
+            if (posing) return;
             if ((at - Now.Eye).sqrMagnitude < 200) mist.Burst(3, at, 0.02f, speed, 0.08f, 0.13f, 1.3f, new Color(0.8f, 0.88f, 1, 0.16f));
         }
 
         /// <summary>A quiet sound, dropped when the gnome is far away or the others are already noisy.</summary>
         public void Say(string sound, Vector3 at, float loud, float pitch, float reach)
         {
+            at = Shown(at);
             if ((at - Now.Eye).magnitude > Mathf.Min(reach, Hearing) || voices < 1) return;
             voices--;
             Play(sound, at, loud, pitch, 2.5f, 0.07f);
@@ -676,7 +1013,9 @@ namespace Snowstar
         /// <summary>A sound in the yard, unless it is only the rehearsal.</summary>
         public void Play(string sound, Vector3 at, float loud, float pitch, float size, float pause = 0.03f)
         {
-            if (!rehearsing) Sound.PlayAt(sound, at, loud, pitch, size, pause);
+            if (rehearsing) return;
+            if (sound.StartsWith("Gnome", StringComparison.Ordinal)) { sound = Sung(sound); pitch = Spoken(pitch); }
+            Sound.PlayAt(sound, at, loud, pitch, size, pause);
         }
 
         /// <summary>Lets go of a thing for good. It is switched off once it has gone. Thin is the axis that ends up vertical, if only one will do.</summary>
@@ -722,7 +1061,7 @@ namespace Snowstar
         void Booted(float x, float z)
         {
             for (int i = 0; i < hired; i++)
-                if (!crew[i].Gone && game.InReach(crew[i].At.x, crew[i].At.y, 0.25f, x, z)) crew[i].Struck(new Vector3(x * 6.5f, 3.8f, z * 6.5f));
+                if (!crew[i].Gone && game.InReach(crew[i].At.x, crew[i].At.y, 0.25f, x, z)) crew[i].Booted(new Vector3(x, 0, z));
         }
 
         /// <summary>A heavy blow lifts everyone nearby off their feet.</summary>
@@ -754,17 +1093,19 @@ namespace Snowstar
             CongaBeat += dt * 2.5f;
 
             if (Acting) arrival.Tick(dt);
-            else { Staff(); Skittles(); TendFires(); }
+            else { Staff(); Skittles(); TendFires(); PutOnShow(dt); }
+            ChangeClothes(0.003f);
             Chat(dt);
+            Pose(dt);
             foreach (Crate c in crates) if (c.Busy) Deliver(c, dt);
             for (int i = 0; i < crew.Count; i++)
             {
                 Gnome g = crew[i];
                 if (g.Gone) continue;
                 float far = (g.Body.Root.position - f.Eye).magnitude;
-                bool seen = far < Seen;
+                bool seen = far < Seen && !g.Vanished;
                 if (g.Body.Root.gameObject.activeSelf != seen) g.Body.Root.gameObject.SetActive(seen);
-                if (!seen) continue;
+                if (far >= Seen) continue;
                 g.Body.SetNear(far < Detailed);
                 owed[i] += dt;
                 // Far away a third of the frames is enough.
@@ -773,7 +1114,7 @@ namespace Snowstar
                 owed[i] = 0;
             }
             for (int i = 0; i < hired; i++)
-                if (!crew[i].Gone && !crew[i].Body.Thrown && !Acting && (crew[i].At - Now.Player).sqrMagnitude < 25) game.Bumpers.Add(new Bumper { X = crew[i].At.x, Z = crew[i].At.y, Radius = 0.22f, Height = 0.7f, Owner = i });
+                if (!crew[i].Gone && !crew[i].Vanished && !crew[i].Body.Thrown && !Acting && (crew[i].At - Now.Player).sqrMagnitude < 25) game.Bumpers.Add(new Bumper { X = crew[i].At.x, Z = crew[i].At.y, Radius = 0.22f, Height = 0.7f, Owner = i });
             foreach (Stand s in stands) Place(s, dt);
             Chart(dt);
             for (int i = loose.Count - 1; i >= 0; i--) if (!Fall(loose[i], dt)) { End(loose[i]); loose.RemoveAt(i); }
@@ -993,7 +1334,12 @@ namespace Snowstar
         public void DebugStand(int i, Vector2 at, float yaw) { crew[i].DebugWait(at, yaw); }
         public void DebugWalk(int i, Vector2 from, Vector2 to, float pace) { crew[i].DebugWalk(from, to, pace); }
         public Vector3 DebugCrate() { return new Vector3(crates[0].At.x, 0, crates[0].At.y); }
-        public void DebugSay(int i) { quiet = 0; Speak(crew[i], "GnomeWork", Words.GnomeWork); }
+        public void DebugSay(int i) { quiet = 0; Speak(crew[i], GnomeLines.Work); }
+        public void DebugSay(int i, Topic topic, Gnome about = null) { quiet = 0; Speak(crew[i], topic, about); }
+        public Gnome DebugGnome(int i) { return crew[i]; }
+        public void DebugTalk(int a, int b, int n) { quiet = nextWord = 0; script = GnomeLines.Talks[n]; talker = crew[a]; answerer = crew[b]; saying = 0; }
+        public void DebugShow(int i) { crew[i].Perform(); }
+        public void DebugQuiet() { nextShow = nextLine = 999; }
         public void DebugFly(int prop) { flying.Add(prop); }
         public void DebugConga() { StartConga(12); }
 #endif
