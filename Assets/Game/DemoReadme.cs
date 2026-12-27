@@ -30,7 +30,7 @@ namespace Snowstar
             t.Load(yard);
             t.Drive(-12, 6, Vector2.zero);
             yield return new WaitForSeconds(6);
-            yield return t.Shot("gnomes");
+            yield return t.Shot("yard");
             yield return Go(t, 2, 7, 6);
             yield return t.Shot("machine");
             yield return Go(t, 3, 15, 7);

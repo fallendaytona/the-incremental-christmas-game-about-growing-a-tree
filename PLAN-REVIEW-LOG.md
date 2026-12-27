@@ -257,3 +257,12 @@ It confirmed the fixes of round 1 and found four more points. All were accepted 
 Not done from the plan's verification: comparing the Cheer per minute of a real player with the bot's in every ring. That needs a person to play.
 
 After the inspection the user asked for the settings that had been set aside: four pages with reset buttons, new options, and a larger or smaller interface.
+
+## Second change list: code review (27 December 2026)
+
+Four agents built the parts, a fifth of the same family (Claude) read all changes. One high, three medium, six low findings, all accepted and fixed:
+- High: Escape closed the order sheet and skipped the scene that started with it, for good.
+- Medium: scenes got stuck behind the replant dialog; kicking a gnome or a sign played the kick into the air; a scene counted as seen before it had played.
+- Low: quitting during the ending lost the finale (`EndingSeen`, save version 5); gnomes fled from a parked ball while the rules stood still; a shooting star depended on the frame rate; small leaks of meshes and textures; unused code; missing checks for the two worst cases.
+
+Not checked by anybody but the automatic checks: these fixes. Nobody but the user can judge how voices, music and pace feel.
