@@ -1,4 +1,4 @@
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;

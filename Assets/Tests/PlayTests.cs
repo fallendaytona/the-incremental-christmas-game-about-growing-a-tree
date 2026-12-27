@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Snowstar.Core;
 
@@ -107,17 +109,16 @@ public class PlayTests
 
     // ---- Random play ----
 
-    [TestCase(0, false)]
-    [TestCase(0, true)]
-    [TestCase(1, false)]
-    [TestCase(1, true)]
-    [TestCase(2, false)]
-    [TestCase(2, true)]
-    [TestCase(3, false)]
-    [TestCase(3, true)]
-    [TestCase(4, false)]
-    [TestCase(4, true)]
-    public void NothingARandomPlayerDoesBreaksTheWorld(int ring, bool equipped)
+    // All worlds at once, for the same reason as in PacingTests.
+    readonly Dictionary<int, Task> worlds = new Dictionary<int, Task>();
+
+    [OneTimeSetUp]
+    public void PlayAll() { for (int i = 0; i < 10; i++) { int seed = i; worlds[i] = Task.Run(() => PlayAtRandom(seed / 2, seed % 2 == 1)); } }
+
+    [Test]
+    public void NothingARandomPlayerDoesBreaksTheWorld([Range(0, 4)] int ring, [Values] bool equipped) { worlds[ring * 2 + (equipped ? 1 : 0)].GetAwaiter().GetResult(); }
+
+    static void PlayAtRandom(int ring, bool equipped)
     {
         int seed = ring * 2 + (equipped ? 1 : 0), balls = 1, step = 0;
         var luck = new System.Random(seed);

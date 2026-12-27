@@ -1813,7 +1813,7 @@ namespace Snowstar
             yield return null;
         }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
         /// <summary>For the demo: stands in the way.</summary>
         public void DebugWait(Vector2 at, float yaw) { Reset(at, yaw); Do(Idle(20), Fleeing); }
         public void DebugWalk(Vector2 from, Vector2 to, float pace) { Reset(from, 90); Do(Go(to, pace), Working); }

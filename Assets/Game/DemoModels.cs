@@ -1,4 +1,4 @@
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
 using System.Collections;
 using UnityEngine;
 using Snowstar.Core;

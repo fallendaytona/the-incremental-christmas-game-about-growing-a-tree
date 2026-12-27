@@ -1,4 +1,4 @@
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -154,6 +154,7 @@ namespace Snowstar
                 case "gnomes": yield return DemoGnomes.Run(this); break;
                 case "effects": yield return DemoEffects.Run(this); break;
                 case "scenes": yield return DemoScenes.Run(this); break;
+                case "readme": yield return DemoReadme.Run(this); break;
             }
             yield return null;
             yield return null;
@@ -530,7 +531,7 @@ namespace Snowstar
         static void Check(string what, bool ok) { Debug.Log("TOUR " + (ok ? "ok: " : "FAILED: ") + what); }
 
         /// <summary>Pushes towards the best thing nearby.</summary>
-        App.Intent Seek()
+        public App.Intent Seek()
         {
             Game g = app.Game;
             float best = 0;
@@ -554,13 +555,13 @@ namespace Snowstar
             return new App.Intent { Move = new Vector2(Mathf.Clamp(turn / 15, -1, 1), 1), Push = true };
         }
 
-        void Press(string button)
+        public void Press(string button)
         {
             Button b = app.Hud.Get<Button>(button);
             using (var e = NavigationSubmitEvent.GetPooled()) { e.target = b; b.SendEvent(e); }
         }
 
-        IEnumerator Shot(string label)
+        public IEnumerator Shot(string label)
         {
             yield return new WaitForSeconds(0.6f);
             ScreenCapture.CaptureScreenshot(Path.Combine(tourFolder, label + ".png"));

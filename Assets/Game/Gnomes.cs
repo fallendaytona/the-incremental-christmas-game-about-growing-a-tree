@@ -986,7 +986,7 @@ namespace Snowstar
             sheets[1 - topSheet].localPosition = new Vector3(0, 1.375f, 0.014f);
         }
 
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
         // ---- For the demo ----
 
         public Transform DebugRoot(int i) { return crew[i].Body.Root; }

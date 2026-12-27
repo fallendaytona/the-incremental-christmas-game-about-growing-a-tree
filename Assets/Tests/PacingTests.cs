@@ -1,20 +1,28 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Snowstar.Core;
 
 public class PacingTests
 {
-    [TestCase(0.8f, 0, false)]
-    [TestCase(0.8f, 1, false)]
-    [TestCase(0.8f, 2, false)]
-    [TestCase(1f, 0, false)]
-    [TestCase(0.8f, 0, true)]
-    [TestCase(0.8f, 1, true)]
+    // Whole games take seconds each. They have nothing in common, so they are all played at once before the first test asks for one.
+    static readonly object[] Bots = { new object[] { 0.8f, 0, false }, new object[] { 0.8f, 1, false }, new object[] { 0.8f, 2, false }, new object[] { 1f, 0, false }, new object[] { 0.8f, 0, true }, new object[] { 0.8f, 1, true } };
+    static readonly double[] Breaks = { 600, 1200, 1800, 2400 };
+    readonly Dictionary<string, Task<Bot>> games = new Dictionary<string, Task<Bot>>();
+    readonly Dictionary<double, Task> breaks = new Dictionary<double, Task>();
+
+    [OneTimeSetUp]
+    public void PlayAll()
+    {
+        foreach (object[] c in Bots) games[string.Join(" ", c)] = Task.Run(() => { var bot = new Bot(new Game(new GameState()), (float)c[0], (int)c[1], (bool)c[2]); bot.Run(5 * 3600); return bot; });
+        foreach (double after in Breaks) breaks[after] = Task.Run(() => TakeLongBreaks(after));
+    }
+
+    [TestCaseSource(nameof(Bots))]
     public void BotReachesTheStarInTwoToFourHours(float effort, int slot, bool charge)
     {
-        var bot = new Bot(new Game(new GameState()), effort, slot, charge);
-        bot.Run(5 * 3600);
+        Bot bot = games[string.Join(" ", effort, slot, charge)].GetAwaiter().GetResult();
         GameState s = bot.G.S;
         TestContext.WriteLine("won {0} after {1:F2} h, {2} replants, longest wait {3:F0} s", s.Won, s.PlaySeconds / 3600, s.Replants, bot.LongestWait);
         Assert.IsTrue(s.Won);
@@ -37,11 +45,10 @@ public class PacingTests
     }
 
     /// <summary>One long break in every run must not win or replace a replant cycle, whether it comes early or late.</summary>
-    [TestCase(600)]
-    [TestCase(1200)]
-    [TestCase(1800)]
-    [TestCase(2400)]
-    public void ALongBreakIsAHelpAndNotAShortcut(double after)
+    [TestCaseSource(nameof(Breaks))]
+    public void ALongBreakIsAHelpAndNotAShortcut(double after) { breaks[after].GetAwaiter().GetResult(); }
+
+    static void TakeLongBreaks(double after)
     {
         var game = new Game(new GameState());
         var bot = new Bot(game);

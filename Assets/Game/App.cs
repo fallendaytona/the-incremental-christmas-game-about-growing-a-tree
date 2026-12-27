@@ -124,7 +124,7 @@ namespace Snowstar
             WireUi();
 
             string folder = Application.persistentDataPath;
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
+#if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
             folder = DebugTools.Attach(this, folder);
 #endif
             var damaged = LoadResult.None;
