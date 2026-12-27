@@ -12,7 +12,7 @@ namespace Snowstar
         /// <summary>The sign at the tree, then one for every further ring, in the order of RingNames.</summary>
         public static readonly string[] Signs =
         {
-            "TREE OF THE YEAR\nTarget: 1000 m\nRunner-up: firewood",
+            "EMPLOYEE OF THE MONTH\nThe tree. Again.\nIt just stood there",
             "BREAK ROOM GARDENS\nBreaks are deducted\nfrom your breaks",
             "MIDDLE MANAGEMENT\nPlease melt in\nthe areas provided",
             "EXECUTIVE SUBURBS\nYour home is our\ngrowth potential",
