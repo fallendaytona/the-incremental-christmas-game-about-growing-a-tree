@@ -376,6 +376,34 @@ namespace Snowstar
             yield return new WaitForSeconds(11);
             Check("The arrival ends by itself", app.Hud.IsOpen("hud") && app.Game.S.GnomesMet);
 
+            // The fifth level of two things at once: both have their showing after the sheet is closed, and only once.
+            GameState fifth = RingState(1);
+            fifth.Upgrades[(int)Upgrade.Speed] = fifth.Upgrades[(int)Upgrade.Gnomes] = 4;
+            fifth.Cheer = 1e12;
+            Load(fifth);
+            Drive(0, 0, Vector2.zero);
+            yield return new WaitForSeconds(0.5f);
+            app.OpenSheet();
+            yield return new WaitForSeconds(0.5f);
+            Press("upgrade-0");
+            Press("upgrade-6");
+            yield return Tap(Key.Tab);
+            yield return new WaitForSeconds(2.6f);
+            Check("New boots are shown off", app.InScene && app.Player.Showing);
+            yield return Shot("27-showcase");
+            yield return Tap(Key.Space);
+            yield return new WaitForSeconds(1);
+            Check("Then the gnomes have their scene", app.InScene && app.Gnomes.Acting);
+            yield return Shot("27-team-building");
+            yield return Tap(Key.Space);
+            yield return new WaitForSeconds(0.5f);
+            Check("Space skips both and nobody jumps", !app.InScene && app.Hud.IsOpen("hud") && app.Game.Lift == 0);
+            app.OpenSheet();
+            Press("upgrade-0");
+            yield return Tap(Key.Tab);
+            yield return new WaitForSeconds(0.5f);
+            Check("The sixth level is no occasion", !app.InScene);
+
             GameState last = RingState(4);
             last.Water = Tuning.WaterFor(999.9999);
             last.Milestones = Tuning.MilestoneHeights.Length;

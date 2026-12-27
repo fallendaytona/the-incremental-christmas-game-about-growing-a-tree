@@ -62,6 +62,8 @@ namespace Snowstar
 
         /// <summary>Set by the development tools to replace the player's input.</summary>
         public Func<Intent> Autopilot;
+        /// <summary>Set by the development tools: the view turns along with the ball although nobody is at the mouse.</summary>
+        public bool Follow;
         /// <summary>Set by the development tools, so that a test run never takes the mouse away.</summary>
         public bool FreePointer;
         /// <summary>Set by the development menu: it needs the pointer, and a game that was tampered with is not saved.</summary>
@@ -116,11 +118,9 @@ namespace Snowstar
             var document = gameObject.AddComponent<UIDocument>();
             document.panelSettings = Panel;
             document.visualTreeAsset = Layout;
-            var gear = new Mesh[GameState.UpgradeCount];
             var trinkets = new Mesh[GameState.OrnamentCount];
-            for (int i = 0; i < gear.Length; i++) gear[i] = Icons.Gear((Upgrade)i);
             for (int i = 0; i < trinkets.Length; i++) trinkets[i] = Icons.Trinket((Ornament)i);
-            Hud = new Hud(document.rootVisualElement, Icons.Render(gear), Icons.Render(trinkets));
+            Hud = new Hud(document.rootVisualElement, Icons.Gear(), Icons.Render(trinkets));
             WireUi();
 
             string folder = Application.persistentDataPath;
@@ -240,6 +240,7 @@ namespace Snowstar
             Gnomes.Bind(Game);
             Player.Bind(Game);
             Settle();
+            shownHeading = Heading;
             accumulator = 0;
             blockedCount = 0;
             scenes.Clear();
@@ -541,6 +542,7 @@ namespace Snowstar
         void FinishShowcase()
         {
             Player.EndShowcase();
+            Hud.Caption("", "");
             Hud.Show("scene", false);
             Hud.Show("hud", true);
             NextScene();
@@ -630,6 +632,8 @@ namespace Snowstar
             jumpReady = screen == Screen_.Playing;
             if (screen == Screen_.Scene && (!Gnomes.Acting || escape || space)) FinishScene();
             else if (screen == Screen_.Showcase && (!Player.Showing || escape || space)) FinishShowcase();
+            Icons.Show(Game);
+            if (screen == Screen_.Showcase || screen == Screen_.Scene) Hud.Caption(Player.ShowTitle, Player.ShowLine);
             if (screen == Screen_.Wardrobe)
             {
                 bool own = Hud.Fitting <= Snowstar.Core.Look.Sleeves;
@@ -670,8 +674,10 @@ namespace Snowstar
                 }
                 // Steering turns the player around the ball, so the view turns along, evenly between two steps of the rules.
                 float turned = Mathf.LerpAngle(previousHeading, Heading, accumulator / StepSeconds);
-                if (Game.Pushing && Autopilot == null) Player.Face(Player.Yaw + Mathf.DeltaAngle(shownHeading, turned), Player.Pitch);
-                shownHeading = turned;
+                // The rules turn at full speed at once; the eye gets a soft start and stop.
+                float eased = Mathf.LerpAngle(shownHeading, turned, Kit.Damp(15, Time.deltaTime));
+                if (Game.Pushing && (Autopilot == null || Follow)) Player.Face(Player.Yaw + Mathf.DeltaAngle(shownHeading, eased), Player.Pitch);
+                shownHeading = eased;
                 autosaveIn -= Time.deltaTime;
                 if (autosaveIn <= 0) { autosaveIn = AutosaveSeconds; Save(); }
                 Chatter();
@@ -702,7 +708,7 @@ namespace Snowstar
                 Player = Vector2.Lerp(previousPlayer, PlayerAt, share),
                 Diameter = Game.S.BallDiameter,
                 Yaw = Player.Yaw,
-                Heading = Mathf.LerpAngle(previousHeading, Heading, share),
+                Heading = shownHeading,
                 Lift = Mathf.Lerp(previousLift, Game.Lift, share),
                 Crouching = Game.Crouching && !Game.Pushing && screen != Screen_.Showcase,
                 HasBall = Game.S.HasBall,
@@ -725,7 +731,7 @@ namespace Snowstar
             Effects.Tick(f);
             Fires.Tick(f);
             Gnomes.Tick(f);
-            Hud.TickBubbles(Rig.Camera, f.Dt);
+            Hud.TickBubbles(Rig.Camera, f.Dt, screen != Screen_.Showcase);
             if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene || screen == Screen_.Showcase) return;
             Hud.Refresh(Game, screen == Screen_.Playing);
             float yaw = Player.Yaw * Mathf.Deg2Rad;

@@ -20,7 +20,7 @@ namespace Snowstar
         readonly Label cheer, income, height, goal, next, ball, payout, melting, memoTitle, memoText, hint, budget, sheetKey, fastKey, shuttleKey, percent;
         readonly VisualElement bar, stamina, prompt, promptFill;
         readonly Label promptText;
-        readonly Label orderCaption, area, markerText, wallTag;
+        readonly Label orderCaption, area, markerText, wallTag, sceneTitle, sceneLine;
         readonly VisualElement marker, markerArrow;
         readonly Button replant;
         readonly HashSet<string> open = new HashSet<string>();
@@ -41,7 +41,7 @@ namespace Snowstar
             memoTitle = Get<Label>("memo-title"); memoText = Get<Label>("memo-text"); hint = Get<Label>("hint");
             budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); shuttleKey = Get<Label>("shuttle-key"); percent = Get<Label>("percent");
             bar = Get<VisualElement>("bar-fill"); stamina = Get<VisualElement>("stamina"); prompt = Get<VisualElement>("prompt"); promptFill = Get<VisualElement>("prompt-fill"); promptText = Get<Label>("prompt-text"); replant = Get<Button>("replant");
-            orderCaption = Get<Label>("order-caption"); area = Get<Label>("area");
+            sceneTitle = Get<Label>("scene-title"); sceneLine = Get<Label>("scene-line"); orderCaption = Get<Label>("order-caption"); area = Get<Label>("area");
             marker = Get<VisualElement>("marker"); markerArrow = Get<VisualElement>("marker-arrow"); markerText = Get<Label>("marker-text");
             markerArrow.generateVisualContent += DrawArrow;
             wallTag = Add(Get<VisualElement>("tags"), "wall-tag", "");
@@ -129,13 +129,22 @@ namespace Snowstar
         /// <summary>Nobody goes on talking across a cut.</summary>
         public void ClearBubbles() { foreach (Bubble b in bubbles) b.Left = 0; }
 
-        public void TickBubbles(Camera camera, float dt)
+
+        /// <summary>What the lower black bar of a scene says. Empty words fade out.</summary>
+        public void Caption(string title, string line)
+        {
+            if (title.Length > 0) { sceneTitle.text = title; sceneLine.text = line; }
+            sceneTitle.parent.EnableInClassList("open", title.Length > 0);
+        }
+
+        /// <summary>Nobody talks over a showcase.</summary>
+        public void TickBubbles(Camera camera, float dt, bool visible)
         {
             foreach (Bubble b in bubbles)
             {
                 b.Left -= dt;
                 Vector3 seen = b.Left > 0 && b.Who != null ? camera.WorldToViewportPoint(b.Who.position + Vector3.up * 1.25f) : Vector3.back;
-                bool on = seen.z > 0.5f && seen.z < 26 && seen.x > 0 && seen.x < 1 && seen.y > 0 && seen.y < 1;
+                bool on = visible && seen.z > 0.5f && seen.z < 26 && seen.x > 0 && seen.x < 1 && seen.y > 0 && seen.y < 1;
                 b.Text.EnableInClassList("on", on);
                 if (!on) continue;
                 b.Text.style.left = Length.Percent(seen.x * 100);

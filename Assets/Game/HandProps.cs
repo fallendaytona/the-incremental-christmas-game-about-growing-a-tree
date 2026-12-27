@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Snowstar.Core;
 
 namespace Snowstar
 {
     /// <summary>Short performances of the hands: one per upgrade, some for a good deposit and a few to pass the time.</summary>
-    public enum Act { None, Boots, Tighten, Thermos, Accounting, Grabber, Snowball, Whistle, Espresso, Sticky, Extinguish, Steer, Card, Coins, Alarm, Stamp, Strike, ThumbsUp, FistPump, Clap, Brush, Rub, Warm, Wiggle }
+    public enum Act { None, Boots, Tighten, Thermos, Accounting, Grabber, Snowball, Whistle, Espresso, Sticky, Extinguish, Steer, Card, Coins, Alarm, Stamp, Strike, ThumbsUp, FistPump, Clap, Brush, Guns, Kiss, Rub, Warm, Wiggle }
 
     /// <summary>Plays the hand performances with the things they need. All positions are relative to the eyes.</summary>
     public class HandProps
@@ -31,15 +32,35 @@ namespace Snowstar
         public Action<Vector3> Crumbs;
         /// <summary>White cloud blown out of a nozzle near the eyes.</summary>
         public Action<Vector3> Spray;
+        /// <summary>A blow that shakes the view, 0 to 1.</summary>
+        public Action<float> Jolt;
+        /// <summary>The look that a piece of equipment has right now.</summary>
+        public Func<Upgrade, int> TierOf;
+        /// <summary>How high the performance lifts the player off the ground, in metres, and how hard the boots work, 0 to 1.</summary>
+        public float Rise { get; private set; }
+        public float Thrust { get; private set; }
+        /// <summary>How much of the way the boots are held out level in the air, with room for the flames below them.</summary>
+        public float Aloft { get; private set; }
+        /// <summary>Moves the whole performance, to keep it clear of the black bars of a scene.</summary>
+        public Vector3 Offset;
+        /// <summary>What the hands show, for as long as it is shown.</summary>
+        public Transform Model { get; private set; }
 
         Glove left, right;
+        Transform view;
+        ParticleSystem sparks, steam;
+        /// <summary>For each upgrade the tier that its models were built for, the models, and the piece with the moving parts.</summary>
+        readonly int[] built = new int[GameState.UpgradeCount];
+        readonly List<Transform>[] owned = new List<Transform>[GameState.UpgradeCount];
+        readonly Gadget[] gadgets = new Gadget[GameState.UpgradeCount];
+        Transform strand;
+        int tier;
         Transform thermos, cup, calculator, strip, bigKey, whistle, snowball;
         Transform sticky, tape, extinguisher, wheel, card, cashBox, coin, clock, form, mark, stamp, clipboard, strikes, pen;
-        Transform[] things;
         float time, before, tapped, stripLength;
         Spring stripSpring, ballSquash, turning;
 
-        static readonly float[] Seconds = { 0, 1.9f, 1.95f, 2, 2.15f, 1.7f, 2.2f, 1.8f, 2, 2.1f, 2, 2.1f, 1.7f, 2, 2, 2.1f, 2.1f, 1.15f, 1.2f, 1.25f, 1.15f, 2, 2.3f, 1.5f };
+        static readonly float[] Seconds = { 0, 1.9f, 1.95f, 2, 2.15f, 1.7f, 2.2f, 1.8f, 2, 2.1f, 2, 2.1f, 1.7f, 2, 2, 2.1f, 2.1f, 1.15f, 1.2f, 1.25f, 1.15f, 1.3f, 1.2f, 2, 2.3f, 1.5f };
 
         static Quaternion Q(float pitch, float yaw, float roll) { return Quaternion.Euler(pitch, yaw, roll); }
 
@@ -48,50 +69,167 @@ namespace Snowstar
             return new Key { T = t, Pose = new HandPose(new Vector3(x, y, z), turn, fingers, thumb, index, spread) };
         }
 
-        public void Build(Transform view, Glove leftGlove, Glove rightGlove)
+        public void Build(Transform eyes, Glove leftGlove, Glove rightGlove)
         {
+            view = eyes;
             left = leftGlove;
             right = rightGlove;
-            // Held upright in a fist: the top points to the side of the thumb.
-            Quaternion upright = Q(0, 0, 90);
-            thermos = Held("Thermos", Thermos(), right, new Vector3(0.02f, -0.046f, 0.08f), upright);
-            cup = Held("Espresso", Espresso(), right, new Vector3(-0.034f, -0.05f, 0.1f), upright);
-            cup.localScale = Vector3.one * 1.4f;
-            whistle = Held("Whistle", Whistle(), right, new Vector3(-0.056f, -0.034f, 0.108f), Q(0, 0, 90));
-            whistle.localScale = Vector3.one * 1.45f;
-            calculator = Held("Calculator", Calculator(), left, new Vector3(0, -0.038f, 0.085f), Q(0, 0, 180));
-            strip = Kit.Make("Paper strip", Strip(), calculator, new Vector3(0, 0.014f, 0.066f));
-            bigKey = Kit.Make("Big key", new MeshBuilder().Box(Vector3.zero, new Vector3(0.026f, 0.014f, 0.017f), Paint.Light(0xE8662A, 0.8f), 0.004f).Build("Big key"), calculator, new Vector3(0.022f, 0.016f, -0.052f));
-            snowball = Kit.Make("Tiny snowball", new MeshBuilder().Ball(Vector3.zero, 0.05f, Paint.Snow(), 4, 0.05f, 3).Build("Tiny snowball"), view);
-            BuildLater(view);
-            things = new[] { thermos, cup, whistle, calculator, snowball, sticky, tape, extinguisher, wheel, card, cashBox, coin, clock, form, stamp, clipboard, pen };
+            sparks = Kit.Particles("Gear sparks", view, Kit.Glow, 160, 0.5f, 0.6f);
+            steam = Kit.Particles("Gear steam", view, Kit.Soft, 160, -0.05f, 2.2f);
+            for (int i = 0; i < owned.Length; i++) { owned[i] = new List<Transform>(); built[i] = -1; }
             Stop();
         }
 
-        static Transform Held(string name, Mesh mesh, Glove hand, Vector3 at, Quaternion turn)
+        /// <summary>Held upright in a fist: the top points to the side of the thumb.</summary>
+        static readonly Quaternion Upright = Q(0, 0, 90);
+
+        /// <summary>Makes sure that the things of an upgrade are there and look like its current tier. Nothing is built before it is needed.</summary>
+        void Equip(Upgrade u)
         {
-            Transform t = Kit.Make(name, mesh, hand.Root, at);
+            int i = (int)u;
+            tier = Mathf.Min(TierOf(u), GearModels.Highest(u));
+            if (built[i] == tier) return;
+            built[i] = tier;
+            foreach (Transform old in owned[i]) UnityEngine.Object.Destroy(old.gameObject);
+            owned[i].Clear();
+            gadgets[i] = null;
+            bool plain = tier == 0;
+            switch (u)
+            {
+                case Upgrade.Cold: thermos = plain ? Held(u, "Thermos", Thermos, right, new Vector3(0.02f, -0.046f, 0.08f), Upright) : Goods(u, 0.19f + 0.007f * tier, right, new Vector3(0.02f, -0.05f, 0.08f), Upright, new Vector3(0, 0.46f, 0)); break;
+                case Upgrade.Stamina:
+                    cup = plain ? Held(u, "Espresso", Espresso, right, new Vector3(-0.034f, -0.05f, 0.1f), Upright) : Goods(u, 0.155f, right, new Vector3(0, -0.055f, 0.09f), Upright, new Vector3(0, 0.36f, 0));
+                    if (plain) cup.localScale = Vector3.one * 1.4f;
+                    break;
+                case Upgrade.Gnomes: whistle = Held(u, "Whistle", Whistle, right, new Vector3(-0.056f, -0.034f, 0.108f), Upright); whistle.localScale = Vector3.one * 1.45f; break;
+                case Upgrade.Yield:
+                    if (!plain) { calculator = Goods(u, tier == 8 ? 0.155f : 0.17f, left, new Vector3(0, -0.038f, 0.085f), FromPalm, new Vector3(0, 0.45f, tier == 8 ? 0.1f : 0)); break; }
+                    calculator = Held(u, "Calculator", Calculator, left, new Vector3(0, -0.038f, 0.085f), OnPalm);
+                    strip = Kit.Make("Paper strip", Strip(), calculator, new Vector3(0, 0.014f, 0.066f));
+                    bigKey = Kit.Make("Big key", new MeshBuilder().Box(Vector3.zero, new Vector3(0.026f, 0.014f, 0.017f), Paint.Light(0xE8662A, 0.8f), 0.004f).Build("Big key"), calculator, new Vector3(0.022f, 0.016f, -0.052f));
+                    break;
+                case Upgrade.StartSize: snowball = Own(u, GearModels.Snowball(tier, view)); break;
+                case Upgrade.Rolling:
+                    sticky = Goods(u, 0.2f, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero);
+                    tape = Held(u, "Sticky tape", Tape, right, new Vector3(0, -0.032f, 0.12f), Quaternion.identity);
+                    strand = Own(u, Kit.Make("Strand", tier == 3 ? Chain() : Glue(), view));
+                    break;
+                case Upgrade.FireSafety: extinguisher = Goods(u, 0.34f, right, new Vector3(0, -0.046f, 0.08f), Upright * Q(0, 90, 0), new Vector3(0, plain ? 0.8f : 0.83f, 0)); break;
+                case Upgrade.Steering:
+                    wheel = Own(u, Kit.Group("Wheel", view));
+                    wheel.localScale = Vector3.one * 0.42f;
+                    if (plain) { Follow(u, GearModels.Make(u, 0, wheel)); break; }
+                    // Laid into the same place as the plain rim, which is tilted and 0.4 above its foot.
+                    Transform rim = Kit.Group("Rim", wheel, new Vector3(0, 0.4f, 0));
+                    rim.localRotation = Q(-62, 0, 0) * Quaternion.LookRotation(Vector3.down, Vector3.forward);
+                    Follow(u, GearModels.Wheel(0.38f, rim));
+                    break;
+                case Upgrade.ShuttleCard: card = Goods(u, 0.165f, left, new Vector3(0, -0.04f, 0.165f), FromPalm, new Vector3(0, 0.4f, 0)); break;
+                case Upgrade.PettyCash:
+                    cashBox = Goods(u, 0.27f - 0.015f * tier, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero);
+                    coin = Own(u, Kit.Make("Coin", new MeshBuilder().Cylinder(V(0, -0.0025f, 0), 0.02f, 0.02f, 0.005f, Paint.Steel(0xE0B050), 24, null, 0.0015f).Build("Coin"), view));
+                    break;
+                case Upgrade.JustInTime: clock = Goods(u, 0.2f, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero); break;
+                case Upgrade.Zoning:
+                    form = Held(u, "Form", Form, left, new Vector3(0, -0.034f, 0.11f), OnPalm);
+                    mark = Kit.Make("Approval", Mark(), form, new Vector3(0.012f, 0.0035f, -0.02f));
+                    mark.localRotation = Q(0, 16, 0);
+                    if (plain) { stamp = Held(u, "Stamp", StampModel, right, new Vector3(0, -0.046f, 0.08f), Upright); break; }
+                    stamp = Own(u, GearModels.HandStamp(right.Root));
+                    stamp.localPosition = new Vector3(0, -0.046f, 0.08f);
+                    stamp.localRotation = Upright;
+                    break;
+                case Upgrade.GnomeManagement:
+                    clipboard = Goods(u, 0.25f, left, new Vector3(0, -0.034f, 0.11f), FromPalm, new Vector3(0, 0.46f, 0));
+                    strikes = Kit.Make("Red pen", new MeshBuilder().Box(V(0, 0, 0), V(0.42f, 0.022f, 0.006f), Paint.Plain(Red, 0.6f), 0.002f).Build("Red pen"), clipboard);
+                    pen = Held(u, "Pen", Pen, right, new Vector3(-0.012f, -0.05f, 0.135f), Upright);
+                    break;
+            }
+        }
+
+        Transform Own(Upgrade u, Transform t) { owned[(int)u].Add(t); return t; }
+        Transform Own(Upgrade u, Gadget g) { gadgets[(int)u] = g; return Own(u, g.Root); }
+        void Follow(Upgrade u, Gadget g) { gadgets[(int)u] = g; }
+
+        Transform Held(Upgrade u, string name, Func<Mesh> mesh, Glove hand, Vector3 at, Quaternion turn)
+        {
+            Transform t = Own(u, Kit.Make(name, mesh(), hand.Root, at));
             t.localRotation = turn;
             return t;
         }
 
-        public void Start(Act act)
+        /// <summary>The order sheet's model in a hand. Grip is the point of the model that lies at the given place.</summary>
+        Transform Goods(Upgrade u, float size, Glove hand, Vector3 at, Quaternion turn, Vector3 grip)
+        {
+            Transform t = Own(u, GearModels.Make(u, tier, hand.Root));
+            t.localPosition = at - turn * grip * size;
+            t.localRotation = turn;
+            t.localScale = Vector3.one * size;
+            return t;
+        }
+
+        /// <summary>Starts a performance, on request in the middle of it, when the thing is already in the hand.</summary>
+        public void Start(Act act, float from = 0)
         {
             Stop();
             Now = act;
-            time = 0;
+            time = before = from;
             stripLength = tapped = 0;
             stripSpring = ballSquash = turning = new Spring();
+            tier = 0;
+            if (act == Act.None || act > Act.Strike) return;
+            Equip((Upgrade)(act - Act.Boots));
+            switch (act)
+            {
+                case Act.Thermos: Model = thermos; break;
+                case Act.Accounting: Model = calculator; break;
+                case Act.Snowball: Model = snowball; break;
+                case Act.Espresso: Model = cup; break;
+                case Act.Sticky: Model = sticky; break;
+                case Act.Extinguish: Model = extinguisher; break;
+                case Act.Steer: Model = wheel; break;
+                case Act.Card: Model = card; break;
+                case Act.Coins: Model = cashBox; break;
+                case Act.Alarm: Model = clock; break;
+                case Act.Stamp: Model = stamp; break;
+                case Act.Strike: Model = clipboard; break;
+            }
         }
 
         public void Stop()
         {
             Now = Act.None;
+            Model = null;
             UsesLeft = UsesRight = false;
             Nod = Vector3.zero;
-            Wide = Shiver = Kick[0] = Kick[1] = 0;
-            foreach (Transform t in things) t.gameObject.SetActive(false);
+            Wide = Shiver = Rise = Thrust = Aloft = Kick[0] = Kick[1] = 0;
+            foreach (List<Transform> things in owned) foreach (Transform t in things) t.gameObject.SetActive(false);
         }
+
+        /// <summary>Forgets what is in the air.</summary>
+        public void Clear() { sparks.Clear(); steam.Clear(); }
+
+        // ---- Effects near the hands. Positions and directions are relative to the eyes. ----
+
+        static readonly Color Warm = new Color(1, 0.62f, 0.2f), Cold = new Color(0.45f, 0.85f, 1), Violet = new Color(0.7f, 0.55f, 1), White = new Color(0.92f, 0.96f, 1);
+
+        public void Sparks(Vector3 at, int count, float force, Color colour)
+        {
+            sparks.Burst(count, view.TransformPoint(at), 0.015f, view.rotation * new Vector3(0, 0.5f, -0.05f) * force, force * 0.75f, 0.02f, 0.45f, colour);
+        }
+
+        public void Steam(Vector3 at, Vector3 way, int count, float size, float strength = 0.4f, bool cold = false)
+        {
+            steam.Burst(count, view.TransformPoint(at), 0.02f, view.rotation * way, way.magnitude * 0.28f, size, 0.7f, cold ? new Color(0.72f, 0.9f, 1, strength) : new Color(0.93f, 0.95f, 1, strength));
+        }
+
+        /// <summary>A point of the thing in the hands, seen from the eyes.</summary>
+        Vector3 On(Transform thing, float x, float y, float z) { return view.InverseTransformPoint(thing.TransformPoint(new Vector3(x, y, z))); }
+
+        void Work(float effort) { Gadget g = gadgets[Now - Act.Boots]; if (g != null) { g.Work = effort; g.Tick(time - before); } }
+
+        /// <summary>Seconds that the current performance takes. The later boots need time to come down again.</summary>
+        public float Length { get { return Seconds[(int)Now] + (Now == Act.Boots && tier > 0 ? 0.85f : 0); } }
 
         /// <summary>Whether the moment lies in the part of the performance that this frame covers.</summary>
         bool At(float moment) { return before < moment && time >= moment; }
@@ -113,17 +251,27 @@ namespace Snowstar
             if (Now == Act.None) return;
             before = time;
             time += dt;
-            float end = Seconds[(int)Now], t = time;
+            float end = Length, t = time;
             if (t >= end) { Stop(); return; }
             Key[] lk = null, rk = null;
             Nod = Vector3.zero;
-            Wide = Shiver = 0;
+            Wide = Shiver = Rise = Thrust = Aloft = 0;
             switch (Now)
             {
                 case Act.Boots: Boots(t); lk = rk = Balance; break;
                 case Act.Tighten: Tighten(t, ref lk, ref rk); break;
                 case Act.Thermos: Drink(t); rk = ThermosKeys; break;
                 case Act.Accounting: Count(t, dt); lk = HoldKeys; rk = TapKeys; break;
+                case Act.Guns:
+                    lk = rk = GunKeys;
+                    if (At(0.42f) || At(0.68f)) { Sound.Play("Click", 0.7f, 0.7f); Sound.Play("Pop", 0.3f, 1.5f); left.Press(4); right.Press(4); }
+                    Nod = new Vector3(-1.5f * (Hump(t, 0.4f, 0.55f) + Hump(t, 0.66f, 0.82f)), 0, 2.5f * Hump(t, 0.3f, 1.2f));
+                    break;
+                case Act.Kiss:
+                    rk = KissKeys;
+                    if (At(0.42f)) { Sound.Play("Pop", 0.5f, 1.7f); Breath(0.4f); }
+                    Nod = new Vector3(2 * Hump(t, 0.1f, 0.42f) - 3 * Hump(t, 0.4f, 0.8f), 0, 0);
+                    break;
                 case Act.Grabber: rk = GrabKeys; Nod = new Vector3(0, 2.5f * Hump(t, 0.3f, 1.3f), 0); break;
                 case Act.Snowball: Shape(t, dt); lk = CupKeys; rk = PressKeys; break;
                 case Act.Whistle: Blow(t); lk = PointKeys; rk = WhistleKeys; break;
@@ -168,8 +316,8 @@ namespace Snowstar
                 r = HandPose.Lerp(r, Glove.OnWheel(1, 0.38f * wheel.localScale.x).Within(rimAt, rimTurn), share);
                 return;
             }
-            if (UsesLeft) l = HandPose.Lerp(l, Fine(Sample(lk, t), t, -1).Mirror(), share);
-            if (UsesRight) r = HandPose.Lerp(r, Fine(Sample(rk, t), t, 1), share);
+            if (UsesLeft) l = HandPose.Lerp(l, Fine(Sample(lk, t), t, -1).Mirror().Moved(Offset), share);
+            if (UsesRight) r = HandPose.Lerp(r, Fine(Sample(rk, t), t, 1).Moved(Offset), share);
         }
 
         /// <summary>Small movements on top of the keys.</summary>
@@ -188,6 +336,10 @@ namespace Snowstar
             if (Now == Act.Warm) p.Fingers += Mathf.Sin(t * 11 + side) * 0.06f;
             if (Now == Act.Brush) p.At += p.Turn * new Vector3(0, 0, Mathf.Sin(t * 28.5f) * side * 0.03f * Kit.Part(t, 0.15f, 0.25f) * Kit.Part(t, 0.95f, 0.8f));
             if (Now == Act.Sticky && side > 0) p.Turn *= Q(0, 0, Mathf.Sin((t - 0.8f) * 30) * 24 * Kit.Part(t, 0.8f, 0.86f) * Kit.Part(t, 1.42f, 1.34f));
+            // Thicker machines have their keys further up.
+            if (Now == Act.Accounting && side > 0 && tier > 0) p.At += new Vector3(0, 0.75f, -0.5f) * (tier == 8 ? 0.03f : 0.011f);
+            // The rockets pull it out of the hand, nearly.
+            if (Now == Act.Alarm && side < 0 && tier > 0) p.At.y += 0.07f * Hump(t, 0.5f, 1.2f);
             if (Now == Act.Alarm && side < 0) p.At += new Vector3(Mathf.Sin(t * 95), Mathf.Cos(t * 83), 0) * 0.004f * Ringing(t);
             if (Now == Act.Extinguish && side < 0) p.Turn *= Q(Mathf.Sin(t * 9) * 5 * Blowing(t), Mathf.Sin(t * 6.5f) * 13 * Blowing(t), 0);
             return p;
@@ -198,7 +350,7 @@ namespace Snowstar
         static readonly Key[] Balance =
         {
             K(0, 0.34f, -0.25f, 0.42f, Q(-10, 10, -10), 0.5f), K(0.4f, 0.42f, -0.17f, 0.44f, Q(-5, 35, 5), 0.1f, 0, 0.05f, 1), K(0.72f, 0.36f, -0.29f, 0.42f, Q(8, 15, -15), 0.9f, 0.8f),
-            K(1.1f, 0.42f, -0.17f, 0.44f, Q(-5, 35, 5), 0.1f, 0, 0.05f, 1), K(1.45f, 0.35f, -0.29f, 0.42f, Q(8, 10, -20), 1, 0.9f), K(1.9f, 0.31f, -0.27f, 0.43f, Q(-12, -10, -25), 0.6f)
+            K(1.1f, 0.42f, -0.17f, 0.44f, Q(-5, 35, 5), 0.1f, 0, 0.05f, 1), K(1.45f, 0.35f, -0.29f, 0.42f, Q(8, 10, -20), 1, 0.9f), K(1.7f, 0.45f, -0.1f, 0.44f, Q(-20, 40, 10), 0.05f, 0, 0, 1.2f), K(2.2f, 0.45f, -0.13f, 0.44f, Q(-14, 40, 10), 0.05f, 0, 0, 1.2f), K(2.7f, 0.31f, -0.27f, 0.43f, Q(-12, -10, -25), 0.6f)
         };
 
         void Boots(float t)
@@ -212,6 +364,22 @@ namespace Snowstar
                 if (At((k == 0 ? 0.72f : 0) + 0.12f)) Sound.Play("Spring", 0.25f, 1.5f);
             }
             Nod = new Vector3(5 * Hump(t, 0, 1.6f), 0, 1.6f * (Hump(t, 0.05f, 0.7f) - Hump(t, 0.77f, 1.42f)));
+            if (tier == 0) return;
+            // Up in the air both are held out, to be seen at work.
+            float air = Kit.Smooth(Kit.Part(t, 1.44f, 1.6f)) * (1 - Kit.In(Kit.Part(t, 2.25f, 2.5f)));
+            for (int k = 0; k < 2; k++) Kick[k] = Mathf.Max(Kick[k], (0.99f + 0.03f * Mathf.Sin(t * 11 + k * 2)) * air);
+            Aloft = air;
+            // Both feet are down: springs throw the player up, rockets carry them.
+            Thrust = Mathf.Max(0.55f * (Hump(t, 0.2f, 0.62f) + Hump(t, 0.92f, 1.34f)), Kit.Part(t, 1.42f, 1.5f) * Kit.Part(t, 2.48f, 2.3f));
+            Rise = tier == 1 ? 0.34f * Mathf.Sin(Mathf.PI * Kit.Part(t, 1.44f, 1.94f)) + 0.2f * Mathf.Sin(Mathf.PI * Kit.Part(t, 1.94f, 2.3f)) + 0.08f * Mathf.Sin(Mathf.PI * Kit.Part(t, 2.3f, 2.54f))
+                : (0.2f + 0.16f * tier) * Kit.Smooth(Kit.Part(t, 1.44f, 1.85f)) * (1 - Kit.In(Kit.Part(t, 2.25f, 2.52f))) + 0.012f * Mathf.Sin(t * 31) * Thrust;
+            if (tier == 1 && (At(1.44f) || At(1.94f) || At(2.3f))) Sound.Play("Spring", 0.8f, 0.4f + time * 0.3f);
+            if (At(2.5f)) { Stomp(0); Stomp(1); }
+            if (tier > 1 && Thrust > 0.4f && Every(0.03f)) foreach (int s in new[] { -1, 1 }) Steam(new Vector3(s * 0.2f, -0.42f, 0.62f), new Vector3(s * 0.5f, -1.3f, 0.2f), tier - 1, 0.11f, 0.4f, tier == 3);
+            if (tier > 1 && (At(0.3f) || At(1.02f))) Sound.Play("Burst", 0.3f, 1.9f);
+            if (tier > 1 && At(1.46f)) { Sound.Play("Burst", 0.7f, 1.1f); Jolt(0.35f); }
+            if (tier > 1) { Wide = 4 * tier * Hump(t, 1.44f, 2.5f); Shiver = 0.35f * Thrust; }
+            Nod -= new Vector3(4 * Hump(t, 1.44f, 2.5f), 0, 0);
         }
 
         // ---- Compression Gloves ----
@@ -236,7 +404,17 @@ namespace Snowstar
                 return;
             }
             lk = rk = Knock;
-            if (At(1.6f)) { Sound.Play("Thud", 0.6f, 1.2f); left.Press(7); right.Press(7); Crumbs(new Vector3(0, -0.15f, 0.5f)); }
+            if (!At(1.6f)) return;
+            Sound.Play("Thud", 0.6f, 1.2f);
+            left.Press(7);
+            right.Press(7);
+            Crumbs(new Vector3(0, -0.15f, 0.5f));
+            if (tier < 2) return;
+            // Steel on steel.
+            Sound.Play("Metal", 0.5f + 0.1f * tier, 1.3f - 0.15f * tier);
+            Sparks(new Vector3(0, -0.13f, 0.48f), 8 + 9 * tier, 0.9f + 0.3f * tier, tier == 4 ? Cold : Warm);
+            Jolt(0.12f * tier);
+            if (tier > 2) foreach (int s in new[] { -1, 1 }) Steam(new Vector3(s * 0.19f, -0.13f, 0.4f), new Vector3(s * 0.9f, 0.7f, 0), 5 + tier * 2, 0.09f);
         }
 
         // One buffer for each hand, because both can be late at the same time.
@@ -269,6 +447,26 @@ namespace Snowstar
             if (At(1.5f)) Breath(1.6f);
             Nod = new Vector3(-5 * Hump(t, 0.7f, 1.5f), 0, 0);
             Shiver = 0.35f * Hump(t, 1.45f, 1.8f);
+            if (tier == 0) return;
+            Work(0.35f + 0.65f * Hump(t, 0.7f, 1.6f));
+            if (Every(0.06f) && t < 1.75f)
+            {
+                if (tier == 1) Steam(On(thermos, 0, 1.15f, 0), new Vector3(0, 0.3f, 0), 1, 0.05f, 0.25f);
+                else foreach (int s in new[] { -1, 1 }) Steam(On(thermos, s * 0.4f, tier == 2 ? 0.1f : 0.48f, 0), new Vector3(s * 0.1f, tier == 2 ? -0.35f : 0.35f, 0), 1, 0.07f, 0.4f, true);
+            }
+            if (At(1.5f)) for (int i = 0; i < tier; i++) Steam(new Vector3(0, -0.12f, 0.3f), new Vector3(0, -0.1f, 1.1f + 0.4f * i), 5, 0.11f + 0.03f * tier, 0.45f, tier > 1);
+            if (tier == 3 && At(1.5f)) { Sparks(On(thermos, 0, 0.5f, 0), 22, 0.9f, Cold); Sound.Play("Bell", 0.35f, 0.7f); }
+        }
+
+        float dripped;
+
+        /// <summary>True every so many seconds, for things that trickle.</summary>
+        bool Every(float seconds)
+        {
+            dripped += time - before;
+            if (dripped < seconds) return false;
+            dripped %= seconds;
+            return true;
         }
 
         // ---- Creative Accounting ----
@@ -294,12 +492,32 @@ namespace Snowstar
                 if (At(0.54f + i * 0.14f)) { Sound.Play("Click", 0.6f, 1.2f + i * 0.12f); Sound.Play("Paper", 0.2f, 1.8f); tapped = 1; stripLength += 0.16f; left.Press(1.2f); }
             if (At(1.23f)) { Sound.Play("Bell", 0.5f, 1.5f); Sound.Play("Switch", 0.7f, 0.9f); tapped = 1; stripLength = 1.7f; left.Press(4); }
             tapped = Mathf.MoveTowards(tapped, 0, dt * 7);
+            Nod = new Vector3(3.5f * Hump(t, 0.3f, 1.8f), 0, 0);
+            if (tier > 0) { Compute(t); return; }
             bigKey.localPosition = new Vector3(0.022f, 0.016f - 0.009f * tapped * (t > 1.1f ? 1 : 0), -0.052f);
             float length = Mathf.Max(0.02f, stripSpring.To(stripLength, 3.2f, 0.45f, dt));
             strip.localScale = new Vector3(1, 1, length);
             // The paper swings a little when it is printed.
             strip.localRotation = Q(-8 - stripSpring.Velocity * 6, Mathf.Sin(t * 7) * 3 * length, 0);
-            Nod = new Vector3(3.5f * Hump(t, 0.3f, 1.8f), 0, 0);
+        }
+
+        /// <summary>The big key wakes up whatever is inside the later machines.</summary>
+        void Compute(float t)
+        {
+            Work(Mathf.Max(0.3f * Hump(t, 0.5f, 1.1f), Kit.Part(t, 1.2f, 1.3f) * Kit.Part(t, 1.95f, 1.75f)));
+            if (tier == 3 || tier == 8) if (t > 1.2f && Every(0.05f)) Steam(tier == 3 ? On(calculator, -0.2f, 1.5f, 0) : On(calculator, 0.4f, 0.9f, 0), new Vector3(0, 0.8f, 0), 1, 0.07f, 0.45f);
+            if (!At(1.23f)) return;
+            Vector3 top = On(calculator, 0, 1, 0);
+            switch (tier)
+            {
+                case 2: Sound.Play("Rattle", 0.5f, 1.2f); Sparks(On(calculator, -0.36f, 0.7f, 0), 12, 0.7f, Warm); break;
+                case 3: Sound.Play("Burst", 0.4f, 1.7f); Steam(top, new Vector3(0, 1.2f, 0), 12, 0.12f); break;
+                case 4: Sound.Play("Rattle", 0.5f, 1.7f); Sound.Play("Wood", 0.5f, 1.6f); break;
+                case 5: Sound.Play("Burst", 0.25f, 2.4f); Sparks(top, 30, 1, Violet); break;
+                case 6: Sound.Play("Bell", 0.6f, 2); Sound.Play("Rattle", 0.6f, 1.4f); Sparks(top, 40, 1.5f, new Color(1, 0.8f, 0.25f)); Jolt(0.2f); break;
+                case 7: Sound.Play("Bell", 0.4f, 1.2f); Sparks(top, 16, 0.8f, Cold); break;
+                case 8: Sound.Play("Servo", 0.7f, 0.6f); Sound.Play("Burst", 0.3f, 1.4f); Sparks(On(calculator, 0, 1.2f, 0), 44, 1.4f, Cold); Jolt(0.35f); break;
+            }
         }
 
         // ---- Talent Grabber ----
@@ -314,12 +532,17 @@ namespace Snowstar
         public void Reach(out float length, out float open, out float roll)
         {
             float t = time;
-            length = 0.85f * (Kit.OutBack(Kit.Part(t, 0.38f, 0.56f), 1.2f) - Kit.Smooth(Kit.Part(t, 1.2f, 1.36f)));
+            length = (0.85f + 0.22f * tier) * (Kit.OutBack(Kit.Part(t, 0.38f, 0.56f), 1.2f) - Kit.Smooth(Kit.Part(t, 1.2f, 1.36f)));
             open = 0;
             for (int i = 0; i < 3; i++) open += Mathf.Sin(Mathf.PI * Kit.Part(t, 0.48f + i * 0.21f, 0.48f + (i + 1) * 0.21f));
             roll = 240 * Kit.Smooth(Kit.Part(t, 0.6f, 1.15f));
             if (At(0.38f)) Sound.Play("Spring", 0.7f, 0.9f);
-            for (int i = 0; i < 3; i++) if (At(0.48f + (i + 0.93f) * 0.21f)) Sound.Play("Metal", 0.35f, 1.5f + i * 0.1f);
+            for (int i = 0; i < 3; i++)
+                if (At(0.48f + (i + 0.93f) * 0.21f))
+                {
+                    Sound.Play("Metal", 0.35f + 0.1f * tier, (1.5f + i * 0.1f) / (1 + 0.2f * tier));
+                    if (tier > 0) Sparks(right.At + right.Turn * new Vector3(0, 0.07f, length), 7 * tier, 0.7f, tier == 2 ? Cold : Warm);
+                }
             if (At(1.34f)) { Sound.Play("Switch", 0.7f, 0.8f); right.Press(3); }
         }
 
@@ -375,6 +598,14 @@ namespace Snowstar
             snowball.localRotation = Q(t * 60, t * 220 + toss * 300, 0);
             float s = Mathf.Clamp(ballSquash.Value, -0.4f, 0.4f);
             snowball.localScale = new Vector3(1 - s * 0.5f, 1 + s, 1 - s * 0.5f) * size;
+            if (tier == 1) { snowball.localRotation = Q(0, t * 220 + toss * 360, 0); if (At(0.93f) || At(1.25f) || At(1.82f)) { Sound.Play("Burst", 0.15f, 2.6f); Steam(On(snowball, -0.025f, 0.07f, 0), new Vector3(-0.5f, 0.6f, 0), 6, 0.05f); } }
+            if (tier == 2)
+            {
+                // It keeps its horn up, and its eyes on the exit.
+                snowball.localRotation = Q(-14, 25 * Mathf.Sin(t * 5) + toss * 360, 0);
+                if (Every(0.045f)) Sparks(snowball.localPosition + new Vector3(0, 0.1f, 0), 1, 0.35f, Color.HSVToRGB(Mathf.Repeat(t * 0.9f, 1), 0.65f, 1));
+                if (At(1.5f)) { Sound.Play("Bell", 0.4f, 2.2f); for (int i = 0; i < 6; i++) Sparks(snowball.localPosition, 6, 0.9f, Color.HSVToRGB(i / 6f, 0.65f, 1)); }
+            }
             Nod = new Vector3(3 * Hump(t, 0.2f, 1.45f), 0, 0);
         }
 
@@ -417,6 +648,12 @@ namespace Snowstar
             Shiver = Kit.Part(t, 1.05f, 1.2f) * Kit.Part(t, 1.85f, 1.45f);
             Wide = 7 * Kit.OutBack(Kit.Part(t, 1.06f, 1.24f)) * Kit.Smooth(Kit.Part(t, 1.95f, 1.5f));
             Nod = new Vector3(-7 * Hump(t, 0.66f, 1.14f) + 2 * Hump(t, 1.3f, 1.5f), 0, 0);
+            if (tier == 0) return;
+            Work(Hump(t, 0.4f, 1.3f));
+            Wide *= 1 + 0.45f * tier;
+            // It comes out of both ears.
+            if (t > 1.08f && t < 1.62f && Every(0.03f)) foreach (int s in new[] { -1, 1 }) Steam(new Vector3(s * 0.5f, 0.06f, 0.44f), new Vector3(s * -1.1f, 0.5f, 0.25f) * (0.7f + 0.3f * tier), tier, 0.08f + 0.03f * tier, 0.5f);
+            if (At(1.08f)) { Sound.Play("Burst", 0.25f * tier, 2.1f); Sound.Play("Bell", 0.3f, 2.8f); }
         }
 
         // ---- The later upgrades: their goods from the order sheet, in the hands ----
@@ -424,34 +661,6 @@ namespace Snowstar
         /// <summary>From a model that stands on the ground and faces -Z to one that lies in the fingers of an open hand and faces out of the palm.</summary>
         static readonly Quaternion FromPalm = Quaternion.LookRotation(Vector3.up, Vector3.forward), OnPalm = Quaternion.Euler(0, 0, 180);
         static readonly Quaternion Tray = Q(-6, -20, 176), Open = Q(-40, -20, 176);
-
-        void BuildLater(Transform view)
-        {
-            sticky = Goods(Upgrade.Rolling, 0.2f, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero);
-            tape = Held("Sticky tape", Tape(), right, new Vector3(0, -0.032f, 0.12f), Quaternion.identity);
-            extinguisher = Goods(Upgrade.FireSafety, 0.34f, right, new Vector3(0, -0.046f, 0.08f), Q(0, 0, 90) * Q(0, 90, 0), new Vector3(0, 0.8f, 0));
-            wheel = Kit.Make("Wheel", Icons.Gear(Upgrade.Steering), view);
-            wheel.localScale = Vector3.one * 0.42f;
-            card = Goods(Upgrade.ShuttleCard, 0.165f, left, new Vector3(0, -0.04f, 0.165f), FromPalm, new Vector3(0, 0.4f, 0));
-            cashBox = Goods(Upgrade.PettyCash, 0.27f, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero);
-            coin = Kit.Make("Coin", new MeshBuilder().Cylinder(V(0, -0.0025f, 0), 0.02f, 0.02f, 0.005f, Paint.Steel(0xE0B050), 24, null, 0.0015f).Build("Coin"), view);
-            clock = Goods(Upgrade.JustInTime, 0.2f, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero);
-            form = Held("Form", Form(), left, new Vector3(0, -0.034f, 0.11f), OnPalm);
-            mark = Kit.Make("Approval", Mark(), form, new Vector3(0.012f, 0.0035f, -0.02f));
-            mark.localRotation = Q(0, 16, 0);
-            stamp = Held("Stamp", StampModel(), right, new Vector3(0, -0.046f, 0.08f), Q(0, 0, 90));
-            clipboard = Goods(Upgrade.GnomeManagement, 0.25f, left, new Vector3(0, -0.034f, 0.11f), FromPalm, new Vector3(0, 0.46f, 0));
-            strikes = Kit.Make("Red pen", new MeshBuilder().Box(V(0, 0, 0), V(0.42f, 0.022f, 0.006f), Paint.Plain(Red, 0.6f), 0.002f).Build("Red pen"), clipboard);
-            pen = Held("Pen", Pen(), right, new Vector3(-0.012f, -0.05f, 0.135f), Q(0, 0, 90));
-        }
-
-        /// <summary>The order sheet's model in a hand. Grip is the point of the model that lies at the given place.</summary>
-        static Transform Goods(Upgrade u, float size, Glove hand, Vector3 at, Quaternion turn, Vector3 grip)
-        {
-            Transform t = Held(u.ToString(), Icons.Gear(u), hand, at - turn * grip * size, turn);
-            t.localScale = Vector3.one * size;
-            return t;
-        }
 
         static readonly Key[] TrayKeys =
         {
@@ -476,6 +685,17 @@ namespace Snowstar
             for (int i = 0; i < 3; i++) if (At(0.86f + i * 0.21f)) Sound.Play("Paper", 0.35f, 1.9f);
             if (At(1.58f)) { Sound.Play("Spring", 0.4f, 1.6f); Crumbs(new Vector3(0.28f, -0.1f, 0.6f)); }
             Nod = new Vector3(2.5f * Hump(t, 0.2f, 0.8f), 3 * Hump(t, 0.7f, 1.5f), 0.8f * Mathf.Sin(t * 30) * shake);
+            // Glue draws a thread and a contract a chain, from the ball to whoever touched it.
+            bool tied = tier >= 2 && t > 0.6f && t < 1.58f;
+            strand.gameObject.SetActive(tied);
+            if (tier >= 2) tape.gameObject.SetActive(false);
+            if (tier == 3 && (At(0.64f) || At(1.0f) || At(1.3f))) Sound.Play("Rattle", 0.5f, 1.6f);
+            if (!tied) return;
+            Vector3 from = On(sticky, 0.1f, 0.62f, -0.2f), way = right.At + right.Turn * new Vector3(0, -0.03f, 0.09f) - from;
+            strand.localPosition = from;
+            strand.localRotation = Quaternion.LookRotation(way, Vector3.up);
+            float thin = tier == 3 ? 1 : Mathf.Clamp(0.16f / Mathf.Max(0.05f, way.magnitude), 0.85f, 1.3f);
+            strand.localScale = new Vector3(thin, thin, way.magnitude);
         }
 
         // Fire Safety Training: pull up, aim, blow, and push against the recoil.
@@ -501,11 +721,18 @@ namespace Snowstar
             if (Blowing(t) > 0.5f)
             {
                 sprayed += time - before;
-                for (; sprayed > 0.03f; sprayed -= 0.03f) Spray(left.At + left.Turn * new Vector3(0, -0.02f, 0.16f));
+                for (; sprayed > 0.03f; sprayed -= 0.03f) for (int i = 0; i <= tier; i++) Spray(left.At + left.Turn * new Vector3(0, -0.02f, 0.16f + 0.05f * i));
+            }
+            if (tier > 0)
+            {
+                Work(Kit.Part(t, 0.45f, 0.65f) * Kit.Part(t, 1.7f, 1.4f));
+                if (At(0.64f)) { Sound.Play("Burst", 0.5f, 1); Jolt(0.18f * tier); Wide = 0; }
+                Wide = 5 * tier * Hump(t, 0.62f, 1.4f);
+                if (tier == 2) for (int i = 0; i < 5; i++) if (At(0.5f + i * 0.2f)) Sound.Play("Bell", 0.3f, i % 2 == 0 ? 1.4f : 1.05f);
             }
             if (At(1.36f)) Sound.Play("Pop", 0.4f, 0.7f);
             if (At(1.6f)) Spray(left.At + left.Turn * new Vector3(0, -0.02f, 0.16f));
-            Shiver = 0.55f * Blowing(t);
+            Shiver = (0.55f + 0.2f * tier) * Blowing(t);
             Nod = new Vector3(-1.5f * Hump(t, 0.6f, 1.4f), -2 * Hump(t, 0.3f, 1.6f), 0);
         }
 
@@ -522,13 +749,17 @@ namespace Snowstar
             float angle = turning.To(vote, 3.2f, 0.4f, dt), up = Kit.OutBack(Kit.Part(t, 0, 0.32f), 1.2f) * (1 - Kit.In(Kit.Part(t, 1.82f, 2.08f)));
             Vector3 axis = new Vector3(0, 0.45f, -0.89f);
             rimTurn = Quaternion.AngleAxis(-angle, axis) * Quaternion.LookRotation(-axis, Vector3.up);
-            rimAt = new Vector3(angle * -0.0007f, Mathf.Lerp(-0.6f, -0.2f, up), 0.5f);
+            rimAt = new Vector3(angle * -0.0007f, Mathf.Lerp(-0.6f, -0.2f, up), 0.5f) + Offset;
             // The model's rim lies around its own tilted axis, 0.4 above its foot.
             Quaternion lies = Quaternion.AngleAxis(-angle, axis) * Quaternion.FromToRotation(Q(-62, 0, 0) * Vector3.up, axis);
             wheel.localRotation = lies;
             wheel.localPosition = rimAt - lies * new Vector3(0, 0.4f, 0) * wheel.localScale.x;
             Shiver = 0.25f * Kit.Part(t, 0.4f, 0.5f) * Kit.Part(t, 1.7f, 1.6f);
             Nod = new Vector3(0, 0, angle * 0.05f);
+            if (tier == 0) return;
+            Work(Kit.Part(t, 0.35f, 0.5f) * Kit.Part(t, 1.75f, 1.6f));
+            foreach (float at in new[] { 0.6f, 0.96f, 1.27f, 1.5f }) if (At(at)) { Sound.Play("Wood", 0.5f, 1.8f); Sound.Play("Click", 0.4f, 0.8f + at * 0.3f); }
+            if (At(1.72f)) Sparks(rimAt, 14, 0.7f, Warm);
         }
 
         // Shuttle Loyalty Card: one more star.
@@ -552,6 +783,9 @@ namespace Snowstar
             if (At(0.66f)) { Sound.Play("Click", 0.7f, 1); left.Press(3); }
             if (At(1.02f)) { Sound.Play("Switch", 0.9f, 1.1f); Sound.Play("Bell", 0.45f, 1.8f); left.Press(7); right.Press(3); }
             Nod = new Vector3(2.5f * Hump(t, 0.25f, 1.3f) + 1.2f * Hump(t, 0.98f, 1.2f), -1.5f * Hump(t, 0.2f, 1.4f), 0);
+            if (tier == 0) return;
+            Work(Hump(t, 0.9f, 1.5f));
+            if (At(1.02f)) { Sparks(On(card, 0, 0.42f, -0.05f), 34, 1.1f, new Color(1, 0.8f, 0.3f)); Sound.Play("Bell", 0.5f, 1.2f); }
         }
 
         // Petty Cash: rattle the box until one jumps out.
@@ -574,10 +808,14 @@ namespace Snowstar
             if (At(1.28f)) { Sound.Play("Pop", 0.5f, 0.8f); right.Press(5); }
             float fly = Kit.Part(t, 0.9f, 1.27f);
             coin.gameObject.SetActive(fly > 0 && fly < 1);
-            Vector3 from = new Vector3(-0.1f, -0.17f, 0.52f), to = right.At + right.Turn * new Vector3(0, -0.045f, 0.08f);
+            Vector3 from = new Vector3(-0.1f, -0.17f, 0.52f) + Offset, to = right.At + right.Turn * new Vector3(0, -0.045f, 0.08f);
             coin.localPosition = Vector3.Lerp(from, to, fly) + Vector3.up * 0.75f * fly * (1 - fly);
             coin.localRotation = Q(fly * 1300, 30, 20);
             Nod = new Vector3(2 * Hump(t, 0.25f, 0.9f) - 3.5f * Hump(t, 0.88f, 1.3f), 1.5f * Hump(t, 0.95f, 1.6f), 0);
+            if (tier == 0) return;
+            Work(Hump(t, 0.75f, 1.6f));
+            if (At(0.88f)) { Sound.Play("Bell", 0.5f, 1.7f); Sound.Play("Rattle", 0.3f * tier, 1.2f); Sparks(On(cashBox, 0, tier == 3 ? 0.4f : 0.8f, -0.2f), 10 + 14 * tier, 0.9f + 0.3f * tier, new Color(1, 0.78f, 0.25f)); }
+            if (tier == 3 && At(1.02f)) { Sparks(On(cashBox, 0, 0.4f, -0.3f), 40, 1.7f, new Color(1, 0.78f, 0.25f)); Jolt(0.2f); }
         }
 
         // Just-in-Time Objects: on time, and loud about it.
@@ -600,6 +838,10 @@ namespace Snowstar
             clock.localPosition = new Vector3(0, -0.03f - 0.012f * Mathf.Abs(Mathf.Sin(t * 35)) * on, 0.085f);
             Shiver = 0.5f * on;
             Nod = new Vector3(-2 * Hump(t, 0.45f, 0.8f) + 2.2f * Hump(t, 1.18f, 1.5f), 0, 0);
+            if (tier == 0) return;
+            Work(on);
+            if (At(0.52f)) Sound.Play("Burst", 0.45f, 1.3f);
+            if (on > 0.5f && Every(0.03f)) foreach (int s in new[] { -1, 1 }) Steam(On(clock, s * 0.46f, 0.1f, 0.04f), new Vector3(0, -0.8f, 0), 1, 0.07f, 0.35f);
         }
 
         // Zoning Exemption: approved before anybody reads it.
@@ -622,6 +864,11 @@ namespace Snowstar
             if (At(0.82f)) { Sound.Play("Slam", 0.55f, 1.4f); Sound.Play("Wood", 0.7f, 0.8f); left.Press(10); right.Press(5); }
             if (At(1.55f)) Breath(0.8f);
             Nod = new Vector3(-2 * Hump(t, 0.5f, 0.8f) + 4 * Hump(t, 0.78f, 1.1f) + 1.5f * Hump(t, 1.4f, 1.8f), 0, 0);
+            if (tier == 0) return;
+            // Once it has started, it does not stop at one.
+            Work(Kit.Part(t, 0.8f, 0.84f) * Kit.Part(t, 1.12f, 1.05f));
+            for (int i = 1; i < 5; i++) if (At(0.82f + i * 0.062f)) { Sound.Play("Slam", 0.35f, 1.7f + i * 0.1f); left.Press(6); }
+            if (At(0.82f)) { Jolt(0.25f); foreach (int s in new[] { -1, 1 }) Steam(On(stamp, s * 0.036f, 0, 0), new Vector3(s * 0.8f, 0.5f, 0), 6, 0.07f); }
         }
 
         // Gnome Management: rest and pay are the last two lines on the list. Not any more.
@@ -640,15 +887,31 @@ namespace Snowstar
             float drawn = Kit.Smooth(Kit.Part(t, 0.88f, 1.02f));
             strikes.gameObject.SetActive(drawn > 0);
             strikes.localScale = new Vector3(Mathf.Max(0.01f, drawn), 1, 1);
-            strikes.localPosition = new Vector3(0.04f - 0.21f * (1 - drawn), 0.33f, -0.075f);
+            // The pen hits the paper wherever the later boards have left some.
+            strikes.localPosition = new Vector3(0.04f - 0.21f * (1 - drawn), tier == 2 ? 0.075f : 0.33f, tier == 3 ? -0.1f : -0.075f);
             if (At(0.16f)) Sound.Play("Wood", 0.4f, 1.3f);
             if (At(0.62f) || At(0.72f)) { Sound.Play("Click", 0.5f, 1.3f); left.Press(2); }
             if (At(0.88f)) { Sound.Play("Paper", 0.8f, 1.8f); left.Press(3); }
             if (At(1.34f) || At(1.54f)) Sound.Play("Click", 0.6f, 0.9f);
             Nod = new Vector3(3 * Hump(t, 0.3f, 1.15f) + 1.2f * (Hump(t, 1.3f, 1.44f) + Hump(t, 1.5f, 1.64f)), 0, 0);
+            if (tier == 0) return;
+            Work(Hump(t, 0.9f, 1.7f));
+            if (At(1.04f)) { Sound.Play("Bell", 0.25f + 0.1f * tier, 1.8f - 0.2f * tier); Sparks(On(clipboard, 0, 0.8f, -0.1f), 9 * tier, 0.8f, tier == 2 ? new Color(0.4f, 1, 0.6f) : Warm); }
         }
 
         // ---- Celebrations and fidgets ----
+
+        static readonly Key[] GunKeys =
+        {
+            K(0, 0.27f, -0.3f, 0.42f, Q(-10, -20, -40), 0.7f), K(0.18f, 0.19f, -0.27f, 0.38f, Q(-34, -10, -78), 1, -0.7f, 0.3f), K(0.42f, 0.17f, -0.15f, 0.55f, Q(-7, -10, -84), 1, -0.7f, 0), K(0.5f, 0.17f, -0.115f, 0.49f, Q(-26, -10, -84), 1, 0.3f, 0),
+            K(0.68f, 0.18f, -0.15f, 0.56f, Q(-5, -12, -84), 1, -0.7f, 0), K(0.76f, 0.18f, -0.11f, 0.5f, Q(-28, -12, -84), 1, 0.3f, 0), K(1, 0.2f, -0.17f, 0.48f, Q(-10, -12, -80), 1, -0.6f, 0), K(1.3f, 0.28f, -0.27f, 0.43f, Q(-12, -10, -30), 0.5f)
+        };
+        // The cook is satisfied. The cook is also the only guest.
+        static readonly Key[] KissKeys =
+        {
+            K(0, 0.25f, -0.3f, 0.42f, Q(-10, -30, -40), 0.5f), K(0.28f, 0.05f, -0.145f, 0.24f, Q(-78, -30, -30), 0.72f, 0.75f, 0.6f, 0), K(0.42f, 0.045f, -0.13f, 0.225f, Q(-80, -30, -30), 0.78f, 0.8f, 0.68f, 0), K(0.62f, 0.2f, -0.02f, 0.5f, Q(-52, 14, 10), 0, -0.2f, -1, 1.3f),
+            K(0.85f, 0.2f, -0.04f, 0.5f, Q(-48, 14, 10), 0.06f, -0.1f, -1, 1.2f), K(1.2f, 0.28f, -0.27f, 0.43f, Q(-12, -10, -30), 0.4f)
+        };
 
         static readonly Key[] BrushKeys =
         {
@@ -738,6 +1001,28 @@ namespace Snowstar
             return m.Build("Sticky tape");
         }
 
+        /// <summary>A thread of glue, one metre long along Z and thinner in the middle.</summary>
+        static Mesh Glue()
+        {
+            var p = new Vector2[11];
+            for (int i = 0; i < 11; i++) { float t = i / 10f; p[i] = P(0.006f + 0.026f * Mathf.Pow(Mathf.Abs(t * 2 - 1), 2.5f), t); }
+            return new MeshBuilder().Lathe(Vector3.zero, p, Paint.Plain(0xF0C23A, 0.95f), 12, Q(90, 0, 0)).Build("Glue");
+        }
+
+        /// <summary>The same as a chain.</summary>
+        static Mesh Chain()
+        {
+            var m = new MeshBuilder();
+            const int links = 13;
+            for (int i = 0; i < links; i++)
+            {
+                var link = new Vector3[11];
+                for (int k = 0; k < 11; k++) { float a = k * Mathf.PI / 5; Vector3 flat = V(Mathf.Cos(a) * 0.011f, 0, Mathf.Sin(a) * 0.62f / links); link[k] = V(0, 0, (i + 0.5f) / links) + Q(0, 0, i % 2 * 90) * flat; }
+                m.Tube(link, 0.0032f, 0.0032f, Paint.Steel(0xC9CFD9), 6, 1);
+            }
+            return m.Build("Chain");
+        }
+
         static Mesh Form()
         {
             var m = new MeshBuilder();
@@ -800,13 +1085,15 @@ namespace Snowstar
         }
     }
 
-    /// <summary>The Talent Grabber: a striped telescopic arm with three jaws. It shoots out from a small launcher.</summary>
+    /// <summary>The Talent Grabber: a striped telescopic arm with jaws. It shoots out from a small launcher. Each tier is a heavier machine.</summary>
     public class Claw
     {
         const int Tubes = 4;
 
         readonly Transform root, head;
-        readonly Transform[] tubes = new Transform[Tubes], jaws = new Transform[3];
+        readonly Transform[] tubes = new Transform[Tubes], jaws;
+        readonly Gadget gadget;
+        readonly float big;
         Vector3 target;
         float time = 9;
         bool landed;
@@ -815,31 +1102,105 @@ namespace Snowstar
 
         public bool Busy { get { return time < Out + Hold + Back; } }
         public Vector3 Target { get { return target; } }
+        public readonly int Tier;
 
-        public Claw(Transform parent)
+        static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
+        static Vector2 P(float r, float y) { return new Vector2(r, y); }
+
+        public Claw(Transform parent, int tier = 0)
         {
-            Paint red = Paint.Enamel(0xB3262E), cream = Paint.Enamel(0xE7D9B8), steel = Paint.Steel(), dark = Paint.Plain(0x23252C, 0.5f);
+            Tier = Mathf.Min(tier, GearModels.Highest(Upgrade.Magnet));
+            big = 1 + 0.16f * Tier;
+            Paint red = Paint.Enamel(0xB3262E), cream = Paint.Enamel(0xE7D9B8), steel = Paint.Steel(), dark = Paint.Plain(0x23252C, 0.5f), gold = Paint.Enamel(0xD9A441), white = Paint.Enamel(0xF1EDE2), glow = Paint.Light(0x5FE0FF, 2.6f);
             Quaternion alongZ = Quaternion.Euler(90, 0, 0);
+            gadget = new Gadget("Talent grabber", parent);
+            root = gadget.Root;
             var m = new MeshBuilder();
-            m.Box(new Vector3(0, 0, -0.045f), new Vector3(0.05f, 0.036f, 0.1f), Paint.Enamel(0x1E6B66), 0.01f);
-            m.Cylinder(new Vector3(0, 0, -0.01f), 0.022f, 0.02f, 0.022f, Paint.Enamel(0xD9A441), 18, alongZ);
-            root = Kit.Make("Talent grabber", m.Build("Grabber launcher"), parent);
+            if (Tier == 0)
+            {
+                m.Box(V(0, 0, -0.045f), V(0.05f, 0.036f, 0.1f), Paint.Enamel(0x1E6B66), 0.01f);
+                m.Cylinder(V(0, 0, -0.01f), 0.022f, 0.02f, 0.022f, gold, 18, alongZ);
+            }
+            else if (Tier == 1)
+            {
+                // A winch with a motor, and a lamp for talent that hides.
+                m.Box(V(0, 0.004f, -0.055f), V(0.058f, 0.044f, 0.125f), Paint.Enamel(0xD9772B), 0.012f);
+                m.Cylinder(V(0, 0, -0.012f), 0.027f, 0.024f, 0.028f, dark, 20, alongZ);
+                for (int i = 0; i < 4; i++) m.Box(V(0, 0.0272f, -0.105f + i * 0.02f), V(0.042f, 0.0022f, 0.0085f), i % 2 == 0 ? dark : Paint.Enamel(0xF0B62E), 0, Quaternion.Euler(0, 32, 0));
+                foreach (int s in new[] { -1, 1 }) m.Box(V(s * 0.029f, 0.036f, -0.045f), V(0.006f, 0.05f, 0.036f), steel, 0.003f);
+                m.Lathe(V(0.021f, 0.031f, 0), new[] { P(0, -0.014f), P(0.009f, -0.012f), P(0.0135f, 0.006f), P(0.0115f, 0.008f), P(0, 0.004f) }, dark, 16, alongZ).Ball(V(0.021f, 0.031f, 0.0055f), V(0.0105f, 0.0105f, 0.004f), Paint.Light(0xFFE3B0, 4), 2);
+            }
+            else
+            {
+                // The executive model: white, gold, and with a field of its own.
+                m.Box(V(0, 0.004f, -0.065f), V(0.064f, 0.05f, 0.15f), white, 0.019f);
+                m.Box(V(0, 0.004f, -0.065f), V(0.0665f, 0.009f, 0.142f), glow, 0.003f);
+                foreach (float z in new[] { -0.125f, -0.012f }) m.Lathe(V(0, 0.004f, z), new[] { P(0.026f, 0), P(0.0375f, 0.002f), P(0.0375f, 0.011f), P(0.026f, 0.013f) }, gold, 24, alongZ);
+                foreach (int s in new[] { -1, 1 }) m.Tube(new[] { V(s * 0.03f, 0.018f, -0.12f), V(s * 0.047f, 0.026f, -0.08f), V(s * 0.047f, 0.02f, -0.03f), V(s * 0.03f, 0.008f, -0.005f) }, 0.0055f, 0.0055f, Paint.Steel(0xC0713E), 8, 5);
+                m.Cylinder(V(0, 0.028f, -0.095f), 0.011f, 0.0095f, 0.006f, steel, 14).Ball(V(0, 0.036f, -0.095f), V(0.0085f, 0.0105f, 0.0085f), Paint.Light(0xFF5A3C, 3), 2);
+            }
+            gadget.Add(m.Build("Grabber launcher " + Tier));
+            if (Tier == 1)
+            {
+                m = new MeshBuilder();
+                m.Cylinder(V(-0.024f, 0, 0), 0.018f, 0.018f, 0.048f, steel, 20, Quaternion.Euler(0, 0, -90));
+                for (int i = 0; i < 6; i++) m.Lathe(V(-0.018f + i * 0.0072f, 0, 0), new[] { P(0.017f, -0.0034f), P(0.0215f, 0), P(0.017f, 0.0034f) }, Paint.Wool(0xB98B5A).Scaled(6), 16, Quaternion.Euler(0, 0, -90));
+                foreach (int s in new[] { -1, 1 }) for (int i = 0; i < 4; i++) m.Ball(V(s * 0.0245f, 0, 0) + Quaternion.Euler(i * 90, 0, 0) * V(0, 0.011f, 0), 0.0032f, dark, 1);
+                gadget.Add(m.Build("Winch"), V(0, 0.045f, -0.045f), Gadget.Spin(Vector3.right, 620));
+            }
+            if (Tier == 2)
+            {
+                m = new MeshBuilder();
+                m.Lathe(default, new[] { P(0.03f, -0.004f), P(0.034f, 0), P(0.03f, 0.004f), P(0.026f, 0), P(0.03f, -0.004f) }, glow, 26, alongZ);
+                for (int i = 0; i < 3; i++) m.Ball(Quaternion.Euler(0, 0, i * 120) * V(0, 0.034f, 0), 0.0055f, gold, 2);
+                gadget.Add(m.Build("Field ring"), V(0, 0.004f, 0.012f), Gadget.Spin(Vector3.forward, 420));
+            }
             for (int i = 0; i < Tubes; i++)
             {
                 m = new MeshBuilder();
-                float r = 0.0155f - i * 0.0026f;
-                for (int k = 0; k < 6; k++) m.Cylinder(new Vector3(0, 0, k / 6f), r, r, 1 / 6f, k % 2 == 0 ? red : cream, 14, alongZ, 0);
-                m.Cylinder(new Vector3(0, 0, 0.93f), r * 1.2f, r * 1.2f, 0.07f, steel, 14, alongZ, 0.001f);
-                tubes[i] = Kit.Make("Tube", m.Build("Grabber tube"), root);
+                float r = (0.0155f - i * 0.0026f) * (1 + 0.2f * Tier);
+                for (int k = 0; k < 6; k++) m.Cylinder(V(0, 0, k / 6f), r, r, 1 / 6f, Tier == 0 ? k % 2 == 0 ? red : cream : Tier == 1 ? k % 2 == 0 ? dark : Paint.Enamel(0xF0B62E) : k % 3 == 1 ? glow : white, 14, alongZ, 0);
+                m.Cylinder(V(0, 0, 0.93f), r * 1.25f, r * 1.25f, 0.07f, Tier == 2 ? gold : steel, 14, alongZ, 0.001f);
+                tubes[i] = Kit.Make("Tube", m.Build("Grabber tube " + Tier), root);
             }
-            head = Kit.Make("Wrist", new MeshBuilder().Ball(Vector3.zero, new Vector3(0.019f, 0.019f, 0.016f), Paint.Enamel(0xD9A441), 2).Build("Grabber wrist"), root);
             m = new MeshBuilder();
-            m.Tube(new[] { Vector3.zero, new Vector3(0, 0.026f, 0.018f), new Vector3(0, 0.03f, 0.045f), new Vector3(0, 0.008f, 0.07f) }, 0.0075f, 0.005f, steel, 9, 4);
-            m.Ball(new Vector3(0, 0.008f, 0.07f), new Vector3(0.0085f, 0.006f, 0.0085f), dark, 2);
-            Mesh jaw = m.Build("Grabber jaw");
-            for (int i = 0; i < 3; i++) jaws[i] = Kit.Make("Jaw", jaw, head);
+            if (Tier == 0) m.Ball(Vector3.zero, V(0.019f, 0.019f, 0.016f), gold, 2);
+            if (Tier == 1)
+            {
+                m.Ball(Vector3.zero, V(0.025f, 0.025f, 0.019f), Paint.Enamel(0xD9772B), 3).Cylinder(V(0, 0, 0.002f), 0.0275f, 0.0275f, 0.008f, steel, 20, alongZ, 0.002f);
+                for (int i = 0; i < 6; i++) m.Ball(Quaternion.Euler(0, 0, i * 60 + 30) * V(0, 0.0275f, 0) + V(0, 0, 0.006f), 0.0036f, dark, 1);
+            }
+            if (Tier == 2)
+            {
+                m.Ball(Vector3.zero, V(0.028f, 0.028f, 0.021f), gold, 3);
+                // A horseshoe magnet, the only honest instrument in recruiting.
+                m.Tube(new[] { V(-0.021f, 0, 0.066f), V(-0.022f, 0, 0.04f), V(0, 0, 0.018f), V(0.022f, 0, 0.04f), V(0.021f, 0, 0.066f) }, 0.0098f, 0.0098f, Paint.Enamel(0xC22F38), 12, 6);
+                foreach (int s in new[] { -1, 1 }) m.Cylinder(V(s * 0.021f, 0, 0.064f), 0.0104f, 0.0104f, 0.018f, Paint.Steel(0xE4E8EE), 14, alongZ, 0.0015f);
+            }
+            head = Kit.Make("Wrist", m.Build("Grabber wrist " + Tier), root);
+            m = new MeshBuilder();
+            if (Tier == 0)
+            {
+                m.Tube(new[] { Vector3.zero, V(0, 0.026f, 0.018f), V(0, 0.03f, 0.045f), V(0, 0.008f, 0.07f) }, 0.0075f, 0.005f, steel, 9, 4);
+                m.Ball(V(0, 0.008f, 0.07f), V(0.0085f, 0.006f, 0.0085f), dark, 2);
+            }
+            else
+            {
+                Paint arm = Tier == 1 ? steel : white;
+                float s = Tier == 1 ? 1 : 1.28f;
+                m.Tube(new[] { Vector3.zero, V(0, 0.034f, 0.018f) * s, V(0, 0.041f, 0.05f) * s, V(0, 0.012f, 0.085f) * s }, 0.0095f * s, 0.0062f * s, arm, 11, 5);
+                m.Ball(V(0, 0.0375f, 0.034f) * s, 0.0112f * s, Tier == 1 ? Paint.Enamel(0xD9772B) : gold, 2);
+                // Rubber teeth, or soft gold fingertips.
+                if (Tier == 1) for (int i = 0; i < 3; i++) m.Box(V(0, 0.026f - i * 0.0085f, 0.066f + i * 0.0085f), V(0.0165f, 0.007f, 0.0085f), dark, 0.002f, Quaternion.Euler(42, 0, 0));
+                else m.Ball(V(0, 0.012f, 0.085f) * s, V(0.0105f, 0.0085f, 0.0115f), gold, 2).Ball(V(0, 0.0065f, 0.083f) * s, V(0.0075f, 0.005f, 0.0075f), glow, 2);
+            }
+            Mesh jaw = m.Build("Grabber jaw " + Tier);
+            jaws = new Transform[3 + Tier];
+            for (int i = 0; i < jaws.Length; i++) jaws[i] = Kit.Make("Jaw", jaw, head);
             root.gameObject.SetActive(false);
         }
+
+        public void Discard() { UnityEngine.Object.Destroy(root.gameObject); }
 
         public void Reset() { time = 9; root.gameObject.SetActive(false); }
 
@@ -849,14 +1210,19 @@ namespace Snowstar
         public float Tick(float dt, out float open)
         {
             time += dt;
-            if (!landed && time >= Out) { landed = true; Sound.Play("Metal", 0.35f, 1.6f, 0.12f); }
+            if (!landed && time >= Out) { landed = true; Sound.Play("Metal", 0.35f + 0.1f * Tier, 1.6f / big, 0.12f); }
             open = time < Out ? 1 : 1 - Kit.Out(Kit.Part(time, Out, Out + 0.05f));
+            Turn(dt, 1);
             return Kit.Out(Kit.Part(time, 0, Out)) - Kit.Smooth(Kit.Part(time, Out + Hold, Out + Hold + Back));
         }
+
+        /// <summary>Winch and magnet, 0 idle to 1 at full power.</summary>
+        public void Turn(float dt, float work) { gadget.Work = work; gadget.Tick(dt); }
 
         /// <summary>Shows the arm from a point in the parent's space along the turn's Z axis.</summary>
         public void Show(Vector3 from, Quaternion turn, float length, float open, float roll, float size)
         {
+            size *= big;
             root.gameObject.SetActive(true);
             root.localPosition = from;
             root.localRotation = turn;
@@ -864,12 +1230,19 @@ namespace Snowstar
             float each = Mathf.Max(0.004f, length / size / Tubes);
             for (int i = 0; i < Tubes; i++)
             {
-                tubes[i].localPosition = new Vector3(0, 0, i * each);
-                tubes[i].localScale = new Vector3(1, 1, each);
+                tubes[i].localPosition = V(0, 0, i * each);
+                tubes[i].localScale = V(1, 1, each);
             }
-            head.localPosition = new Vector3(0, 0, Tubes * each);
+            head.localPosition = V(0, 0, Tubes * each);
             head.localRotation = Quaternion.Euler(0, 0, roll);
-            for (int i = 0; i < 3; i++) jaws[i].localRotation = Quaternion.Euler(0, 0, i * 120) * Quaternion.Euler(-48 * open, 0, 0);
+            for (int i = 0; i < jaws.Length; i++) jaws[i].localRotation = Quaternion.Euler(0, 0, i * 360f / jaws.Length) * Quaternion.Euler(-48 * open, 0, 0);
+        }
+
+        /// <summary>Standing on its launcher, half out, for the order sheet and the showing.</summary>
+        public Gadget Display()
+        {
+            Show(V(-0.2f, 0.42f, 0), Quaternion.LookRotation(V(0.42f, 1, 0), Vector3.back), 0.55f, 0.45f, 20, 3.1f);
+            return gadget;
         }
 
         public void Hide() { root.gameObject.SetActive(false); }

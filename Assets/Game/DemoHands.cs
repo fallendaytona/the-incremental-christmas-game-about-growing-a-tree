@@ -6,14 +6,14 @@ using Snowstar.Core;
 
 namespace Snowstar
 {
-    /// <summary>Started with "-demo hands folder". Add "-part name" to film only one of the scenes; the others play only that way.</summary>
+    /// <summary>Started with "-demo hands folder". Add "-part name", or name it in SNOW_SCENES, to film only one of the scenes; the others play only that way.</summary>
     public static class DemoHands
     {
         public static IEnumerator Run(DebugTools t)
         {
             string[] args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, "-part");
-            string part = at < 0 ? "" : args[at + 1];
+            string part = at >= 0 ? args[at + 1] : DebugTools.Wanted.Length > 0 ? DebugTools.Wanted[0] : "";
             if (part == "" || part == "foot") yield return OnFoot(t);
             if (part == "acts" || part == "later") yield return Acts(t, part == "later");
             if (part == "" || part == "unfold") yield return Unfold(t);
@@ -26,6 +26,299 @@ namespace Snowstar
             if (part == "sale") yield return Sale(t);
             if (part == "cab") yield return Cab(t);
             if (part == "kick") yield return Kick(t);
+            if (part == "gear") yield return Gear(t);
+            if (part == "clothes") yield return Line(t, "clothes", Cupboard, 28);
+            if (part == "moves") yield return Moves(t);
+            if (part == "steer") yield return Steer(t);
+            if (part == "wardrobe") yield return Dressed(t);
+            if (part == "anywhere") yield return Anywhere(t);
+            if (part == "sheet") yield return Sheet(t);
+            if (part == "worn") yield return Work(t);
+        }
+
+        // ---- Line-ups in a studio, away from the village ----
+
+        /// <summary>Every tier of every upgrade in a row, one picture each.</summary>
+        static IEnumerator Gear(DebugTools t)
+        {
+            foreach (Upgrade u in Enum.GetValues(typeof(Upgrade)))
+            {
+                if (u == Upgrade.Gnomes) continue;
+                yield return Line(t, "g" + ((int)u).ToString("00") + u, studio =>
+                {
+                    int n = GearModels.Highest(u) + 1, wide = n > 5 ? 5 : n;
+                    for (int i = 0; i < n; i++)
+                    {
+                        Transform place = Kit.Group("Place", studio, new Vector3((i % wide - (wide - 1) / 2f) * 1.5f, n > 5 ? (i < wide ? 0.95f : -1.35f) : -0.3f, 0));
+                        place.localRotation = Quaternion.Euler(-8, 24, 0);
+                        Gadget g = GearModels.Make(u, i, place);
+                        g.Work = 0.8f;
+                        for (int k = 0; k < 40; k++) g.Tick(1 / 30f);
+                    }
+                }, GearModels.Highest(u) > 4 ? 28 : 5 + 5 * GearModels.Highest(u));
+            }
+        }
+
+        /// <summary>All mittens with all compression gloves on top, and all sleeves.</summary>
+        static void Cupboard(Transform studio)
+        {
+            for (int row = 0; row < 5; row++)
+                for (int i = 0; i < Wardrobe.Count(Core.Look.Mittens); i++)
+                {
+                    Transform place = Kit.Group("Place", studio, new Vector3((i - 3.5f) * 0.88f, 1.75f - row * 0.72f, 0));
+                    place.localScale = Vector3.one * 2.9f;
+                    place.localRotation = Quaternion.Euler(-74, 0, 0) * Quaternion.Euler(0, row % 2 * 14, row == 4 ? 30 : 0);
+                    var g = new Glove(place, 1);
+                    g.Dress(i, row);
+                    g.Snap(new HandPose(Vector3.zero, Quaternion.identity, new[] { 0.1f, 0.35f, 0.6f, 1, 0.15f }[row], new[] { 0, 0.3f, 0.5f, 0.9f, -0.4f }[row], -1, 0.6f));
+                }
+            for (int i = 0; i < Wardrobe.Count(Core.Look.Sleeves); i++)
+                foreach (bool fore in new[] { false, true })
+                {
+                    Transform place = Kit.Make("Sleeve", Clothes.Sleeve(i, fore), studio, new Vector3((i - 2.5f) * 1.2f - (fore ? 0 : 0.5f), -1.75f, 0));
+                    place.localScale = Vector3.one * 1.9f;
+                    place.localRotation = Quaternion.Euler(0, 90, 0);
+                }
+        }
+
+        static IEnumerator Line(DebugTools t, string name, Action<Transform> fill, float fov)
+        {
+            Transform studio = Kit.Group("Studio", null, new Vector3(0, -900, 0));
+            var camera = Kit.Group("Studio camera", studio, new Vector3(0, 0.2f, -9.4f)).gameObject.AddComponent<Camera>();
+            camera.depth = 10;
+            camera.fieldOfView = fov;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.07f, 0.09f, 0.16f);
+            foreach (var l in new[] { (new Vector3(-3, 4, -5), new Color(1, 0.9f, 0.78f), 60f), (new Vector3(5, 1, -4), new Color(0.6f, 0.78f, 1), 30f), (new Vector3(1, 3, 4), Color.white, 30f) })
+            {
+                var lamp = Kit.Group("Lamp", studio, l.Item1).gameObject.AddComponent<Light>();
+                lamp.range = 40;
+                lamp.color = l.Item2;
+                lamp.intensity = l.Item3;
+            }
+            fill(studio);
+            t.App.Hud.Show("hud", false);
+            yield return new WaitForSeconds(0.3f);
+            yield return t.Film(name, 0.04f, 1);
+            yield return null;
+            UnityEngine.Object.Destroy(studio.gameObject);
+            yield return null;
+        }
+
+        // ---- New moves ----
+
+        static void Do(DebugTools t, float yaw, float pitch, Func<App.Intent> what)
+        {
+            t.App.Autopilot = () => { t.App.Player.Face(yaw, pitch); return what(); };
+        }
+
+        /// <summary>Jumps standing and running, with the eyes ahead and down; crouching; kicks at nothing, something light, something heavy and the ball.</summary>
+        static IEnumerator Moves(DebugTools t)
+        {
+            GameState s = Ball(1);
+            s.BallX = 25;
+            foreach (int boots in new[] { 0, 10 })
+            {
+                s.Upgrades[(int)Upgrade.Speed] = boots;
+                Load(t, s);
+                foreach (int pitch in new[] { 8, 52 })
+                {
+                    bool once = true;
+                    Do(t, 180, pitch, () => { var w = new App.Intent { Jump = once, Move = pitch > 20 ? Vector2.up : Vector2.zero }; once = false; return w; });
+                    yield return t.Film("a" + boots + "-jump" + pitch, 1.4f, 2);
+                }
+            }
+            s.Upgrades[(int)Upgrade.Speed] = 0;
+            Load(t, s);
+            Do(t, 180, 14, () => new App.Intent { Crouch = true, Move = Vector2.up });
+            yield return t.Film("b-creep", 2, 4);
+            Do(t, 180, 60, () => new App.Intent { Crouch = true, Move = Vector2.up });
+            yield return t.Film("c-creep-down", 1.2f, 4);
+            // Out on the open snow there is nothing to hit.
+            foreach (var kick in new[] { ("miss", 0f), ("light", 0.4f), ("heavy", 1.6f), ("ball", 0f) })
+            {
+                GameState k = Ball(1.4f);
+                if (kick.Item1 != "ball") k.HasBall = false;
+                else { k.PlayerX = k.BallX; k.PlayerZ = k.BallZ - 1.2f; }
+                if (kick.Item2 > 0)
+                {
+                    int best = -1;
+                    Prop[] props = t.App.Game.Props;
+                    for (int i = 0; i < props.Length; i++) if (props[i].Ring == 0 && props[i].Size < 3 && (best < 0 || Mathf.Abs(props[i].Size - kick.Item2) < Mathf.Abs(props[best].Size - kick.Item2))) best = i;
+                    k.PlayerX = props[best].X;
+                    k.PlayerZ = props[best].Z - props[best].Size * 0.5f - 0.7f;
+                }
+                else if (kick.Item1 == "miss") { k.PlayerX = 0; k.PlayerZ = -14; }
+                Load(t, k);
+                Do(t, 0, 20, () => new App.Intent());
+                yield return new WaitForSeconds(0.6f);
+                bool once = true;
+                Do(t, 0, 20, () => { var w = new App.Intent { Kick = once }; once = false; return w; });
+                yield return t.Film("d-" + kick.Item1, 1.2f, 1);
+            }
+        }
+
+        /// <summary>Steering left and right at different sizes, every frame. Logs how evenly view, body and hands turn.</summary>
+        static IEnumerator Steer(DebugTools t)
+        {
+            foreach (float d in new[] { 0.6f, 1.4f, 3, 15 })
+            {
+                GameState s = d > 2 ? DebugTools.RingState(d > 5 ? 3 : 1) : Ball(d);
+                s.BallDiameter = d;
+                s.PlayerZ = s.BallZ - d * 0.5f - 1;
+                Load(t, s);
+                t.App.Follow = true;
+                t.App.Player.Face(0, 10);
+                float side = 0;
+                t.App.Autopilot = () => new App.Intent { Move = new Vector2(side, 1), Push = true };
+                yield return new WaitForSeconds(d > 2 ? 3 : 1);
+                // As fine as on a fast screen, so that uneven steps show.
+                Time.captureFramerate = 120;
+                foreach (int way in new[] { 1, -1 })
+                {
+                    side = way;
+                    var log = new System.Text.StringBuilder("DEMO steer " + d + " " + way + ":");
+                    bool on = true;
+                    t.StartCoroutine(Measure(t, log, () => on));
+                    yield return t.Film("s" + d.ToString("0.0") + (way > 0 ? "-right" : "-left"), 1.6f, 6);
+                    on = false;
+                    Debug.Log(log);
+                }
+                t.App.Follow = false;
+                Time.captureFramerate = 30;
+            }
+        }
+
+        /// <summary>Showcases in bad places: in the cab behind a big ball, bent over a small one, face to a wall and looking at the sky. Then skipped at three moments; logs what is left over.</summary>
+        static IEnumerator Anywhere(DebugTools t)
+        {
+            var places = new[] { ("cab", 7f, 30f, Upgrade.Speed), ("cab-side", 3f, 8f, Upgrade.Steering), ("small", 0.6f, 40f, Upgrade.Yield), ("sky", 1.4f, -70f, Upgrade.Cold) };
+            foreach (var p in places)
+            {
+                GameState s = p.Item2 > 2 ? DebugTools.RingState(p.Item2 > 5 ? 2 : 1) : Ball(p.Item2);
+                s.BallDiameter = p.Item2;
+                s.PlayerZ = s.BallZ - p.Item2 * 0.5f - 1;
+                Load(t, s);
+                t.Drive(p.Item1 == "cab-side" ? 80 : 0, p.Item3, Vector2.up * 0.2f, true);
+                yield return new WaitForSeconds(2.6f);
+                float before = Time.realtimeSinceStartup;
+                t.App.PlayShowcase(p.Item4, 1);
+                Debug.Log("DEMO starting the showcase of " + p.Item4 + " took " + (Time.realtimeSinceStartup - before) + " s");
+                yield return t.Film(p.Item1, i => t.App.InScene, 12);
+                yield return t.Film(p.Item1 + "-after", 0.6f, 6);
+            }
+            foreach (float after in new[] { 0.25f, 1, 2.6f })
+            {
+                t.App.PlayShowcase(Upgrade.StartSize, 2);
+                yield return new WaitForSeconds(after);
+                t.App.SkipScene();
+                yield return null;
+                yield return null;
+                int left = 0;
+                foreach (Transform c in t.App.Rig.transform.Find("Hands")) if (c.gameObject.activeSelf) left++;
+                Debug.Log("DEMO skipped after " + after + ": " + left + " things active at the hands, layer " + t.App.Rig.transform.Find("Hands").gameObject.layer + ", cameras " + Camera.allCamerasCount);
+                yield return t.Film("skip" + after.ToString("0"), 0.4f, 6);
+            }
+        }
+
+        static IEnumerator Measure(DebugTools t, System.Text.StringBuilder log, Func<bool> on)
+        {
+            float view = t.App.Rig.transform.eulerAngles.y, body = t.App.Player.BodyYaw;
+            while (on())
+            {
+                yield return new WaitForEndOfFrame();
+                float v = t.App.Rig.transform.eulerAngles.y, b = t.App.Player.BodyYaw;
+                log.Append(" " + Mathf.DeltaAngle(view, v).ToString("0.00") + "/" + Mathf.DeltaAngle(body, b).ToString("0.00"));
+                view = v; body = b;
+            }
+        }
+
+        /// <summary>The bulky mittens at work: on the ball, on the wheel, around a cup, on the keys. Then the boots before and after replanting.</summary>
+        static IEnumerator Work(DebugTools t)
+        {
+            foreach (int choice in new[] { 6, 3, 1 })
+            {
+                foreach (float d in new[] { 1.3f, 2.4f })
+                {
+                    GameState s = Ball(d);
+                    s.Worn[(int)Core.Look.Mittens] = choice;
+                    s.Worn[(int)Core.Look.Sleeves] = choice == 1 ? 1 : 5;
+                    s.Upgrades[(int)Upgrade.Steering] = 5;
+                    s.Upgrades[(int)Upgrade.Magnet] = 10;
+                    s.Upgrades[(int)Upgrade.Yield] = 10;
+                    s.Upgrades[(int)Upgrade.Density] = d > 2 ? 15 : 0;
+                    Load(t, s);
+                    t.Drive(0, d > 2 ? 34 : 14, Vector2.up * 0.3f, true);
+                    yield return new WaitForSeconds(2.4f);
+                    yield return t.Film("a" + choice + (d > 2 ? "-wheel" : "-ball"), 0.3f, 8);
+                    if (d > 2) continue;
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return new WaitForSeconds(0.6f);
+                    foreach (Upgrade u in new[] { Upgrade.Cold, Upgrade.Yield, Upgrade.Magnet })
+                    {
+                        t.App.Player.Bought(u);
+                        yield return new WaitForSeconds(0.9f);
+                        yield return t.Film("b" + choice + "-" + u, 0.2f, 5);
+                        yield return new WaitForSeconds(1.6f);
+                    }
+                }
+            }
+            GameState g = DebugTools.RingState(4);
+            g.HasBall = false;
+            g.Upgrades[(int)Upgrade.Speed] = g.Upgrades[(int)Upgrade.Density] = 15;
+            Load(t, g);
+            t.Drive(0, 62, Vector2.zero);
+            yield return new WaitForSeconds(0.7f);
+            yield return t.Film("c-before", 0.04f, 1);
+            t.App.Game.Replant();
+            t.App.World.Refresh();
+            t.App.Tree.Replanted();
+            t.App.Walls.Replanted();
+            yield return new WaitForSeconds(0.7f);
+            yield return t.Film("d-replanted", 0.04f, 1);
+        }
+
+        /// <summary>The order sheet at the first level, at the first new looks and at the end, then the wardrobe over it.</summary>
+        static IEnumerator Sheet(DebugTools t)
+        {
+            foreach (int level in new[] { 0, 5, 99 })
+            {
+                GameState s = Ball(1);
+                s.BestHeight = 1000;
+                for (int i = 0; i < s.Upgrades.Length; i++) s.Upgrades[i] = Mathf.Min(level, Tuning.UpgradeMax[i]);
+                Load(t, s);
+                t.Drive(0, 8, Vector2.zero);
+                yield return new WaitForSeconds(0.5f);
+                t.App.OpenSheet();
+                yield return new WaitForSeconds(0.6f);
+                yield return t.Film("s" + level, 0.04f, 1);
+                if (level == 99) break;
+                t.Press("sheet-close");
+                yield return new WaitForSeconds(0.4f);
+            }
+            t.Press("sheet-wardrobe");
+            yield return t.Film("wardrobe", 1.4f, 10);
+        }
+
+        /// <summary>What the wardrobe shows: each pair of mittens with a sleeve, held up and turned.</summary>
+        static IEnumerator Dressed(DebugTools t)
+        {
+            GameState s = Ball(1);
+            s.HasBall = false;
+            Load(t, s);
+            t.Drive(0, 8, Vector2.zero);
+            yield return new WaitForSeconds(0.8f);
+            for (int i = 0; i < Wardrobe.Count(Core.Look.Mittens); i++)
+            {
+                s.Worn[(int)Core.Look.Mittens] = i;
+                s.Worn[(int)Core.Look.Sleeves] = i % Wardrobe.Count(Core.Look.Sleeves);
+                s.Upgrades[(int)Upgrade.Density] = i % 5 * 5;
+                t.App.Player.Dress();
+                t.App.Player.Model(true);
+                yield return t.Film("w" + i, i == 0 ? 6.4f : 1.6f, 8);
+            }
+            t.App.Player.Model(false);
+            yield return t.Film("x-back", 0.4f, 3);
         }
 
         static void Load(DebugTools t, GameState s)

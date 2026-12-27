@@ -58,7 +58,7 @@
     </ui:VisualElement>
     <ui:VisualElement name="scene" picking-mode="Ignore" class="fill fade">
         <ui:VisualElement class="strip top" picking-mode="Ignore" />
-        <ui:VisualElement class="strip bottom" picking-mode="Ignore"><ui:Label text="Space to skip" class="quiet" /></ui:VisualElement>
+        <ui:VisualElement class="strip bottom" picking-mode="Ignore"><ui:VisualElement name="scene-caption" picking-mode="Ignore" class="fill fade"><ui:Label name="scene-title" /><ui:Label name="scene-line" /></ui:VisualElement><ui:Label text="Space to skip" class="quiet" /></ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="title" class="fill screen fade">
         <ui:VisualElement name="title-shade" picking-mode="Ignore" />

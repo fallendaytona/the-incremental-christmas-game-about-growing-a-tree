@@ -1,7 +1,9 @@
+using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Snowstar.Core;
+using Object = UnityEngine.Object;
 
 namespace Snowstar
 {
@@ -14,7 +16,49 @@ namespace Snowstar
         static Vector2 P(float r, float y) { return new Vector2(r, y); }
         static Quaternion R(float x, float y, float z) { return Quaternion.Euler(x, y, z); }
 
+        /// <summary>The pictures on the order sheet, and the tier that each of them shows.</summary>
+        static Texture2D[] gear;
+        static readonly int[] shown = new int[GameState.UpgradeCount];
+
+        /// <summary>The equipment as it looks at the start. Show changes these same pictures later.</summary>
+        public static Texture2D[] Gear()
+        {
+            Array.Clear(shown, 0, shown.Length);
+            gear = Blank(shown.Length);
+            Shoot(gear, (i, studio) => GearModels.Make((Upgrade)i, 0, studio).Root);
+            return gear;
+        }
+
+        /// <summary>Called every frame: takes a new picture of a piece that has had a new look since its last one. One at a time, because each takes some milliseconds.</summary>
+        public static void Show(Game g)
+        {
+            for (int i = 0; i < shown.Length; i++)
+            {
+                var u = (Upgrade)i;
+                int tier = Mathf.Min(g.Tier(u), GearModels.Highest(u));
+                if (shown[i] == tier) continue;
+                shown[i] = tier;
+                // Gnomes look the same at every tier.
+                if (u != Upgrade.Gnomes) Shoot(new[] { gear[i] }, (_, studio) => GearModels.Make(u, tier, studio).Root);
+                return;
+            }
+        }
+
         public static Texture2D[] Render(Mesh[] meshes)
+        {
+            Texture2D[] result = Blank(meshes.Length);
+            Shoot(result, (i, studio) => Kit.Make("Icon", meshes[i], studio));
+            return result;
+        }
+
+        static Texture2D[] Blank(int n)
+        {
+            var result = new Texture2D[n];
+            for (int i = 0; i < n; i++) result[i] = new Texture2D(Size, Size, TextureFormat.RGBA32, true);
+            return result;
+        }
+
+        static void Shoot(Texture2D[] into, Func<int, Transform, Transform> model)
         {
             Transform studio = Kit.Group("Icon studio", null, new Vector3(0, -3000, 0));
             var camera = Kit.Group("Icon camera", studio).gameObject.AddComponent<Camera>();
@@ -29,27 +73,26 @@ namespace Snowstar
             Light(new Vector3(4, 1, -3), new Color(0.6f, 0.78f, 1), 20);
             Light(new Vector3(1, 3, 4), Color.white, 30);
             var target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 8 };
-            var result = new Texture2D[meshes.Length];
-            for (int i = 0; i < meshes.Length; i++)
+            for (int i = 0; i < into.Length; i++)
             {
-                Transform model = Kit.Make("Icon", meshes[i], studio);
-                Bounds b = meshes[i].bounds;
+                Transform shot = model(i, studio);
+                var b = new Bounds();
+                foreach (MeshRenderer r in shot.GetComponentsInChildren<MeshRenderer>())
+                    if (b.size == Vector3.zero) b = r.bounds; else b.Encapsulate(r.bounds);
                 camera.transform.localRotation = R(20, -28, 0);
-                camera.transform.localPosition = b.center + camera.transform.localRotation * Vector3.back * b.extents.magnitude * 5f;
+                camera.transform.position = b.center + camera.transform.rotation * Vector3.back * b.extents.magnitude * 5f;
                 var request = new UniversalRenderPipeline.SingleCameraRequest { destination = target };
                 RenderPipeline.SubmitRenderRequest(camera, request);
                 RenderTexture.active = target;
-                result[i] = new Texture2D(Size, Size, TextureFormat.RGBA32, true);
-                result[i].ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
-                result[i].Apply();
+                into[i].ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+                into[i].Apply();
                 RenderTexture.active = null;
                 // Destroy waits until the end of the frame, and the next icon is rendered before that.
-                model.gameObject.SetActive(false);
+                shot.gameObject.SetActive(false);
             }
             target.Release();
             Object.Destroy(studio.gameObject);
             studio.gameObject.SetActive(false);
-            return result;
 
             void Light(Vector3 at, Color colour, float intensity)
             {
@@ -60,10 +103,9 @@ namespace Snowstar
             }
         }
 
-        /// <summary>The equipment on the order sheet, about 1 unit in size.</summary>
-        public static Mesh Gear(Upgrade u)
+        /// <summary>The plain equipment of the first levels, about 1 unit in size.</summary>
+        public static void Goods(MeshBuilder m, Upgrade u)
         {
-            var m = new MeshBuilder();
             switch (u)
             {
                 case Upgrade.Speed: Boots(m); break;
@@ -83,7 +125,6 @@ namespace Snowstar
                 case Upgrade.Zoning: Stamp(m); break;
                 default: Clipboard(m); break;
             }
-            return m.Build(u.ToString());
         }
 
         static void StickySnow(MeshBuilder m)

@@ -77,6 +77,21 @@ namespace Snowstar
         public Transform Cab { get { return cab; } }
         public const float WheelRadius = 0.17f;
 
+        /// <summary>The wheel of the later tiers, on the same column. Null while it is the plain one.</summary>
+        Gadget committee;
+        int wheelTier;
+
+        /// <summary>Puts on the steering wheel of a tier.</summary>
+        public void Fit(int tier)
+        {
+            tier = Mathf.Min(tier, GearModels.Highest(Upgrade.Steering));
+            if (tier == wheelTier) return;
+            wheelTier = tier;
+            wheel.GetComponent<MeshRenderer>().enabled = tier == 0;
+            if (committee == null) committee = GearModels.Wheel(WheelRadius, wheel);
+            committee.Root.gameObject.SetActive(tier > 0);
+        }
+
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
         static Vector2 P(float r, float y) { return new Vector2(r, y); }
         static Quaternion Q(float x, float y, float z) { return Quaternion.Euler(x, y, z); }
@@ -648,6 +663,8 @@ namespace Snowstar
             wheel.localPosition = V(0, -0.555f, 0.5f) + V(0, -0.09f, 0.16f) * (1 - column);
             wheel.localRotation = Q(36, 0, 0) * Q(0, 0, steer.Value + 300 * (1 - Kit.Smooth(Kit.Part(progress, 0.62f, 0.76f))));
             wheel.localScale = Vector3.one * Mathf.Clamp01(column * 1.4f + 0.001f);
+            // The harder it steers, the livelier the debate.
+            if (wheelTier > 0) { committee.Work = Mathf.Clamp01(Mathf.Abs(steer.Velocity) * 0.01f + (game.Charging ? 0.4f : 0)); committee.Tick(dt); }
             float sticks = Mathf.Max(0.001f, Part(0.7f, 0.79f, 2.4f));
             lever.localScale = Vector3.one * sticks;
             brake.localScale = Vector3.one * sticks * 0.85f;
@@ -749,6 +766,8 @@ namespace Snowstar
         static void Stretch(Transform t, Vector3 from, Vector3 to, float thick)
         {
             Vector3 way = to - from;
+            // Still folded into its own hinge.
+            if (way.sqrMagnitude < 1e-6f) way = Vector3.forward * 0.01f;
             float length = Mathf.Max(0.01f, way.magnitude);
             t.SetPositionAndRotation(from, Quaternion.LookRotation(way / length));
             t.localScale = new Vector3(thick, thick, length);

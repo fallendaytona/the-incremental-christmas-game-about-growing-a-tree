@@ -78,6 +78,9 @@ Label { margin: 0; padding: 0; color: var(--white); font-size: 24px; white-space
 .strip.top { top: 0; translate: 0 -100%; }
 .strip.bottom { bottom: 0; translate: 0 100%; }
 .open > .strip { translate: 0 0; }
+#scene-caption { align-items: center; justify-content: center; }
+#scene-title { font-size: 42px; color: var(--amber); margin-bottom: -4px; -unity-font-definition: url("../Fonts/BarlowCondensed-SemiBold.ttf"); }
+#scene-line { font-size: 28px; color: var(--soft); }
 
 /* Buttons */
 .screen { align-items: center; justify-content: center; }
