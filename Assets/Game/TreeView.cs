@@ -25,7 +25,7 @@ namespace Snowstar
             public Material Glow;
             public int Fine = -1;
             public float Seed, Wide, Aim, Bright, Radius, Up;
-            public bool Shown, Passed, Broken;
+            public bool Shown, Passed, Broken, Near;
             public Spring Height, Puff, TiltX, TiltZ, Twist;
         }
 
@@ -40,18 +40,29 @@ namespace Snowstar
             public Spring X, Z;
         }
 
+        /// <summary>Something forgotten on a branch in the lowest layer. At is its place in the ring.</summary>
+        class Find
+        {
+            public Transform Thing;
+            public Vector3 At;
+            public float Seed;
+        }
+
         Game game;
-        Transform root, foot, twig;
+        Transform root, foot, roots, twig;
         readonly Layer[] layers = new Layer[MaxLayers];
         readonly List<Hung> hung = new List<Hung>();
         Mesh[][] rings;
+        /// <summary>The lowest layer of a tree one can stand under, with everything that is to be seen in there.</summary>
+        Mesh lowest;
+        Find[] finds;
         Mesh[] strings, ornaments;
         Vector3[][] bulbs;
         Color[][] bulbColours;
         Sprites halos;
         readonly Light[] shine = new Light[4];
-        Light wave;
-        float time, top, waveAge = -1, waveSpeed, waveStrength, fallAge = -1, fallFrom, fallTime, finale = -1, jingleIn, grownUp;
+        Light wave, inside;
+        float time, top, waveAge = -1, waveSpeed, waveStrength, fallAge = -1, fallFrom, fallTime, finale = -1, jingleIn, grownUp, siftIn, slideIn;
         int counted;
         Vector3 fallWay;
         bool cut;
@@ -94,31 +105,37 @@ namespace Snowstar
                 rings[fine] = new[] { Boughs(boughs[fine], fine, 0), Boughs(boughs[fine], fine, 1) };
                 strings[fine] = Lights(lights[fine], fine);
             }
-            Mesh trunk = Trunk(), bare = Foot();
-            foot = Kit.Make("Foot", bare, root);
+            lowest = Lowest();
+            Mesh trunk = Trunk(), rough = Rough("Rough trunk", 8, 0.92f);
+            foot = Kit.Make("Foot", Rough("Foot", 18, 0.98f), root);
+            roots = Kit.Make("Roots", Roots(), root);
             for (int i = 0; i < MaxLayers; i++)
             {
                 Transform node = Kit.Group("Layer", root);
                 var l = new Layer { Node = node, Seed = i * 3.7f, Wide = 0.94f + 0.12f * Mathf.PerlinNoise(i * 0.77f, 4), Glow = new Material(Kit.Surface) };
-                l.Trunk = Kit.Make("Trunk", trunk, node);
+                l.Trunk = Kit.Make("Trunk", i < 3 ? rough : trunk, node);
                 l.Ring = Kit.Make("Branches", null, node);
                 l.Needles = l.Ring.GetComponent<MeshFilter>();
                 Transform chain = Kit.Make("Lights", null, l.Ring, default, l.Glow);
                 l.Lights = chain.GetComponent<MeshFilter>();
                 layers[i] = l;
             }
+            // Its needles glow where the bulbs are, so they follow the wave of light as well.
+            layers[0].Ring.GetComponent<MeshRenderer>().sharedMaterial = layers[0].Glow;
+            finds = new[] { Nest(), Badge(), Ladder() };
             // It stands on the ice of the basin.
             twig = Kit.Make("Twig", Twig(), root, Vector3.up * 0.12f);
-            halos = new Sprites("Tree halos", transform, Kit.Glow, 960);
+            halos = new Sprites("Tree halos", transform, Kit.Glow, 1100);
             ornaments = new Mesh[GameState.OrnamentCount];
             for (int i = 0; i < ornaments.Length; i++) ornaments[i] = OrnamentModel((Ornament)i);
             for (int i = 0; i < shine.Length; i++) shine[i] = Lamp("Tree light", new Color(1, 0.72f, 0.42f));
             // The last one lights the crown from below. It points up, so the ground stays dark.
-            Light under = shine[shine.Length - 1];
-            under.type = LightType.Spot;
-            under.spotAngle = 155;
-            under.innerSpotAngle = 90;
-            under.transform.rotation = Quaternion.LookRotation(Vector3.up);
+            Light below = shine[shine.Length - 1];
+            below.type = LightType.Spot;
+            below.spotAngle = 155;
+            below.innerSpotAngle = 90;
+            below.transform.rotation = Quaternion.LookRotation(Vector3.up);
+            inside = Lamp("Light in the crown", new Color(1, 0.62f, 0.3f));
             wave = Lamp("Wave of light", new Color(1, 0.7f, 0.35f));
             BuildStar();
         }
@@ -133,83 +150,303 @@ namespace Snowstar
             return l;
         }
 
-        /// <summary>A ring of drooping, snowy branches in two rows around a dark heart. It fits a cylinder with radius 1 and height 1.</summary>
+        /// <summary>How finely a branch is worked out: pairs of twigs, needles per side of a twig seen from above and from below,
+        /// how much of the twig the needles cover, and where along the branch the twigs begin.</summary>
+        struct Work
+        {
+            public int Twigs, Over, Below;
+            public float Fill, From;
+            public bool Wood, Snow;
+        }
+
+        static readonly int[][] Greens = { new[] { 0x2C6A48, 0x235A3E, 0x357552, 0x3F7F4C }, new[] { 0x265F43, 0x30704D, 0x215239, 0x3A7A56 } };
+
+        /// <summary>A ring of drooping, snowy branches in three rows around a dark heart. It fits a cylinder with radius 1 and height 1.</summary>
         static Mesh Boughs(int count, int fine, int variant)
         {
             var m = new MeshBuilder();
             var random = new System.Random(fine * 10 + variant);
-            m.Lathe(Vector3.zero, new[] { new Vector2(0, 0.1f), new Vector2(0.5f, 0.07f), new Vector2(0.56f, 0.12f), new Vector2(0.36f, 0.36f), new Vector2(0.14f, 0.72f), new Vector2(0.02f, 0.98f) }, Paint.Needles(0x123021), 14);
-            int[] greens = variant == 0 ? new[] { 0x2C6A48, 0x235A3E, 0x357552 } : new[] { 0x265F43, 0x30704D, 0x215239 };
-            for (int row = 2; row >= 0; row--)
-                for (int k = 0; k < count; k++)
-                {
-                    float a = (k + row * 0.5f + 0.22f * ((float)random.NextDouble() - 0.5f)) * Mathf.PI * 2 / count;
-                    float reach = (1 - 0.2f * row) * (0.9f + 0.17f * (float)random.NextDouble());
-                    Bough(m, random, a, reach, row * 0.13f + 0.05f * (float)random.NextDouble(), 1.75f * Mathf.PI / count, fine == 2 ? 10 : 8 - fine, greens[random.Next(3)]);
-                }
-            return m.Build("Branches");
+            // The heart is a hollow cone: it closes the crown, but whoever looks up sees no floor.
+            m.Lathe(Vector3.zero, new[] { new Vector2(0.03f, 0.86f), new Vector2(0.16f, 0.6f), new Vector2(0.34f, 0.33f), new Vector2(0.53f, 0.09f), new Vector2(0.56f, 0.12f), new Vector2(0.36f, 0.36f), new Vector2(0.14f, 0.72f), new Vector2(0.02f, 0.98f) }, Paint.Needles(0x0E2419), 12);
+            var work = new Work { Twigs = 7, Over = fine == 2 ? 3 : 4, Below = fine == 1 ? 3 : 2, Fill = 1, Snow = true };
+            for (int row = 2; row >= 0; row--) Row(m, random, count, row, work, Greens[variant], null);
+            return m.Build("Branches " + fine);
         }
 
-        /// <summary>One branch: a drooping frond with a ragged edge, a dark underside and a cushion of snow.</summary>
-        static void Bough(MeshBuilder m, System.Random random, float angle, float reach, float lift, float half, int steps, int green)
+        static void Row(MeshBuilder m, System.Random random, int count, int row, Work work, int[] greens, List<Vector3> lamps)
         {
-            Vector3 way = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)), side = new Vector3(-way.z, 0, way.x);
-            Paint top = Paint.Needles(green).Frosted(0.12f), under = Paint.Needles(0x27573E), snow = Paint.Snow();
-            int n = steps * 2;
-            var spine = new Vector3[n + 1];
-            var left = new Vector3[n + 1];
-            var right = new Vector3[n + 1];
-            for (int j = 0; j <= n; j++)
+            for (int k = 0; k < count; k++)
             {
-                float q = j / (float)n, r = Mathf.Lerp(0.1f, reach, q);
-                float taper = q < 0.55f ? Mathf.Lerp(0.45f, 1, q / 0.55f) : Mathf.Sqrt(Mathf.Max(0, 1 - Mathf.Pow((q - 0.55f) / 0.45f, 2)));
-                float y = lift * (1 - 0.7f * q) + 0.8f * Mathf.Pow(1 - q, 1.5f) - 0.1f * q + 0.07f * Mathf.Pow(q, 5);
-                // Every second point sticks out further and ahead: the tips of the side twigs.
-                bool twigs = j % 2 == 1;
-                float wide = half * r * taper * (twigs ? 1.3f : 0.5f), ahead = twigs ? 0.085f * reach : -0.012f, drop = wide * (twigs ? 0.5f : 0.2f) + 0.012f;
-                spine[j] = way * r + Vector3.up * y;
-                left[j] = way * (r + ahead) + side * wide + Vector3.up * (y - drop + 0.02f * ((float)random.NextDouble() - 0.5f));
-                right[j] = way * (r + ahead) - side * wide + Vector3.up * (y - drop + 0.02f * ((float)random.NextDouble() - 0.5f));
+                float a = (k + row * 0.5f + 0.22f * ((float)random.NextDouble() - 0.5f)) * Mathf.PI * 2 / count;
+                float reach = (1 - 0.2f * row) * (0.9f + 0.17f * (float)random.NextDouble()), lift = row * 0.13f + 0.05f * (float)random.NextDouble();
+                var spine = new Vector3[13];
+                for (int j = 0; j < spine.Length; j++)
+                {
+                    float q = j / 12f;
+                    spine[j] = Out(a, Mathf.Lerp(0.05f, reach, q), Droop(q, lift));
+                }
+                Bough(m, random, spine, 1.9f * Mathf.PI / count * reach, work, greens[random.Next(greens.Length)], lamps);
             }
-            Vector3 thick = Vector3.down * 0.035f;
-            for (int j = 0; j < n; j++)
+        }
+
+        static Vector3 Out(float angle, float r, float y) { return new Vector3(Mathf.Cos(angle) * r, y, Mathf.Sin(angle) * r); }
+
+        /// <summary>Height of an outer branch along its length: steep at the trunk, hanging outside, with the tip turned up.</summary>
+        static float Droop(float q, float lift) { return lift * (1 - 0.7f * q) + 0.8f * Mathf.Pow(1 - q, 1.5f) - 0.1f * q + 0.07f * Mathf.Pow(q, 5); }
+
+        static Vector3 Along(Vector3[] line, float q)
+        {
+            float at = Mathf.Clamp01(q) * (line.Length - 1);
+            int i = Mathf.Min((int)at, line.Length - 2);
+            return Vector3.Lerp(line[i], line[i + 1], at - i);
+        }
+
+        /// <summary>One branch: twigs with needles to both sides, some with a cushion of snow. Lamps are the bulbs that shine through its needles.</summary>
+        static void Bough(MeshBuilder m, System.Random random, Vector3[] spine, float wide, Work work, int green, List<Vector3> lamps)
+        {
+            int n = spine.Length - 1;
+            Vector3 way = spine[n] - spine[0];
+            way.y = 0;
+            way.Normalize();
+            var side = new Vector3(-way.z, 0, way.x);
+            Paint top = Paint.Needles(green), wood = Paint.Bark(0x3A3A2C);
+            if (work.Wood)
             {
-                Sheet(m, spine[j], left[j], left[j + 1], spine[j + 1], top, 1);
-                Sheet(m, spine[j], right[j], right[j + 1], spine[j + 1], top, 1);
-                Sheet(m, spine[j] + thick, left[j], left[j + 1], spine[j + 1] + thick, under, -1);
-                Sheet(m, spine[j] + thick, right[j], right[j + 1], spine[j + 1] + thick, under, -1);
+                var line = new Vector3[5];
+                for (int j = 0; j < 5; j++) line[j] = Along(spine, j * 0.235f);
+                m.Tube(line, 0.019f, 0.004f, wood, 6, 2);
             }
-            m.Smooth(0.5f);
-            // The wood shows from below.
-            var wood = new Vector3[5];
-            for (int j = 0; j < 5; j++) wood[j] = spine[j * (n - 2) / 4] + Vector3.down * 0.04f;
-            m.Tube(wood, 0.016f, 0.004f, Paint.Bark(0x6B4A32), 5, 2);
+            for (int j = 0; j <= work.Twigs * 2; j++)
+            {
+                // The last one is the tip of the branch itself.
+                bool tip = j == work.Twigs * 2;
+                float q = tip ? 0.88f : work.From + (0.93f - work.From) * (j + 0.7f * (float)random.NextDouble()) / (work.Twigs * 2);
+                float full = q < 0.5f ? Mathf.Lerp(0.42f, 1, q * 2) : Mathf.Sqrt(1 - Mathf.Pow((q - 0.5f) / 0.55f, 2));
+                float length = wide * full * (0.85f + 0.35f * (float)random.NextDouble());
+                Vector3 from = Along(spine, q), to = from + (way * (0.65f + 0.5f * q) + side * (j % 2 == 0 ? 1 : -1)).normalized * length + Vector3.down * length * (0.2f + 0.25f * (float)random.NextDouble());
+                if (tip) to = spine[n] + (spine[n] - from) * 0.45f;
+                float needle = tip ? wide * 0.28f : 0.14f * length + 0.036f;
+                // Young needles at the end of the branch are lighter, and here and there sugar still sticks to them.
+                Paint light = Paint.Needles(Mix(green, 0x5E9A58, 0.45f * q * (float)random.NextDouble())).Frosted(work.Wood ? 0 : random.Next(7) > 0 ? 0.08f : 0.4f);
+                Spray(m, from, to, needle, work.Over, work.Wood ? 0.65f : 1, q > 0.4f ? light : top, 1, null);
+                Spray(m, from, to, needle * (work.Fill < 1 ? 1.15f : 1), work.Below, work.Fill, Paint.Needles(Mix(0x14352A, 0x2C6350, q * (0.4f + 0.6f * (float)random.NextDouble()))), -1, lamps);
+                if (!work.Wood) continue;
+                Vector3 thick = Vector3.Cross(to - from, Vector3.up).normalized * 0.0022f;
+                Leaf(m, from - thick + Vector3.down * 0.003f, from + thick + Vector3.down * 0.003f, to + Vector3.down * 0.003f, wood, -1);
+            }
+            m.Smooth(0.3f);
             // Snow lies on the outer half of most branches, in cushions of different length.
-            if (random.NextDouble() < 0.38) return;
-            int from = n * 2 / 5 + random.Next(0, 3), to = n - random.Next(0, 2);
-            float fat = 0.8f + 0.5f * (float)random.NextDouble();
-            for (int j = from; j < to; j++)
-            {
-                Vector3 a = Cushion(j), b = Cushion(j + 1);
-                Sheet(m, a, Edge(1, j), Edge(1, j + 1), b, snow, 1);
-                Sheet(m, a, Edge(-1, j), Edge(-1, j + 1), b, snow, 1);
-            }
+            if (!work.Snow || random.NextDouble() < 0.38) return;
+            float start = 0.36f + 0.16f * (float)random.NextDouble(), end = 0.9f + 0.1f * (float)random.NextDouble(), fat = 0.8f + 0.5f * (float)random.NextDouble();
+            // Seen from close by it is lumpy.
+            int parts = work.Wood ? 9 : 4;
+            float lumps = (float)random.NextDouble() * 50;
+            for (int j = 0; j < parts; j++)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Sheet(m, Cushion(j, 0), Cushion(j, s), Cushion(j + 1, s), Cushion(j + 1, 0), Paint.Snow());
+                    Sheet(m, Cushion(j, s), Cushion(j, s * 2), Cushion(j + 1, s * 2), Cushion(j + 1, s), Paint.Snow());
+                }
             m.Smooth(-1);
 
-            Vector3 Cushion(int j) { return spine[j] + Vector3.up * (0.05f * fat * Bulge(j) + 0.002f); }
-            Vector3 Edge(float s, int j)
+            // Across is 0 in the middle, 1 on the shoulder and 2 at the edge.
+            Vector3 Cushion(int j, int across)
             {
-                float wide = half * reach * 0.36f * fat * Bulge(j);
-                return spine[j] + side * (s * wide) + Vector3.down * (wide * 0.22f + 0.004f);
+                float u = j / (float)parts, bulge = Mathf.Sqrt(Mathf.Sin(Mathf.PI * Mathf.Lerp(0.04f, 0.96f, u))) * fat;
+                if (work.Wood) bulge *= 0.3f + 1.4f * Mathf.PerlinNoise(j * 0.7f, lumps);
+                float half = wide * (across % 2 == 0 ? 0.36f : work.Wood ? 0.2f : 0.27f) * bulge;
+                // With steep sides it would show from below as white blades between the needles.
+                float high = work.Wood ? (across == 0 ? 0.026f : Mathf.Abs(across) == 1 ? 0.02f : 0.006f) * bulge : across == 0 ? 0.05f * bulge : Mathf.Abs(across) == 1 ? 0.036f * bulge : -half * 0.25f;
+                return Along(spine, Mathf.Lerp(start, end, u)) + side * (across == 0 ? 0 : Mathf.Sign(across) * half) + Vector3.up * (high + 0.002f);
             }
-            float Bulge(int j) { return Mathf.Sqrt(Mathf.Sin(Mathf.PI * Mathf.Clamp01((j - from + 0.05f) / (to - from + 0.1f)))) * (j % 2 == 0 ? 1.1f : 0.85f); }
         }
 
-        /// <summary>A quad that faces up or down, whichever way round its corners are.</summary>
-        static void Sheet(MeshBuilder m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Paint paint, float up)
+        /// <summary>A twig: a comb of needles on both sides and one at the end, seen from above (up 1) or from below (up -1).</summary>
+        static void Spray(MeshBuilder m, Vector3 from, Vector3 to, float needle, int count, float fill, Paint paint, float up, List<Vector3> lamps)
+        {
+            Vector3 way = (to - from).normalized, side = Vector3.Cross(way, Vector3.up).normalized;
+            float wide = fill < 1 ? 0.05f : 0.14f;
+            for (int i = 0; i < count; i++)
+            {
+                float u = i / (float)count, length = needle * (1.2f - 0.6f * u);
+                Vector3 a = At(u), b = At(u + fill / count);
+                Paint p = Lit(paint, a, lamps);
+                for (int s = -1; s <= 1; s += 2) Leaf(m, a, b, a + (way * 0.95f + side * s).normalized * length + Vector3.down * length * 0.2f, p, up);
+            }
+            Leaf(m, to - side * needle * wide, to + side * needle * wide, to + way * needle * 0.75f, Lit(paint, to, lamps), up);
+
+            Vector3 At(float u) { return Vector3.Lerp(from, to, u) + Vector3.up * (needle * u * (1 - u)); }
+        }
+
+        /// <summary>Needles let some light through. Those near a bulb glow by themselves, which costs nothing while the game runs.</summary>
+        static Paint Lit(Paint p, Vector3 at, List<Vector3> lamps)
+        {
+            if (lamps == null) return p;
+            float warm = 0;
+            foreach (Vector3 l in lamps)
+            {
+                float near = 1 - (l - at).sqrMagnitude / 0.026f;
+                if (near > 0) warm += near * near * 0.6f;
+            }
+            // In steps, so that neighbours can share their corners.
+            warm = Mathf.Round(Mathf.Min(1, warm) * 8) / 8;
+            p.Tint = Color32.Lerp(p.Tint, new Color32(0x9A, 0x92, 0x3A, 255), warm * 0.6f);
+            p.Glow = 0.65f * warm;
+            return p;
+        }
+
+        static int Mix(int a, int b, float t)
+        {
+            int mixed = 0;
+            for (int bits = 0; bits < 24; bits += 8) mixed |= Mathf.RoundToInt(Mathf.Lerp(a >> bits & 255, b >> bits & 255, t)) << bits;
+            return mixed;
+        }
+
+        /// <summary>A triangle that faces up or down, whichever way round its corners are.</summary>
+        static void Leaf(MeshBuilder m, Vector3 a, Vector3 b, Vector3 c, Paint paint, float up)
+        {
+            if (Vector3.Cross(b - a, c - a).y * up >= 0) m.Triangle(a, b, c, paint); else m.Triangle(a, c, b, paint);
+        }
+
+        /// <summary>A quad that faces up, whichever way round its corners are.</summary>
+        static void Sheet(MeshBuilder m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Paint paint)
         {
             float y = Vector3.Cross(b - a, c - a).y + Vector3.Cross(c - a, d - a).y;
-            if (y * up >= 0) m.Quad(a, b, c, d, paint); else m.Quad(d, c, b, a, paint);
+            if (y >= 0) m.Quad(a, b, c, d, paint); else m.Quad(d, c, b, a, paint);
+        }
+
+        // ---- Inside the crown ----
+
+        /// <summary>The bare branches inside: how many in each whorl, where they leave the trunk and how far they reach.</summary>
+        static readonly int[] WhorlCount = { 6, 7, 7, 6 };
+        static readonly float[] WhorlFoot = { 0.17f, 0.36f, 0.56f, 0.74f }, WhorlReach = { 0.78f, 0.62f, 0.45f, 0.28f };
+
+        /// <summary>A point on branch k of a whorl, q from the trunk to its tip. The tips lie on the outer branches.</summary>
+        static Vector3 Limb(int whorl, int k, float q)
+        {
+            float reach = WhorlReach[whorl], a = k * Mathf.PI * 2 / WhorlCount[whorl] + whorl * 2.4f;
+            return Out(a + 0.12f * Mathf.Sin(q * 3 + k), Mathf.Lerp(0.03f, reach, q), Mathf.Lerp(WhorlFoot[whorl], Droop(reach, 0.03f), Mathf.Pow(q, 1.6f)) + 0.035f * Mathf.Sin(q * Mathf.PI));
+        }
+
+        readonly List<Vector3> inner = new List<Vector3>();
+
+        /// <summary>The lowest layer: like the others from outside, but with fine needles, wood, lights and ice for whoever stands below.</summary>
+        Mesh Lowest()
+        {
+            var m = new MeshBuilder();
+            var random = new System.Random(5);
+            // One string winds up the trunk, two more hang from branch to branch.
+            var spiral = new Vector3[21];
+            for (int i = 0; i < spiral.Length; i++) { float u = i / 20f; spiral[i] = Out(u * 23, Mathf.Lerp(0.175f, 0.12f, u), 0.02f + 0.7f * Mathf.Pow(u, 0.9f)); }
+            var low = Garland(0, 0.55f, 3, 0.07f);
+            var high = Garland(2, 0.6f, 2, 0.05f);
+            foreach (Vector3[] wire in new[] { spiral, low, high })
+            {
+                m.Tube(wire, 0.0025f, 0.0025f, Paint.Plain(0x14201A), 3, 2);
+                for (int i = 0; i < wire.Length - 1; i++) inner.Add(wire[i] + Vector3.down * 0.012f);
+            }
+            for (int i = 0; i < inner.Count; i++)
+                m.Ball(inner[i], new Vector3(0.009f, 0.0085f, 0.009f), Paint.Light(BulbPaints[i % BulbPaints.Length], 4.5f), 1);
+
+            // The big bulbs outside shine into the tips as well.
+            var lamps = new List<Vector3>(inner);
+            for (int i = 0; i < 20; i++) lamps.Add(Out((i * 2 + i % 2) * Mathf.PI / 20, 0.9f, -0.06f));
+
+            // Only night behind the needles.
+            m.Lathe(Vector3.zero, new[] { new Vector2(0.03f, 1), new Vector2(0.14f, 0.92f), new Vector2(0.34f, 0.54f), new Vector2(0.55f, 0.24f), new Vector2(0.62f, 0.16f), new Vector2(0.6f, 0.2f), new Vector2(0.34f, 0.57f), new Vector2(0.03f, 1.02f) }, Paint.Needles(0x0B1C14), 20);
+            Row(m, random, 26, 2, new Work { Twigs = 7, Over = 3, Below = 5, Fill = 0.7f }, Greens[0], lamps);
+            for (int row = 1; row >= 0; row--) Row(m, random, 22, row, new Work { Twigs = 10, Over = 9, Below = 11, Fill = 0.45f, Wood = true, Snow = true }, Greens[0], lamps);
+            for (int whorl = 0; whorl < WhorlCount.Length; whorl++)
+                for (int k = 0; k < WhorlCount[whorl]; k++)
+                {
+                    var spine = new Vector3[11];
+                    for (int j = 0; j < spine.Length; j++) spine[j] = Limb(whorl, k, j / 10f);
+                    // Thick where it grows out of the trunk, with a collar of bark.
+                    m.Tube(new[] { spine[0], spine[1], spine[3], spine[6] }, 0.03f, 0.012f, Paint.Bark(0x53433A).Frosted(0.6f), 8, 3);
+                    Bough(m, random, spine, 0.36f * WhorlReach[whorl] + 0.03f, new Work { Twigs = 8, Over = 3, Below = 11, Fill = 0.42f, From = whorl == 0 && k % 2 == 1 ? 0.5f : 0.24f, Wood = true }, Greens[1][random.Next(4)], lamps);
+                    for (int j = 0; j < 4 - whorl; j++)
+                    {
+                        Vector3 at = Limb(whorl, k, 0.25f + 0.2f * j + 0.1f * (float)random.NextDouble());
+                        float length = 0.02f + 0.05f * (float)random.NextDouble();
+                        m.Lathe(at + Vector3.down * (length + 0.004f), new[] { new Vector2(0, 0), new Vector2(0.0018f, length * 0.5f), new Vector2(0.0045f, length) }, IceWalls.Ice(0x9CCDEB, 0.15f), 6);
+                    }
+                    if (k % 2 == whorl % 2 || whorl == 3) continue;
+                    // Small baubles that nobody outside will ever see.
+                    Vector3 hook = Limb(whorl, k, 0.72f), ball = hook + Vector3.down * 0.1f;
+                    m.Tube(new[] { hook, ball + Vector3.up * 0.018f }, 0.001f, 0.001f, Paint.Plain(0xD9B36A), 3, 1);
+                    m.Ball(ball, new Vector3(0.024f, 0.0175f, 0.024f), Paint.Light(k % 4 < 2 ? 0xC3202B : 0xD69A3A, 0.4f), 2).Cylinder(ball + Vector3.up * 0.016f, 0.006f, 0.005f, 0.005f, Paint.Steel(0xE0A83E), 8);
+                }
+            return m.Build("Lowest branches");
+        }
+
+        /// <summary>A wire laid over the branches of a whorl, hanging down between them.</summary>
+        static Vector3[] Garland(int whorl, float q, int steps, float sag)
+        {
+            var wire = new Vector3[WhorlCount[whorl] * steps + 1];
+            for (int i = 0; i < wire.Length; i++)
+            {
+                float u = i % steps / (float)steps;
+                int k = i / steps;
+                wire[i] = Vector3.Lerp(Limb(whorl, k, q), Limb(whorl, (k + 1) % WhorlCount[whorl], q), u) + Vector3.down * (sag * 4 * u * (1 - u));
+            }
+            return wire;
+        }
+
+        Find Nest()
+        {
+            var m = new MeshBuilder();
+            var random = new System.Random(3);
+            m.Lathe(Vector3.zero, new[] { new Vector2(0, 0), new Vector2(0.24f, 0.03f), new Vector2(0.4f, 0.14f), new Vector2(0.46f, 0.3f), new Vector2(0.4f, 0.33f), new Vector2(0.3f, 0.2f), new Vector2(0, 0.14f) }, Paint.Bark(0x6A5036), 18);
+            for (int i = 0; i < 34; i++)
+            {
+                float a = i * 2.4f, y = 0.05f + 0.27f * (i % 7) / 6f, r = 0.3f + 0.42f * y;
+                m.Tube(new[] { Out(a, r, y), Out(a + 0.45f, r + 0.05f, y + 0.03f), Out(a + 0.9f + 0.3f * (float)random.NextDouble(), r + 0.03f, y - 0.02f) }, 0.014f, 0.008f, Paint.Bark(i % 3 == 0 ? 0x8A6C48 : 0x5B4430), 4, 2);
+            }
+            m.Ball(new Vector3(0.1f, 0.3f, 0.05f), new Vector3(0.12f, 0.16f, 0.12f), Paint.Plain(0xBFD8D2, 0.5f), 2).Ball(new Vector3(-0.13f, 0.28f, -0.03f), new Vector3(0.12f, 0.16f, 0.12f), Paint.Plain(0xE9DFC8, 0.5f), 2, 0, 1, Quaternion.Euler(0, 0, 25));
+            return Hide("Nest", m, Limb(0, 1, 0.42f), "HOT DESK\nPlease leave no\npersonal items", -0.42f, 0.95f, 0.5f);
+        }
+
+        Find Badge()
+        {
+            var m = new MeshBuilder();
+            Paint band = Paint.Wool(0xB3262E);
+            foreach (int s in new[] { -1, 1 }) m.Tube(new[] { new Vector3(0, 0.03f, 0), new Vector3(s * 0.14f, -0.15f, 0), new Vector3(s * 0.12f, -0.5f, 0), new Vector3(0, -0.78f, 0) }, 0.017f, 0.017f, band, 6, 4);
+            m.Cylinder(new Vector3(0, -0.85f, 0), 0.03f, 0.03f, 0.08f, Paint.Steel(), 10);
+            return Hide("Badge", m, Limb(0, 3, 0.45f), "VISITOR\nsince 1987", -1.06f, 0.62f, 0.4f);
+        }
+
+        Find Ladder()
+        {
+            var m = new MeshBuilder();
+            Paint rail = Paint.Enamel(0xD8A02C);
+            foreach (int s in new[] { -1, 1 })
+            {
+                m.Box(new Vector3(s * 0.26f, -0.95f, 0), new Vector3(0.06f, 2.1f, 0.09f), rail, 0.012f);
+                m.Tube(new[] { new Vector3(s * 0.26f, 0.08f, 0), new Vector3(s * 0.26f, 0.2f, 0.05f), new Vector3(s * 0.26f, 0.16f, 0.16f) }, 0.02f, 0.02f, Paint.Steel(), 6, 3);
+            }
+            for (int i = 0; i < 7; i++) m.Tube(new[] { new Vector3(-0.26f, -0.12f - i * 0.28f, 0), new Vector3(0.26f, (i == 4 ? -0.24f : -0.12f) - i * 0.28f, 0) }, 0.022f, 0.022f, Paint.Steel(), 8, 1);
+            return Hide("Ladder", m, Limb(0, 5, 0.5f), "BACK IN\n5 MINUTES", -0.86f, 0.62f, 0.36f);
+        }
+
+        /// <summary>Puts a cardboard sign on a forgotten thing and hangs it on its branch.</summary>
+        Find Hide(string label, MeshBuilder m, Vector3 at, string text, float y, float wide, float high)
+        {
+            Paint card = Paint.Plaster(0xE8D9B8);
+            m.Box(new Vector3(0, y, -0.07f), new Vector3(wide, high, 0.025f), card, 0.01f);
+            if (label == "Nest") foreach (int s in new[] { -1, 1 }) m.Tube(new[] { new Vector3(s * wide * 0.4f, y + high * 0.45f, -0.07f), new Vector3(s * 0.3f, 0.12f, 0) }, 0.008f, 0.008f, Paint.Wool(0xB3262E), 5, 1);
+            // Beside the branch and a little lower, so that it is not hidden from below.
+            var f = new Find { Thing = Kit.Make(label, m.Build(label), transform), At = at + Vector3.Cross(at, Vector3.up).normalized * 0.055f + Vector3.down * 0.035f, Seed = at.x * 40 };
+            var letters = Kit.Group("Text", f.Thing, new Vector3(0, y, -0.086f)).gameObject.AddComponent<TextMesh>();
+            letters.font = Kit.Letters;
+            letters.fontSize = 64;
+            letters.characterSize = 0.0155f;
+            letters.anchor = TextAnchor.MiddleCenter;
+            letters.alignment = TextAlignment.Center;
+            letters.text = text;
+            Kit.Ink.mainTexture = Kit.Letters.material.mainTexture;
+            letters.GetComponent<MeshRenderer>().sharedMaterial = Kit.Ink;
+            f.Thing.gameObject.SetActive(false);
+            return f;
         }
 
         static readonly int[] BulbPaints = { 0xFFC46B, 0xFF6A4D, 0xFFC46B, 0x6FD98F, 0xFFC46B, 0x6AB6FF };
@@ -227,7 +464,7 @@ namespace Snowstar
                 float a = i * Mathf.PI / count, r = i % 2 == 0 ? 0.93f : 0.86f;
                 wire[i] = new Vector3(Mathf.Cos(a) * r, i % 2 == 0 ? 0.0f : -0.1f, Mathf.Sin(a) * r);
             }
-            m.Tube(wire, 0.005f, 0.005f, Paint.Plain(0x1A2A20), 4, 2);
+            m.Tube(wire, fine == 0 ? 0.005f : 0.003f, fine == 0 ? 0.005f : 0.003f, Paint.Plain(0x1A2A20), 4, 2);
             float size = fine == 0 ? 0.034f : fine == 1 ? 0.027f : 0.022f;
             for (int i = 0; i < count * 2; i++)
             {
@@ -247,26 +484,59 @@ namespace Snowstar
             return new MeshBuilder().Lathe(Vector3.zero, new[] { new Vector2(0.98f, -0.06f), new Vector2(1.03f, 0.1f), new Vector2(0.95f, 0.35f), new Vector2(0.97f, 0.6f), new Vector2(0.86f, 0.9f), new Vector2(0.84f, 1.06f) }, Paint.Bark(), 14).Build("Trunk");
         }
 
-        /// <summary>The bottom of the trunk with its roots and a collar of snow.</summary>
-        static Mesh Foot()
+        /// <summary>A piece of trunk with ridges and furrows, 1 unit high. They meet at both ends, so pieces fit onto each other.</summary>
+        static Mesh Rough(string label, int rows, float top)
         {
             var m = new MeshBuilder();
-            const int sides = 24;
-            float[] heights = { -0.03f, 0.03f, 0.09f, 0.18f, 0.35f, 0.6f, 1.04f }, wide = { 1.5f, 1.4f, 1.22f, 1.1f, 1.02f, 0.99f, 0.98f };
-            for (int i = 0; i < heights.Length - 1; i++)
-                for (int k = 0; k < sides; k++) m.Quad(At(i, k), At(i + 1, k), At(i + 1, k + 1), At(i, k + 1), Paint.Bark().Frosted(0.5f));
-            m.Smooth();
-            for (int i = 0; i < 7; i++)
-            {
-                float a = i * 0.9f;
-                m.Ball(new Vector3(Mathf.Cos(a) * 1.35f, 0, Mathf.Sin(a) * 1.35f), new Vector3(0.42f, 0.025f + 0.012f * (i % 3), 0.42f), Paint.Snow(), 2, 0.1f);
-            }
-            return m.Build("Foot");
+            for (int i = 0; i < rows; i++)
+                for (int k = 0; k < BarkSides; k++)
+                    m.Quad(At(i, k), At(i + 1, k), At(i + 1, k + 1), At(i, k + 1), Paint.Bark());
+            Mesh mesh = m.Smooth(0.3f).Build(label);
+            // Furrows are dark and ridges light, without steps in between.
+            Vector3[] points = mesh.vertices;
+            var colours = new Color32[points.Length];
+            for (int i = 0; i < points.Length; i++)
+                colours[i] = Color32.Lerp(new Color32(0x24, 0x1B, 0x15, 255), new Color32(0x70, 0x5E, 0x50, 255), (new Vector2(points[i].x, points[i].z).magnitude / Mathf.Lerp(1, top, points[i].y) - 0.85f) * 6);
+            mesh.colors32 = colours;
+            return mesh;
 
             Vector3 At(int i, int k)
             {
-                float a = k * Mathf.PI * 2 / sides, bulge = 1 + 0.16f * Mathf.Cos(a * 5 + 1) * (1 - Mathf.Clamp01(heights[i] * 3));
-                return new Vector3(Mathf.Cos(a) * wide[i] * bulge, heights[i], Mathf.Sin(a) * wide[i] * bulge);
+                float t = i / (float)rows;
+                return Out(k * Mathf.PI * 2 / BarkSides, Mathf.Lerp(1, top, t) * (Ridge(k, Bend(t)) + (i > 0 && i < rows ? 0.09f * (Mathf.PerlinNoise(k % BarkSides * 0.8f, i * 0.9f) - 0.5f) : 0)), t * 1.02f - 0.01f);
+            }
+            float Bend(float t) { return Mathf.Sin(t * Mathf.PI * 2) * 0.35f + Mathf.Sin(t * Mathf.PI * rows * 0.5f) * 0.3f; }
+        }
+
+        const int BarkSides = 56;
+
+        /// <summary>1 on a ridge of the bark, less in a furrow.</summary>
+        static float Ridge(int k, float bend)
+        {
+            float a = k * Mathf.PI * 2 / BarkSides;
+            return 1 - 0.15f * Mathf.Pow(1 - Mathf.Abs(Mathf.Sin(a * 6.5f + bend + 0.4f * Mathf.Sin(a * 3))), 2) + 0.02f * Mathf.Sin(a * 9 + bend * 5);
+        }
+
+        /// <summary>Where the trunk spreads into roots, with drifts of snow between them. 1 is the radius of the trunk.</summary>
+        static Mesh Roots()
+        {
+            var m = new MeshBuilder();
+            float[] heights = { -0.05f, 0.06f, 0.2f, 0.42f, 0.7f, 1.05f, 1.5f }, wide = { 1.42f, 1.3f, 1.18f, 1.09f, 1.045f, 1.015f, 0.97f };
+            for (int i = 0; i < heights.Length - 1; i++)
+                for (int k = 0; k < BarkSides; k++) m.Quad(At(i, k), At(i + 1, k), At(i + 1, k + 1), At(i, k + 1), Paint.Bark(0x594A3E).Frosted(0.6f));
+            m.Smooth(0.3f);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * 0.785f + 0.2f * Mathf.Sin(i * 5), far = 1.5f + 0.1f * Mathf.Sin(i * 3);
+                m.Tube(new[] { Out(a, 0.78f, 1.0f), Out(a + 0.04f, 1.03f, 0.45f), Out(a - 0.05f, 1.25f, 0.13f), Out(a + 0.08f, far, 0.02f), Out(a + 0.14f, far + 0.08f, -0.08f) }, 0.15f, 0.07f, Paint.Bark(0x594A3E).Frosted(0.5f), 8, 3);
+                m.Ball(Out(a + 0.39f, 1.28f, 0.0f), new Vector3(0.36f, 0.1f + 0.03f * (i % 3), 0.33f), Paint.Snow(), 2, 0.12f);
+            }
+            return m.Build("Roots");
+
+            Vector3 At(int i, int k)
+            {
+                float a = k * Mathf.PI * 2 / BarkSides, flare = 1 - Mathf.Clamp01(heights[i] / 0.7f);
+                return Out(a, wide[i] * Ridge(k, 0) * (1 + 0.1f * flare * Mathf.Cos(a * 8)), heights[i]);
             }
         }
 
@@ -313,7 +583,7 @@ namespace Snowstar
             switch (type)
             {
                 case Ornament.Bauble:
-                    m.Cylinder(V(0, -0.2f, 0), 0.1f, 0.08f, 0.12f, gold, 14).Ball(V(0, -0.58f, 0), 0.42f, Paint.Light(0xD8202E, 0.55f), 4);
+                    m.Cylinder(V(0, -0.2f, 0), 0.1f, 0.08f, 0.12f, gold, 14).Ball(V(0, -0.58f, 0), 0.42f, Paint.Light(0xD8202E, 0.55f), 3);
                     m.Lathe(V(0, -0.66f, 0), new[] { new Vector2(0.41f, 0), new Vector2(0.435f, 0.02f), new Vector2(0.44f, 0.08f), new Vector2(0.435f, 0.14f), new Vector2(0.41f, 0.16f) }, gold, 30);
                     for (int i = 0; i < 8; i++) m.Ball(V(0, -0.58f, 0) + Quaternion.Euler(0, i * 45, 0) * V(0, 0, 0.43f), V(0.05f, 0.05f, 0.03f), Paint.Light(0xFFE2A0, 2), 2, 0, 1, Quaternion.Euler(0, i * 45, 0));
                     break;
@@ -323,7 +593,7 @@ namespace Snowstar
                         // A swag of glittering strips on a hanging loop.
                         float a = i * Mathf.PI * 2 / 23;
                         Vector3 at = V(Mathf.Sin(a) * 0.3f, -0.5f + Mathf.Cos(a) * 0.38f, 0);
-                        m.Box(at, V(0.02f, 0.3f, 0.05f), i % 3 == 0 ? Paint.Light(0xFFC45A, 1.6f) : Paint.Steel(i % 2 == 0 ? 0xE8B84C : 0xF1D68A), 0.006f, Quaternion.Euler(i * 47, i * 31, i * 73));
+                        m.Box(at, V(0.02f, 0.3f, 0.05f), i % 3 == 0 ? Paint.Light(0xFFC45A, 1.6f) : Paint.Steel(i % 2 == 0 ? 0xE8B84C : 0xF1D68A), 0, Quaternion.Euler(i * 47, i * 31, i * 73));
                     }
                     break;
                 case Ornament.CandyCane:
@@ -411,6 +681,8 @@ namespace Snowstar
         {
             game = g;
             waveAge = fallAge = finale = -1;
+            siftIn = 0;
+            slideIn = 3;
             g.Deposited += _ => { if (finale < 0) StartWave(1.2f); };
             g.Won += () => { finale = 0; waveAge = -1; starKick.Velocity = 1; };
             Stand(Goal());
@@ -526,6 +798,7 @@ namespace Snowstar
             top = tip.Value;
             float wide0 = Mathf.Min(0.045f * Width(top), 2);
             foot.gameObject.SetActive(leaves > 0.02f && !layers[0].Broken);
+            roots.gameObject.SetActive(foot.gameObject.activeSelf);
             float crouch = finale >= 0 && finale < ClimbAt ? 1 - 0.045f * Kit.Smooth(finale / ClimbAt) : 1;
             for (int i = 0; i < MaxLayers; i++)
             {
@@ -564,19 +837,27 @@ namespace Snowstar
                 {
                     foot.localRotation = l.Node.localRotation;
                     foot.localScale = new Vector3(wide0, y, wide0);
+                    roots.localRotation = foot.localRotation;
+                    // It stands on the ice of the basin.
+                    roots.localPosition = roots.localRotation * Vector3.up * 0.12f;
+                    roots.localScale = new Vector3(wide0, Mathf.Min(wide0, y * 0.6f), wide0);
                 }
                 int fine = radius < 1.5f ? 0 : radius < 7 ? 1 : 2;
-                if (l.Fine != fine)
+                // The detailed lowest layer is only worth its price to somebody who stands near it.
+                bool near = i == 0 && fine > 0 && new Vector2(f.Eye.x, f.Eye.z).magnitude < radius * (l.Near ? 14.5f : 14);
+                if (l.Fine != fine || l.Near != near)
                 {
                     l.Fine = fine;
-                    l.Needles.sharedMesh = rings[fine][i % 2];
+                    l.Near = near;
+                    l.Needles.sharedMesh = near ? lowest : rings[fine][i % 2];
                     l.Lights.sharedMesh = strings[fine];
                 }
                 Shine(l, i, share, front, f.Eye, dt);
             }
             cut = false;
-            halos.Show();
             Illuminate(f, front);
+            TickInside(f);
+            halos.Show();
             TickHung(f);
             TickStar(f);
         }
@@ -640,7 +921,8 @@ namespace Snowstar
                 Vector3 side = under ? way * 0.35f : Quaternion.Euler(0, (i - 1) * 38, 0) * way;
                 shine[i].transform.position = side * r * 1.5f + Vector3.up * top * share;
                 shine[i].range = range;
-                shine[i].intensity = range * range * 0.075f * dim;
+                // Under a big crown the bulbs do most of it; more would make the needles flat.
+                shine[i].intensity = range * range * (under && layers[0].Fine > 0 ? 0.05f : 0.075f) * dim;
                 shine[i].enabled = dim > 0.01f;
             }
             float down = finale > TouchAt && finale < LandAt + 0.3f ? 1 - (finale - TouchAt) / (LandAt - TouchAt - 0.4f) : -1, share2 = down > -0.5f ? down : front;
@@ -651,6 +933,64 @@ namespace Snowstar
             wave.transform.position = Vector3.up * top * Mathf.Lerp(0.05f, 1, share2) + way * 0.34f * Width(top) * (1.3f - share2 * 0.9f);
             wave.range = reach;
             wave.intensity = reach * reach * 0.2f * (down > -0.5f ? 1.2f : waveStrength) * Mathf.Sin(Mathf.Clamp01(share2 / 1.1f) * Mathf.PI);
+        }
+
+        /// <summary>Life inside the lowest layer: its strings of lights, the forgotten things, and snow that sifts down through the light.</summary>
+        void TickInside(Frame f)
+        {
+            Layer l = layers[0];
+            bool roomy = l.Shown && l.Near;
+            inside.enabled = roomy && shine[0].enabled;
+            foreach (Find d in finds) if (d.Thing.gameObject.activeSelf != roomy) d.Thing.gameObject.SetActive(roomy);
+            if (!roomy) return;
+            Matrix4x4 m = l.Ring.localToWorldMatrix;
+            float dim = shine[0].intensity / Mathf.Max(0.001f, shine[0].range * shine[0].range * 0.075f);
+            for (int k = 0; k < inner.Count; k++)
+            {
+                Color c = bulbColours[0][k % BulbPaints.Length];
+                float twinkle = 0.7f + 0.3f * Mathf.Sin(time * 1.4f + k * 2.3f);
+                c.a = Mathf.Clamp01((0.26f * twinkle + 0.2f * l.Bright) * dim);
+                halos.Add(m.MultiplyPoint3x4(inner[k]), l.Radius * 0.055f * (1 + l.Bright * 0.5f), c);
+            }
+            Vector3 eye = f.Eye - l.Node.position;
+            var flat = new Vector3(eye.x, 0, eye.z);
+            // Beside the trunk on the viewer's side, so the bark and the roots of the branches stand out.
+            inside.transform.position = l.Ring.TransformPoint(Vector3.up * 0.3f) + (flat.sqrMagnitude > 0.01f ? flat.normalized : Vector3.back) * l.Radius * 0.3f;
+            inside.range = l.Radius * 1.5f;
+            inside.intensity = l.Radius * l.Radius * (0.26f + 0.2f * l.Bright) * dim;
+
+            foreach (Find d in finds)
+            {
+                Vector3 at = m.MultiplyPoint3x4(d.At);
+                // Things on strings turn in the wind, but mostly show the side with the writing.
+                Vector3 look = at - f.Eye;
+                Quaternion face = Quaternion.LookRotation(new Vector3(look.x, look.y * 0.5f, look.z));
+                d.Thing.SetPositionAndRotation(at, face * Quaternion.Euler(3 * Mathf.Sin(time * 0.9f + d.Seed), 16 * Mathf.Sin(time * 0.37f + d.Seed), 5 * Mathf.Sin(time * 1.1f + d.Seed * 2)));
+                d.Thing.localScale = Vector3.one * l.Radius * 0.12f;
+            }
+
+            if (f.Dt <= 0 || !f.Playing || flat.magnitude > l.Radius || eye.y > l.Up * 0.3f) return;
+            siftIn -= f.Dt;
+            while (siftIn < 0)
+            {
+                siftIn += 0.05f;
+                Vector2 off = Random.insideUnitCircle * 3.5f;
+                Vector3 at = f.Eye + new Vector3(off.x, Random.Range(1.5f, 5), off.y);
+                // Flakes, and now and then a speck of glitter off the ornaments.
+                if (Random.value < 0.75f) Effects.Snow.Spawn(at, Vector3.down * 0.5f, Random.Range(0.02f, 0.05f), Random.Range(2.5f, 4), Effects.Powder(0.8f));
+                else Effects.Sparks.Spawn(at, Vector3.down * 0.35f, Random.Range(0.03f, 0.06f), Random.Range(2f, 3.5f), new Color(1, 0.75f, 0.4f, 0.7f));
+            }
+            slideIn -= f.Dt;
+            if (slideIn > 0) return;
+            // A branch lets go of its load and springs up.
+            slideIn = Random.Range(5f, 10f);
+            Vector3 from = m.MultiplyPoint3x4(Limb(0, Random.Range(0, WhorlCount[0]), 0.6f));
+            float size = 0.12f + l.Radius * 0.025f;
+            Effects.Snow.Burst(12, from, l.Radius * 0.05f, Vector3.down * 1.5f, 0.3f + size, size, 2, Effects.Powder(0.5f));
+            Effects.Scatter(Bit.Snow, 4, from, l.Radius * 0.05f, Vector3.down, 0.5f, 0.05f + size * 0.2f, 2);
+            l.TiltX.Velocity += Random.Range(-6f, 6f);
+            l.TiltZ.Velocity += Random.Range(-6f, 6f);
+            Sound.PlayAt("Step", from, 0.25f, 0.7f, 5, 0.1f);
         }
 
         void TickTwig(float goal, float dt, float leaves)

@@ -10,7 +10,7 @@ namespace Snowstar
     /// Seasonal gnome workers. Decoration: they never block anything and never change the rules.
     /// This part hires them, keeps them out of each other's way and owns the things they share.
     /// </summary>
-    public class Gnomes : MonoBehaviour
+    public partial class Gnomes : MonoBehaviour
     {
         /// <summary>Seconds until a meeting starts again from the top, and the speed of a conga line.</summary>
         public const float MeetingRound = 12.5f, CongaPace = 0.95f;
@@ -75,7 +75,8 @@ namespace Snowstar
         readonly List<int> flying = new List<int>();
         /// <summary>The line said last, by topic or list of lines.</summary>
         readonly Dictionary<object, int> lastLine = new Dictionary<object, int>();
-        GnomeArrival arrival;
+        GnomeScene[] scenes;
+        GnomeScene scene;
         float quiet, shouts, nextLine;
         Vector2 playerWas;
         public Vector2 PlayerSpeed { get; private set; }
@@ -90,9 +91,9 @@ namespace Snowstar
         public const int Finale = 5;
 
         /// <summary>The app shows View while a scene is on, and may end it early.</summary>
-        public bool Acting { get { return arrival.On; } }
-        public Pose View { get { return arrival.View; } }
-        public float ViewFov { get { return arrival.Fov; } }
+        public bool Acting { get { return scene.On; } }
+        public Pose View { get { return scene.View; } }
+        public float ViewFov { get { return scene.Fov; } }
         /// <summary>Whether the camera of that scene may shake.</summary>
         public bool Shaking = true;
 
@@ -101,7 +102,8 @@ namespace Snowstar
             ClearYard();
             hired = Wanted;
             ChangeClothes(1);
-            arrival.Start(crew.GetRange(0, Mathf.Min(hired, GnomeArrival.Cast)));
+            scene = scenes[number];
+            scene.Start(crew.GetRange(0, Mathf.Clamp(hired, scene.Least, scene.Most)));
         }
 
         /// <summary>Also called when the player skips the scene: whoever was still acting is simply at work.</summary>
@@ -109,8 +111,10 @@ namespace Snowstar
         {
             // Cut short: the crate walls must not go on falling.
             if (Acting) ClearLoose();
-            arrival.Stop();
+            scene.Stop();
             for (int i = 0; i < hired; i++) if (crew[i].Gone || crew[i].Acting) crew[i].StartWorking(Station(i), Random.Range(0, 360));
+            // Those who only came for the scene go home.
+            for (int i = hired; i < crew.Count; i++) if (!crew[i].Gone) crew[i].Hide();
         }
 
         /// <summary>A gnome says a line. The app shows it as a bubble above the head.</summary>
@@ -124,7 +128,8 @@ namespace Snowstar
             // Everything is made behind the title screen, so that hiring never makes the game stumble.
             GnomeParts.Warm();
             while (crew.Count < Most) Recruit();
-            arrival = new GnomeArrival(this, transform);
+            scenes = Scenes();
+            scene = scenes[0];
         }
 
         /// <summary>
@@ -139,7 +144,8 @@ namespace Snowstar
             Frame f = Now;
             f.Dt = 0.05f;
             hired = Most;
-            arrival.Start(crew.GetRange(0, GnomeArrival.Cast));
+            scene = scenes[0];
+            scene.Start(crew.GetRange(0, scene.Most));
             for (int i = 0; i < 320 && Acting; i++) Tick(f);
             ClearYard();
             // The last one comes by crate.
@@ -184,7 +190,7 @@ namespace Snowstar
         /// <summary>Nobody, nothing in the air and nothing under way.</summary>
         void ClearYard()
         {
-            arrival.Stop();
+            scene.Stop();
             ClearLoose();
             foreach (Crate c in crates) { c.Busy = false; c.Hire = null; c.Root.gameObject.SetActive(false); }
             coming.Clear();
@@ -1092,7 +1098,7 @@ namespace Snowstar
             congaAngle += CongaSpeed / CongaRadius * dt;
             CongaBeat += dt * 2.5f;
 
-            if (Acting) arrival.Tick(dt);
+            if (Acting) scene.Tick(dt);
             else { Staff(); Skittles(); TendFires(); PutOnShow(dt); }
             ChangeClothes(0.003f);
             Chat(dt);

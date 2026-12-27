@@ -11,117 +11,76 @@ namespace Snowstar
     /// Runs as one iterator that waits for what really happens, so the physics may take their time.
     /// Everything is placed on a stage: across, up, and away from the tree.
     /// </summary>
-    public class GnomeArrival
+    public class GnomeArrival : GnomeScene
     {
-        /// <summary>How many gnomes play in it. The last one is always late.</summary>
-        public const int Cast = 6;
-        const float Big = 2.1f, CrateAt = 8.6f, LineAt = 10.9f, Gap = 0.66f;
+        /// <summary>The last one is always late.</summary>
+        public override int Most { get { return 6; } }
+        public override int Least { get { return 5; } }
 
-        public bool On { get; private set; }
-        public Pose View { get; private set; } = Pose.identity;
-        public float Fov { get; private set; } = 50;
+        const float Big = 2.1f, CrateAt = 8.6f, LineAt = 10.9f, Gap = 0.66f;
 
         /// <summary>Set once it is time for that; the gnomes wait for them.</summary>
         public bool LateWakes, Salute, Work;
         /// <summary>Seconds since the late one ran into the line, or below 0.</summary>
         public float SinceCrash { get; private set; } = -1;
 
-        readonly Gnomes yard;
-        readonly Transform root, parachute;
+        Transform crate, parachute;
         readonly Transform[] panels = new Transform[6];
-        readonly Rigid box;
-        readonly Light lantern;
-        List<Gnome> cast;
+        Rigid box;
+        Light lantern;
         readonly List<Gnome> line = new List<Gnome>();
-        IEnumerator run;
-        Vector3 across, away;
-        float dt, shake, chuteFor;
+        float chuteFor;
         Spring puff;
         Vector3 chuteAt, chuteSpeed;
         bool tied;
 
-        public GnomeArrival(Gnomes yard, Transform parent)
+        public GnomeArrival(Gnomes yard) : base(yard, "Staff delivery") { }
+
+        protected override void Build()
         {
-            this.yard = yard;
-            root = Kit.Group("Staff delivery", parent);
-            for (int i = 0; i < 6; i++) panels[i] = Kit.Make("Panel", GnomeParts.CratePanel(Mathf.Min(i, 4)), root);
+            crate = Kit.Group("Delivery crate", root);
+            for (int i = 0; i < 6; i++) panels[i] = Kit.Make("Panel", GnomeParts.CratePanel(Mathf.Min(i, 4)), crate);
             // Of all four walls, the one with the arrow text is upside down.
-            Letter(panels[0], "THIS SIDE UP", 180);
-            Letter(panels[1], "STAFF\n(ASSORTED)", 0);
-            Letter(panels[2], "FRAGILE-ISH", 0);
-            Letter(panels[3], "DO NOT FEED\nBEFORE 5 PM", 0);
-            parachute = Kit.Make("Parachute", GnomeParts.Parachute(), parent);
+            string[] letters = { "THIS SIDE UP", "STAFF\n(ASSORTED)", "FRAGILE-ISH", "DO NOT FEED\nBEFORE 5 PM" };
+            for (int i = 0; i < 4; i++) Write(panels[i], letters[i], new Vector3(0, 0.48f, 0.056f), 0.0135f, 180).transform.Rotate(0, 0, i == 0 ? 180 : 0);
+            parachute = Kit.Make("Parachute", GnomeParts.Parachute(), root);
             // The falling crate would be black against the sky.
-            lantern = Kit.Group("Delivery light", parent).gameObject.AddComponent<Light>();
-            lantern.color = new Color(1, 0.75f, 0.45f);
-            lantern.range = 11;
+            lantern = Lamp("Delivery light", new Color(1, 0.75f, 0.45f), 11);
             const float half = 0.45f * Big;
             var corners = new Vector3[8];
             for (int i = 0; i < 8; i++) corners[i] = new Vector3((i & 1) == 0 ? -half : half, (i & 2) == 0 ? -half : half, (i & 4) == 0 ? -half : half);
             box = new Rigid(corners, 0.72f, 0.26f, 0.8f) { Bumped = Slam };
             // It may tumble, but not out of the picture.
             box.Collide = r => { r.Speed.x *= 0.99f; r.Speed.z *= 0.99f; };
-            Stop();
         }
 
-        static void Letter(Transform panel, string text, float turn)
+        protected override void Enter()
         {
-            Transform t = Kit.Group("Letters", panel, new Vector3(0, 0.48f, 0.056f));
-            t.localRotation = Quaternion.Euler(0, 180, turn);
-            var letters = t.gameObject.AddComponent<TextMesh>();
-            letters.font = Kit.Letters;
-            letters.fontSize = 64;
-            letters.characterSize = 0.0135f;
-            letters.anchor = TextAnchor.MiddleCenter;
-            letters.alignment = TextAlignment.Center;
-            letters.text = text;
-            Kit.Ink.mainTexture = Kit.Letters.material.mainTexture;
-            letters.GetComponent<MeshRenderer>().sharedMaterial = Kit.Ink;
-        }
-
-        public void Start(List<Gnome> staff)
-        {
-            cast = staff;
             line.Clear();
-            On = true;
             LateWakes = Salute = Work = false;
             SinceCrash = -1;
-            shake = 0;
             away = yard.Stage(CrateAt, LineAt + 4, out across);
-            for (int i = 0; i < 6; i++) Gnomes.SetPanel(panels[i], root, i);
+            yard.Veil(across, away, LineAt, 2.7f, 3.5f, 4.5f, 0.6f);
+            for (int i = 0; i < 6; i++) Gnomes.SetPanel(panels[i], crate, i);
             // The sixth is the floor, which is seen from below.
             panels[5].localPosition = new Vector3(0, -0.01f, -0.44f);
             panels[5].localRotation = Quaternion.Euler(90, 0, 0);
-            root.localScale = Vector3.one * Big;
+            crate.localScale = Vector3.one * Big;
             box.Throw(Place(0.2f, 25, CrateAt), Quaternion.LookRotation(away) * Quaternion.Euler(24, 20, -16), Vector3.down * 9, new Vector3(0.5f, 0.35f, 0.4f));
             box.Ground = yard.Floor;
             puff = default;
             chuteFor = 0;
             tied = false;
-            root.gameObject.SetActive(true);
+            crate.gameObject.SetActive(true);
             parachute.gameObject.SetActive(false);
             lantern.enabled = true;
             Show();
-            run = Run();
-            Shot(Place(1.7f, 0.45f, CrateAt + 5), box.Centre, 60);
         }
 
-        public void Stop()
+        protected override void Always()
         {
-            On = false;
-            run = null;
-            lantern.enabled = false;
-            root.gameObject.SetActive(false);
-            parachute.gameObject.SetActive(false);
-        }
-
-        public void Tick(float step)
-        {
-            dt = step;
-            shake = Mathf.Lerp(shake, 0, Kit.Damp(5, dt));
             if (SinceCrash >= 0) SinceCrash += dt;
             Chute();
-            if (!run.MoveNext()) On = false;
         }
 
         // ---- Places ----
@@ -143,8 +102,6 @@ namespace Snowstar
             return line.IndexOf(g);
         }
 
-        public Vector2 Front { get { return new Vector2(away.x, away.z); } }
-        public Vector3 Across { get { return across; } }
         public bool IsLate(Gnome g) { return g == cast[cast.Count - 1]; }
         public int Count { get { return cast.Count; } }
 
@@ -158,7 +115,7 @@ namespace Snowstar
 
         // ---- The scene ----
 
-        IEnumerator Run()
+        protected override IEnumerator Run()
         {
             // 1. Out of the night sky. The parachute opens, for a moment.
             Vector3 aim = box.Centre;
@@ -202,7 +159,7 @@ namespace Snowstar
             {
                 time += dt;
                 Fall();
-                root.localScale = Vector3.one * Big * (1 - 0.07f * Kit.Smooth(t / 0.2f));
+                crate.localScale = Vector3.one * Big * (1 - 0.07f * Kit.Smooth(t / 0.2f));
                 Close(time);
                 yield return null;
             }
@@ -253,18 +210,6 @@ namespace Snowstar
             void Side(float t) { Shot(Place(-3.7f - t * 0.1f, 0.62f, LineAt + 1.9f), Place(0.4f, 0.55f, LineAt - 0.1f), 50); }
         }
 
-        void Shot(Vector3 from, Vector3 to, float fov)
-        {
-            if (yard.Shaking && shake > 0.002f)
-            {
-                float t = Time.time * 27;
-                from += (across * (Mathf.PerlinNoise(t, 0) - 0.5f) + Vector3.up * (Mathf.PerlinNoise(0, t) - 0.5f)) * shake;
-                from.y = Mathf.Max(0.2f, from.y);
-            }
-            View = new Pose(from, Quaternion.LookRotation(to - from));
-            Fov = fov;
-        }
-
         // ---- Crate and parachute ----
 
         void Fall()
@@ -278,7 +223,7 @@ namespace Snowstar
             // Lamps take over near the ground.
             lantern.intensity = Mathf.Lerp(1.5f, 26, (box.Centre.y - 2) / 9);
             lantern.transform.position = box.Centre + away * 2.6f + across * 1.2f + Vector3.down * 0.8f;
-            root.SetPositionAndRotation(box.Centre - box.Turn * new Vector3(0, 0.48f * Big, 0), box.Turn);
+            crate.SetPositionAndRotation(box.Centre - box.Turn * new Vector3(0, 0.48f * Big, 0), box.Turn);
         }
 
         void Slam(Vector3 at, float speed)
@@ -309,7 +254,7 @@ namespace Snowstar
                 Vector3 way = p.forward;
                 yard.Toss(p, way * Random.Range(3f, 4.6f) + Vector3.up * Random.Range(2.5f, 4.5f), Random.Range(3.4f, 4.4f), Vector3.forward, p.right * Random.Range(120, 240) + Random.insideUnitSphere * 60);
             }
-            root.gameObject.SetActive(false);
+            crate.gameObject.SetActive(false);
             for (int i = 0; i < cast.Count; i++)
             {
                 float a = i * 2.4f + 0.6f, r = 0.36f;

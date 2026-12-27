@@ -19,7 +19,7 @@ namespace Snowstar
             (string, Func<DebugTools, IEnumerator>)[] scenes =
             {
                 ("small", Small), ("large", Large), ("blocked", Blocked), ("gift", Gift), ("giftbig", GiftBig), ("wall", Wall), ("ornament", Ornament),
-                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab)
+                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("under", Under), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab)
             };
             t.App.Hud.Show("hud", false);
             foreach (var (name, scene) in scenes)
@@ -362,6 +362,69 @@ namespace Snowstar
                 Look(new Vector3(2, 1.7f, -7 - top * 0.1f), new Vector3(0, 2 + top * 0.35f, 0), 65);
                 yield return t.Film("close" + (int)h, 0.1f, 1);
             }
+        }
+
+        /// <summary>What the player sees beside the basin when looking up, from a young tree to the finished one.</summary>
+        static IEnumerator Under(DebugTools t)
+        {
+            foreach (double h in new double[] { 7, 14, 40, 110, 320, 1000 })
+            {
+                GameState s = DebugTools.RingState(4);
+                s.Water = Tuning.WaterFor(h);
+                s.BestDeposit = 0;
+                s.BestHeight = h;
+                s.Won = h >= Tuning.StarHeight;
+                s.Upgrades[(int)Upgrade.Gnomes] = 0;
+                s.Milestones = 0;
+                Array.Clear(s.Ornaments, 0, s.Ornaments.Length);
+                while (s.Milestones < Tuning.MilestoneHeights.Length && Tuning.MilestoneHeights[s.Milestones] <= h) s.Ornaments[s.Milestones++ % 8]++;
+                s.HasBall = false; s.PlayerX = 0; s.PlayerZ = -Tuning.BasinRadius - 0.45f;
+                t.Load(s);
+                float age = 0;
+                t.App.Autopilot = () =>
+                {
+                    age += Time.deltaTime;
+                    t.App.Player.Face(-35 + 22 * age, Mathf.Lerp(h < 20 ? -12 : -32, h < 20 ? -45 : -75, Kit.Smooth(age / 3.4f)));
+                    return new App.Intent();
+                };
+                t.App.Rig.Cut();
+                yield return new WaitForSeconds(0.4f);
+                Count(t, h);
+                yield return t.Film("under" + h.ToString("0000"), 3, 22);
+                if (h != 110 && h != 320) continue;
+                foreach (string find in new[] { "Nest", "Badge", "Ladder" })
+                {
+                    Transform thing = GameObject.Find(find).transform;
+                    Vector3 way = thing.position;
+                    way.y = 0;
+                    t.App.Game.S.PlayerX = way.normalized.x * 4; t.App.Game.S.PlayerZ = way.normalized.z * 4;
+                    yield return new WaitForSeconds(0.4f);
+                    Look(way.normalized * 4 + Vector3.up * 1.65f, thing.TransformPoint(Vector3.down * 0.5f), h > 200 ? 25 : 45);
+                    yield return new WaitForSeconds(0.2f);
+                    yield return t.Film("under" + h.ToString("0000") + "-" + find, 0.1f, 5);
+                }
+                Look(new Vector3(-3, 2.2f, -4.5f), new Vector3(0, 0.7f, 0));
+                yield return new WaitForSeconds(0.2f);
+                yield return t.Film("under" + h.ToString("0000") + "-foot", 0.1f, 5);
+                Release();
+            }
+        }
+
+        /// <summary>Prints what the tree costs: triangles of every mesh in it, and all that is shown now.</summary>
+        static void Count(DebugTools t, double h)
+        {
+            var parts = new System.Collections.Generic.SortedDictionary<string, int>();
+            long all = 0;
+            foreach (MeshFilter m in t.App.Tree.GetComponentsInChildren<MeshFilter>())
+            {
+                if (m.sharedMesh == null) continue;
+                int n = (int)m.sharedMesh.GetIndexCount(0) / 3;
+                all += n;
+                parts[m.sharedMesh.name + " of " + n] = (parts.TryGetValue(m.sharedMesh.name + " of " + n, out int k) ? k : 0) + 1;
+            }
+            string list = "";
+            foreach (var p in parts) list += ", " + p.Value + " x " + p.Key;
+            Debug.Log("DEMO tree of " + h + " m: " + all + " triangles" + list);
         }
 
         static IEnumerator Load(DebugTools t)

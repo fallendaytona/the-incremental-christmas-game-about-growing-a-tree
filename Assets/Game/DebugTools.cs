@@ -384,6 +384,10 @@ namespace Snowstar
             yield return new WaitForSeconds(6);
             yield return Shot("30-ending");
             yield return new WaitForSeconds(9);
+            Check("The finale follows the ending", app.InScene);
+            app.SkipScene();
+            yield return new WaitForSeconds(1);
+            Check("The memo follows the finale", app.Hud.IsOpen("dialog"));
             yield return Shot("31-ending-memo");
         }
 

@@ -553,6 +553,7 @@ namespace Snowstar
             Hud.Show("hud", false);
             Hud.Show("scene", true);
             HideTags();
+            Hud.ClearBubbles();
             Gnomes.StartScene(number);
             Rig.Scene = Gnomes.View;
             Rig.Mode = CameraRig.Shot.Scene;
@@ -569,6 +570,7 @@ namespace Snowstar
         void FinishScene()
         {
             Gnomes.EndScene();
+            Hud.ClearBubbles();
             Hud.Show("scene", false);
             Hud.Show("hud", true);
             Rig.Mode = CameraRig.Shot.Play;

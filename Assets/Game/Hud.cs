@@ -126,6 +126,9 @@ namespace Snowstar
             b.Text.text = line;
         }
 
+        /// <summary>Nobody goes on talking across a cut.</summary>
+        public void ClearBubbles() { foreach (Bubble b in bubbles) b.Left = 0; }
+
         public void TickBubbles(Camera camera, float dt)
         {
             foreach (Bubble b in bubbles)

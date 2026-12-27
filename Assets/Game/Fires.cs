@@ -54,7 +54,7 @@ namespace Snowstar
         // ---- Models ----
 
         /// <summary>One flame, 1 tall: yellow at the foot, red and thin at the tip. V fades it, the shader softens its sides.</summary>
-        static Mesh Tongue()
+        public static Mesh Tongue()
         {
             const int sides = 12;
             float[] wide = { 0.1f, 0.27f, 0.31f, 0.24f, 0.13f, 0.01f }, high = { 0, 0.1f, 0.27f, 0.5f, 0.75f, 1 }, v = { 0.55f, 0.95f, 1, 0.9f, 0.7f, 0.3f };
