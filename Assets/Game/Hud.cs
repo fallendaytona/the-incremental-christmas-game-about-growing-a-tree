@@ -14,9 +14,10 @@ namespace Snowstar
         public event Action<Upgrade> BuyClicked;
         public event Action<int> OrnamentClicked;
         public event Action ReplantClicked;
+        public event Action<Look, int> Worn;
 
         readonly VisualElement root;
-        readonly Label cheer, income, height, goal, next, ball, payout, melting, memoTitle, memoText, hint, budget, sheetKey, fastKey, shuttleKey, sheetNote;
+        readonly Label cheer, income, height, goal, next, ball, payout, melting, memoTitle, memoText, hint, budget, sheetKey, fastKey, shuttleKey, percent;
         readonly VisualElement bar, stamina, prompt, promptFill;
         readonly Label promptText;
         readonly Label orderCaption, area, markerText, wallTag;
@@ -38,7 +39,7 @@ namespace Snowstar
             cheer = Get<Label>("cheer"); income = Get<Label>("income"); height = Get<Label>("height"); goal = Get<Label>("goal");
             next = Get<Label>("next"); ball = Get<Label>("ball"); payout = Get<Label>("payout"); melting = Get<Label>("melting");
             memoTitle = Get<Label>("memo-title"); memoText = Get<Label>("memo-text"); hint = Get<Label>("hint");
-            budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); shuttleKey = Get<Label>("shuttle-key"); sheetNote = Get<Label>("sheet-note");
+            budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); shuttleKey = Get<Label>("shuttle-key"); percent = Get<Label>("percent");
             bar = Get<VisualElement>("bar-fill"); stamina = Get<VisualElement>("stamina"); prompt = Get<VisualElement>("prompt"); promptFill = Get<VisualElement>("prompt-fill"); promptText = Get<Label>("prompt-text"); replant = Get<Button>("replant");
             orderCaption = Get<Label>("order-caption"); area = Get<Label>("area");
             marker = Get<VisualElement>("marker"); markerArrow = Get<VisualElement>("marker-arrow"); markerText = Get<Label>("marker-text");
@@ -47,7 +48,7 @@ namespace Snowstar
             wallTag.style.display = DisplayStyle.None;
             Get<VisualElement>("title-shade").style.backgroundImage = Shade();
             OnClick(replant, () => ReplantClicked());
-            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
+            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots", "wardrobe" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
 
             VisualElement list = Get<VisualElement>("upgrades");
             for (int i = 0; i < upgradeButtons.Length; i++)
@@ -187,17 +188,17 @@ namespace Snowstar
             cheer.EnableInClassList("bump", g.S.Cheer > shownCheer * 1.05 + 1);
             shownCheer += (g.S.Cheer - shownCheer) * Kit.Damp(7, Time.unscaledDeltaTime);
             cheer.text = Words.Number(shownCheer);
-            budget.text = Words.Number(g.S.Cheer) + " Cheer";
-            string seeds = g.S.Seeds > 0 ? g.S.Seeds + (g.S.Seeds == 1 ? " Seed" : " Seeds") + ", all Cheer " + Words.Multiplier(g.SeedMultiplier) : "";
+            budget.text = Words.Number(g.S.Cheer) + " Jollars";
+            string seeds = g.S.Seeds > 0 ? Words.Seeds(g.S.Seeds) + ": every sale pays " + Words.Multiplier(g.SeedMultiplier) : "";
             string gnomes = g.GnomeRate > 0 ? "+" + Words.Number(g.GnomeRate) + " per second, courtesy of gnomes" : "";
             income.text = seeds.Length > 0 && gnomes.Length > 0 ? gnomes + "\n" + seeds : gnomes + seeds;
             height.text = Words.Metres(g.Height);
             Order(g);
 
             ball.text = Words.Metres(g.S.BallDiameter);
-            bool full = g.S.HasBall && g.S.BallDiameter >= g.Cap(Game.RingAt(g.S.BallX, g.S.BallZ)) * 0.995f;
+            bool full = g.S.HasBall && g.S.BallDiameter >= g.Cap * 0.995f;
             if (!g.S.HasBall) ball.text = "None";
-            payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Cheer" : "hold left mouse on snow";
+            payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Jollars" : "hold right mouse on snow";
             string warning = g.InHeat ? "Too close to a fire: melting fast" : g.InWarmth ? "Somebody is heating that cottage: melting faster" : full ? "Full size for this area" : "";
             melting.text = warning;
             melting.style.display = warning.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
@@ -221,9 +222,13 @@ namespace Snowstar
             }
             sheetKey.text = can == 0 ? "Order equipment" : "Order equipment (" + can + " in budget)";
             sheetKey.EnableInClassList("can", can > 0);
-            sheetNote.text = g.CanReplant ? "Replanting starts a new tree and raises all Cheer for good." : "Reach " + Tuning.ReplantHeight + " m to qualify for replanting. Keys 1 to 9 also order.";
-            replant.style.display = g.CanReplant ? DisplayStyle.Flex : DisplayStyle.None;
-            replant.text = "Replant for " + g.SeedsOnReplant + (g.SeedsOnReplant == 1 ? " Seed" : " Seeds");
+            if (sheet)
+            {
+                Get<Label>("seeds-title").text = g.S.Seeds > 0 ? "You have " + Words.Seeds(g.S.Seeds) + ": every sale pays " + Words.Multiplier(g.SeedMultiplier) : "Seeds: you have none yet";
+                Get<Label>("seeds-text").text = Words.SeedCard(g);
+                replant.style.display = g.CanReplant ? DisplayStyle.Flex : DisplayStyle.None;
+                replant.text = "Replant for " + Words.Seeds(g.SeedsOnReplant);
+            }
 
             if (!playing) return;
             if (memoLeft > 0)
@@ -319,7 +324,13 @@ namespace Snowstar
             p.Fill();
         }
 
-        void Bar(double share) { bar.style.width = Length.Percent(Mathf.Clamp01((float)share) * 100); }
+        void Bar(double share)
+        {
+            share = Math.Max(0, Math.Min(1, share)) * 100;
+            bar.style.width = Length.Percent((float)share);
+            // Rounded down: 100% is only shown when it is true.
+            percent.text = (Math.Floor(share * 1000) / 1000).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + "%";
+        }
 
         public bool MemoIdle { get { return memoLeft <= 0 && memos.Count == 0; } }
         public void Memo(string title, string text) { memos.Enqueue(new KeyValuePair<string, string>(title, text)); }
@@ -413,6 +424,46 @@ namespace Snowstar
             Get<Label>("ornaments-left").text = "It stays on the tree until you replant." + (more > 0 ? " " + more + " more to choose after this." : "");
             Show("ornaments", true);
             Focus("offer-0");
+        }
+
+        // ---- Wardrobe ----
+
+        /// <summary>The kind of thing that was changed last. The model shows it.</summary>
+        public Look Fitting { get; private set; }
+
+        /// <summary>One line per kind with arrows to both sides. What is still locked can be seen, but not worn.</summary>
+        public void ShowWardrobe(Game g)
+        {
+            VisualElement list = Get<VisualElement>("wardrobe-lines");
+            list.Clear();
+            for (int i = 0; i < Wardrobe.Unlock.Length; i++)
+            {
+                var look = (Look)i;
+                int worn = g.S.Worn[i];
+                if (i == 0 || i == (int)Look.GnomeClothes) Add(list, "wardrobe-head", i == 0 ? "You" : "The gnomes");
+                var row = new VisualElement();
+                row.AddToClassList("row");
+                row.AddToClassList("wardrobe-row");
+                Add(row, "wardrobe-kind", Words.LookKinds[i]);
+                row.Add(Arrow(look, -1, worn, g));
+                Add(row, "wardrobe-choice", Words.LookNames[i][worn]);
+                row.Add(Arrow(look, 1, worn, g));
+                int next = Array.FindIndex(Wardrobe.Unlock[i], h => h > Math.Max(g.S.BestHeight, g.Height));
+                Add(row, "wardrobe-next", next < 0 ? "All unlocked" : "Next at " + Wardrobe.Unlock[i][next] + " m");
+                list.Add(row);
+            }
+        }
+
+        Button Arrow(Look look, int step, int worn, Game g)
+        {
+            int count = 0;
+            while (g.CanWear(look, count)) count++;
+            var b = new Button { text = step < 0 ? "<" : ">", name = "wear-" + (int)look + (step < 0 ? "-back" : "-next") };
+            b.AddToClassList("plain");
+            b.AddToClassList("arrow");
+            string name = b.name;
+            OnClick(b, () => { Fitting = look; Worn(look, (worn + step + count) % count); Focus(name); });
+            return b;
         }
 
         /// <summary>The three saves. A null entry is an empty drawer.</summary>

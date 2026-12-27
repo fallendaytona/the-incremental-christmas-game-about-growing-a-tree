@@ -6,7 +6,7 @@ namespace Snowstar
     /// <summary>The player's own body: eyes, gloves, coat and boots. It turns rule state into a camera pose; CameraRig applies it.</summary>
     public class FirstPerson : MonoBehaviour
     {
-        const float EyeHeight = 1.65f;
+        const float EyeHeight = 1.65f, CrouchHeight = 0.85f;
         /// <summary>When a hand that reaches for the ball lands on it, in seconds.</summary>
         const float PlantAt = 0.2f;
         /// <summary>Share of the making of a ball in which the first snow is scooped up.</summary>
@@ -56,7 +56,7 @@ namespace Snowstar
         float emptied, kicked;
         int kickSide;
         Vector3 kickWay;
-        float breathIn, idle, blockedIn, actIn;
+        float breathIn, idle, blockedIn, actIn, lift;
         Act next, afterNext, cheer, lastCheer;
 
         Spring height, back, leanRoll, zoom, headLow, trip, stoop;
@@ -123,7 +123,10 @@ namespace Snowstar
             g.Blocked += Blocked;
             g.Deposited += Deposited;
             g.Made += Made;
-            g.Shoved += Shoved;
+            g.Kicked += Kicked;
+            g.Jumped += () => { bump.Velocity += Vector3.down * 0.5f; Sound.Play("Step", 0.6f, 1.3f); };
+            g.Landed += Landed;
+            Dress();
         }
 
         public void Look(Vector2 pixels)
@@ -215,18 +218,36 @@ namespace Snowstar
             for (int i = 0; i < 6; i++) Crumble(at + Quaternion.Euler(0, i * 60, 0) * Vector3.forward * game.S.BallDiameter * 0.4f, 3, 1.2f);
         }
 
-        /// <summary>Something small was hit. When the player's boot did it, the boot is seen to do it.</summary>
-        void Shoved(int i, float speed)
+        /// <summary>The boot swings, whether it hits something or not.</summary>
+        void Kicked(float x, float z)
         {
-            Prop p = game.Props[i];
-            Vector3 way = new Vector3(p.X - game.S.PlayerX, 0, p.Z - game.S.PlayerZ);
-            if (game.Pushing || machine.Progress > 0 || kicked < 0.34f || p.Size > Tuning.StepOver || way.magnitude > p.Size * 0.5f + Tuning.PlayerRadius + 0.15f) return;
+            if (machine.Progress > 0) return;
             kicked = 0;
-            kickWay = way.normalized;
-            kickSide = Vector3.Dot(way, Quaternion.Euler(0, bodyYaw, 0) * Vector3.right) < 0 ? 0 : 1;
-            tip.Velocity += new Vector3(-9, 0, kickSide == 0 ? -14 : 14) * Mathf.Clamp01(speed / 5);
-            Sound.Play("Thud", 0.3f, 1.7f);
+            kickWay = new Vector3(x, 0, z);
+            kickSide = 1 - kickSide;
+            tip.Velocity += new Vector3(-22, 0, kickSide == 0 ? -20 : 20);
+            Sound.Play("Thud", 0.35f, 1.7f);
         }
+
+        void Landed(float speed)
+        {
+            trauma = Mathf.Min(0.6f, trauma + speed * 0.04f);
+            bump.Velocity += Vector3.down * speed * 0.22f;
+            tip.Velocity += new Vector3(speed * 5, 0, 0);
+            Sound.Play("Step", 0.9f, 0.8f);
+            Crumble(new Vector3(stand.x, 0.05f, stand.y), 14, 1.2f);
+        }
+
+        // ---- Showing off: filled in by the equipment views ----
+
+        /// <summary>A new look of an upgrade is being presented to the player's own eyes.</summary>
+        public bool Showing { get; private set; }
+        public void StartShowcase(Upgrade gear, int tier) { Bought(gear); Showing = false; }
+        public void EndShowcase() { Showing = false; }
+        /// <summary>The mittens or sleeves were changed in the wardrobe.</summary>
+        public void Dress() { }
+        /// <summary>While the wardrobe is open the hands are held up to be looked at.</summary>
+        public void Model(bool on) { }
 
         void Stomp(int side)
         {
@@ -274,16 +295,17 @@ namespace Snowstar
             float d = ball.Diameter, breathing = Mathf.Sin(clock * (tired > 0.05f ? 9 : 1.7f));
 
             // Down to a small ball, up on the toes behind one that is almost too big.
-            float low = holding ? Behind(d) - (game.Charging ? 0.07f : 0) : EyeHeight - 0.1f * tired;
+            float low = holding ? Behind(d) - (game.Charging ? 0.07f : 0) : f.Crouching ? CrouchHeight : EyeHeight - 0.1f * tired;
             // Down on the knees for the first snow, and up again as the ball grows.
             if (rolling) low = Mathf.Lerp(0.86f, Behind(game.StartDiameter), Kit.Smooth(f.Making));
-            height.To(low, holding ? 2.6f : 2.2f, 0.8f, dt);
+            height.To(low, holding ? 2.6f : f.Crouching ? 3 : 2.2f, 0.8f, dt);
+            lift = f.Lift;
             // Leans over the little ball and gives way as it grows.
             back.To(rolling ? Mathf.Max(0.78f, MadeRadius(f.Making) + 0.55f) - game.StartDiameter * 0.5f - Tuning.PushGap : holding ? Mathf.Lerp(0.22f, 0.06f, Kit.Part(d, 0.5f, 1.6f)) - (game.Charging ? 0.1f : 0) : 0, 2.6f, 0.8f, dt);
             Vector3 feet = new Vector3(stand.x, 0, stand.y) - facing * Vector3.forward * back.Value;
             machine.Tick(f, new Vector2(feet.x, feet.z), height.Value, Motion);
             cab = machine.Progress > 0;
-            Eye = cab ? machine.Eyes : feet + Vector3.up * height.Value;
+            Eye = cab ? machine.Eyes : feet + Vector3.up * (height.Value + lift);
             Feel(f, flat, facing, cab, breathing);
 
             // Nothing is shown while the camera is still on its way from the title.
@@ -349,7 +371,7 @@ namespace Snowstar
             stride = Mathf.Lerp(stride, Mathf.Clamp(speed / game.WalkingSpeed, 0, 1.5f), Kit.Damp(9, dt));
             float before = Mathf.Floor(steps);
             steps += speed * dt / (0.75f + speed * 0.17f);
-            if (Mathf.Floor(steps) == before || stride < 0.25f) return;
+            if (Mathf.Floor(steps) == before || stride < 0.25f || f.Lift > 0) return;
             // A foot comes down: the right one on even counts.
             float weight = Mathf.Min(1.3f, stride);
             Sound.Play("Step", 0.3f + 0.25f * weight, game.Pushing ? 0.9f : 1);
@@ -727,7 +749,7 @@ namespace Snowstar
             float seated = cab ? Kit.Smooth(Kit.Part(machine.Progress, 0.27f, 0.45f)) : 0;
             float drop = Mathf.Lerp(0.71f, 0.72f, seated);
             Vector3 hips = Eye + flat * new Vector3(0, -drop, holding ? -0.36f : -0.27f);
-            if (!cab) hips.y = Mathf.Clamp(hips.y, 0.5f, 0.97f);
+            if (!cab) hips.y = lift + Mathf.Clamp(hips.y - lift, 0.4f, 0.97f);
             Vector3 neck = Eye + flat * new Vector3(0, -0.22f, -0.21f), spine = neck - hips;
             torso.SetPositionAndRotation(hips, Quaternion.LookRotation(Vector3.ProjectOnPlane(flat * Vector3.forward, spine), spine));
             torso.localScale = new Vector3(0.92f, spine.magnitude / 0.6f, 0.85f);
@@ -736,17 +758,17 @@ namespace Snowstar
             for (int i = 0; i < 2; i++)
             {
                 int side = i == 0 ? -1 : 1;
-                float cycle = Mathf.Repeat((steps + (side > 0 ? 0 : 1)) * 0.5f, 1), on = Mathf.Min(1, stride), along, lift = 0;
+                float cycle = Mathf.Repeat((steps + (side > 0 ? 0 : 1)) * 0.5f, 1), on = Mathf.Min(1, stride), along, raise = 0;
                 const float ground = 0.55f;
                 if (cycle < ground) along = 0.5f - cycle / ground;
                 else
                 {
                     float t = (cycle - ground) / (1 - ground);
                     along = Kit.Smooth(t) - 0.5f;
-                    lift = Mathf.Sin(Mathf.PI * t) * on;
+                    raise = Mathf.Sin(Mathf.PI * t) * on;
                 }
-                Vector3 foot = new Vector3(hips.x, 0.115f + lift * 0.17f, hips.z) + flat * new Vector3(side * 0.12f, 0, holding ? -0.02f : 0.25f) + way * along * 0.62f * on;
-                Quaternion toes = flat * Quaternion.Euler(lift * 28 - Mathf.Max(0, along) * on * 24, side * 9, 0);
+                Vector3 foot = new Vector3(hips.x, 0.115f + raise * 0.17f + lift * (1 + 0.12f * side), hips.z) + flat * new Vector3(side * 0.12f, 0, holding ? -0.02f : 0.25f) + way * along * 0.62f * on;
+                Quaternion toes = flat * Quaternion.Euler(raise * 28 + lift * 25 - Mathf.Max(0, along) * on * 24, side * 9, 0);
                 if (cab)
                 {
                     Vector3 pedal = Eye + flat * new Vector3(side * 0.14f, -0.95f, 0.47f);

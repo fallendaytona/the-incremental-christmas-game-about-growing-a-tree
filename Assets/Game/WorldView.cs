@@ -99,6 +99,7 @@ namespace Snowstar
             g.Absorbed += i => props[i].enabled = false;
             g.PropReturned += i => { Settle(i); props[i].enabled = true; pop[i] = 0; };
             g.Shoved += Knock;
+            g.Kicked += Boot;
             Ball.Snap(g.S);
             nextBoard = Random.Range(0, Words.Boards.Length);
             Refresh();
@@ -195,7 +196,7 @@ namespace Snowstar
             if (dt <= 0) return;
             Vector3 at = s.Board.position;
             Quaternion undo = Quaternion.Euler(0, -s.Yaw, 0);
-            Vector3 ball = undo * (new Vector3(f.Ball.x, 0, f.Ball.y) - at), player = undo * (new Vector3(f.Player.x, 0, f.Player.y) - at);
+            Vector3 ball = undo * (new Vector3(f.Ball.x, 0, f.Ball.y) - at);
             float reach = f.Diameter * 0.5f + s.Size * 0.15f;
             bool under = f.HasBall && Mathf.Abs(ball.x) < f.Diameter * 0.5f + s.Size && Mathf.Abs(ball.z) < reach;
             if (under)
@@ -216,7 +217,6 @@ namespace Snowstar
                 // The springs in its feet pull it upright. They are a little too eager.
                 float pull = 5.5f / Mathf.Sqrt(s.Size);
                 s.Speed += (-s.Angle * pull * pull - s.Speed * pull * 0.34f) * dt;
-                if (Mathf.Abs(player.x) < s.Size && Mathf.Abs(player.z) < 0.45f && Mathf.Abs(s.Speed) < 20) { s.Speed += (player.z < 0 ? 1 : -1) * 130 / s.Size; Sound.PlayAt("Wood", at, 0.35f, 1.5f, 2, 0.2f); }
             }
             s.Angle += s.Speed * dt;
             if (Mathf.Abs(s.Angle) >= 87)
@@ -241,6 +241,35 @@ namespace Snowstar
             s.TwistSpeed += (-s.Twist * 60 - s.TwistSpeed * 3) * dt;
             s.Twist += s.TwistSpeed * dt;
             s.Board.localRotation = Quaternion.Euler(0, s.Yaw + s.Twist, 0) * Quaternion.Euler(s.Angle, 0, 0);
+        }
+
+        /// <summary>An upright sign is solid: a row of posts as far as the rules know.</summary>
+        void Block(Sign s, int number, Frame f)
+        {
+            Vector3 at = s.Board.position;
+            if (s.Lying > 0 || Mathf.Abs(s.Angle) > 40 || new Vector2(at.x - f.Player.x, at.z - f.Player.y).magnitude > s.Size + 4) return;
+            Vector3 along = Quaternion.Euler(0, s.Yaw, 0) * Vector3.right;
+            int posts = Mathf.CeilToInt(s.Size * 4) + 1;
+            for (int i = 0; i < posts; i++)
+            {
+                Vector3 p = at + along * (s.Size * 0.9f * (2f * i / (posts - 1) - 1));
+                game.Bumpers.Add(new Bumper { X = p.x, Z = p.z, Radius = 0.12f, Height = 2 * s.Size, Owner = -1 - number });
+            }
+        }
+
+        /// <summary>A sign that was kicked falls over the other way.</summary>
+        void Boot(float x, float z)
+        {
+            foreach (Sign s in signs)
+            {
+                Vector3 at = s.Board.position, along = Quaternion.Euler(0, s.Yaw, 0) * Vector3.right, to = new Vector3(game.S.PlayerX, 0, game.S.PlayerZ) - at;
+                Vector3 near = at + along * Mathf.Clamp(Vector3.Dot(to, along), -s.Size, s.Size);
+                if (s.Lying > 0 || !game.InReach(near.x, near.z, 0.1f, x, z)) continue;
+                float side = Vector3.Dot(Quaternion.Euler(0, s.Yaw, 0) * Vector3.forward, new Vector3(x, 0, z)) > 0 ? 1 : -1;
+                s.Speed += side * 420 / s.Size;
+                s.TwistSpeed += Vector3.Dot(near - at, along) / s.Size * -80;
+                Sound.PlayAt("Wood", near, 0.8f, 1.2f / Mathf.Sqrt(s.Size), 3, 0.1f);
+            }
         }
 
         void BuildProps()
@@ -278,7 +307,7 @@ namespace Snowstar
                 if (on) l.Light.intensity = l.Intensity * Mathf.Clamp01((reach - gap) / 15) * (l.Fire ? 0.85f + 0.3f * Mathf.PerlinNoise(t * 6, i * 7.3f) : 1);
             }
 
-            foreach (Sign sign in signs) Swing(sign, f);
+            for (int i = 0; i < signs.Count; i++) { Swing(signs[i], f); Block(signs[i], i, f); }
 
             for (int i = 0; i < props.Length; i++)
             {

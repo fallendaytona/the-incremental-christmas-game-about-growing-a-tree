@@ -170,7 +170,7 @@ namespace Snowstar
                     t.Drive(0, 8, Vector2.zero);
                     yield return new WaitForSeconds(0.5f);
                     n.Upgrades[(int)Upgrade.Gnomes] = 1;
-                    Call(t, "StartArrival");
+                    t.App.PlayScene(0);
                     yield return t.Film("arrive" + (tall.Length > 1 ? tall[1] + "m" : ""), 14.5f, 4);
                     break;
                 // Skipped in the middle: everybody has to be at work, nothing may be left over.
@@ -180,10 +180,10 @@ namespace Snowstar
                     t.Drive(0, 8, Vector2.zero);
                     yield return new WaitForSeconds(0.3f);
                     k.Upgrades[(int)Upgrade.Gnomes] = 1;
-                    Call(t, "StartArrival");
+                    t.App.PlayScene(0);
                     yield return new WaitForSeconds(5.2f);
                     yield return t.Film("skip0", 0.2f, 2);
-                    Call(t, "FinishArrival");
+                    t.App.SkipScene();
                     yield return t.Film("skip1", 3, 8);
                     break;
                 case "talk":

@@ -84,14 +84,17 @@ namespace Snowstar
 
         // ---- Setting up ----
 
-        /// <summary>The scene in which the first gnomes arrive. The app shows View while Arriving is true, and may end it early.</summary>
-        public bool Arriving { get { return arrival.On; } }
+        /// <summary>Number of the last scene, the party under the finished tree. 0 is the arrival, the others belong to the tiers of the contract.</summary>
+        public const int Finale = 5;
+
+        /// <summary>The app shows View while a scene is on, and may end it early.</summary>
+        public bool Acting { get { return arrival.On; } }
         public Pose View { get { return arrival.View; } }
         public float ViewFov { get { return arrival.Fov; } }
         /// <summary>Whether the camera of that scene may shake.</summary>
         public bool Shaking = true;
 
-        public void StartArrival()
+        public void StartScene(int number)
         {
             ClearYard();
             hired = Wanted;
@@ -99,10 +102,16 @@ namespace Snowstar
         }
 
         /// <summary>Also called when the player skips the scene: whoever was still acting is simply at work.</summary>
-        public void EndArrival()
+        /// <summary>What the gnomes wear has changed in the wardrobe.</summary>
+        public void Dress() { }
+
+        /// <summary>While the wardrobe shows gnome things, one gnome stands in front of the camera as a model.</summary>
+        public void Model(bool on) { }
+
+        public void EndScene()
         {
             // Cut short: the crate walls must not go on falling.
-            if (Arriving) ClearLoose();
+            if (Acting) ClearLoose();
             arrival.Stop();
             for (int i = 0; i < hired; i++) if (crew[i].Gone || crew[i].Acting) crew[i].StartWorking(Station(i), Random.Range(0, 360));
         }
@@ -134,7 +143,7 @@ namespace Snowstar
             f.Dt = 0.05f;
             hired = Most;
             arrival.Start(crew.GetRange(0, GnomeArrival.Cast));
-            for (int i = 0; i < 320 && Arriving; i++) Tick(f);
+            for (int i = 0; i < 320 && Acting; i++) Tick(f);
             ClearYard();
             // The last one comes by crate.
             hired = Most - 1;
@@ -161,6 +170,8 @@ namespace Snowstar
             for (int i = 0; i < hired; i++) crew[i].StartWorking(Station(i), Random.Range(0, 360));
             foreach (Stand s in stands) { s.FlatFor = 0; s.Size.Value = s.Wanted() ? 1 : 0; s.Height.Value = 1; s.Size.Velocity = s.Height.Velocity = 0; Place(s, 0); }
 
+            g.Kicked += Booted;
+            g.Bumped += who => { if (who >= 0 && who < hired) crew[who].Startle(0); };
             g.Deposited += _ => Celebrate();
             g.MilestoneReached += _ => StartConga(14);
             g.Won += () => StartConga(26);
@@ -491,8 +502,8 @@ namespace Snowstar
             foreach (int i in solid) if (game.Props[i].Present) Push(new Vector2(game.Props[i].X, game.Props[i].Z), game.Props[i].Size * 0.42f + 0.16f, 1);
             foreach (int i in fires) Push(FireAt(i), 0.95f, 1);
             if (Now.Making > 0) Push(Now.MakingAt, 0.9f, 1);
-            // The player walks through a crowd that steps aside.
-            if (Now.Playing) Push(Now.Player, 0.8f, 1);
+            // Gnomes are solid. They give way, but in their own time.
+            if (Now.Playing) Push(Now.Player, 0.62f, 0.12f);
             if (Now.Diameter < 0.8f || BallSpeed.magnitude < 0.6f) Push(Now.Ball, Mathf.Sqrt(Now.Diameter * 0.5f) + 0.25f, 1);
             for (int i = 0; i < hired; i++) if (crew[i] != self && !crew[i].Gone && !self.IsWith(crew[i]) && !crew[i].IsWith(self))
             {
@@ -612,7 +623,7 @@ namespace Snowstar
         public void Speak(Gnome who, string sound, string[] lines, bool shout = false)
         {
             Vector3 at = who.Body.Head.position;
-            if ((at - Now.Eye).magnitude > (Arriving ? 60 : 15) || (shout ? shouts < 1 : quiet > 0)) return;
+            if ((at - Now.Eye).magnitude > (Acting ? 60 : 15) || (shout ? shouts < 1 : quiet > 0)) return;
             int last, n = Random.Range(0, lines.Length);
             if (lastLine.TryGetValue(lines, out last) && n == last) n = (n + 1) % lines.Length;
             lastLine[lines] = n;
@@ -679,7 +690,7 @@ namespace Snowstar
 
         void Celebrate()
         {
-            if (CongaLeft > 0 || Arriving) return;
+            if (CongaLeft > 0 || Acting) return;
             for (int i = 0; i < hired; i++)
             {
                 if (crew[i].Gone) continue;
@@ -706,6 +717,12 @@ namespace Snowstar
 
             // The circle is cut opposite the middle of the line, so that nobody has to run all the way round.
             float Behind(Gnome g) { return Mathf.Repeat(congaAngle - line.Count * 0.3f / CongaRadius - Mathf.Atan2(g.At.x, g.At.y) + Mathf.PI, Mathf.PI * 2); }
+        }
+
+        void Booted(float x, float z)
+        {
+            for (int i = 0; i < hired; i++)
+                if (!crew[i].Gone && game.InReach(crew[i].At.x, crew[i].At.y, 0.25f, x, z)) crew[i].Struck(new Vector3(x * 6.5f, 3.8f, z * 6.5f));
         }
 
         /// <summary>A heavy blow lifts everyone nearby off their feet.</summary>
@@ -736,7 +753,7 @@ namespace Snowstar
             congaAngle += CongaSpeed / CongaRadius * dt;
             CongaBeat += dt * 2.5f;
 
-            if (Arriving) arrival.Tick(dt);
+            if (Acting) arrival.Tick(dt);
             else { Staff(); Skittles(); TendFires(); }
             Chat(dt);
             foreach (Crate c in crates) if (c.Busy) Deliver(c, dt);
@@ -755,6 +772,8 @@ namespace Snowstar
                 g.Tick(Mathf.Min(owed[i], 0.1f));
                 owed[i] = 0;
             }
+            for (int i = 0; i < hired; i++)
+                if (!crew[i].Gone && !crew[i].Body.Thrown && !Acting && (crew[i].At - Now.Player).sqrMagnitude < 25) game.Bumpers.Add(new Bumper { X = crew[i].At.x, Z = crew[i].At.y, Radius = 0.22f, Height = 0.7f, Owner = i });
             foreach (Stand s in stands) Place(s, dt);
             Chart(dt);
             for (int i = loose.Count - 1; i >= 0; i--) if (!Fall(loose[i], dt)) { End(loose[i]); loose.RemoveAt(i); }

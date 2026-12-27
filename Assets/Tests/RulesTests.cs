@@ -88,7 +88,7 @@ public class RulesTests
     [Test]
     public void RingCapStopsGrowthButNeverShrinksABall()
     {
-        Game g = NewGame(s => { AtHeight(s, 40); s.BallDiameter = 9f; });
+        Game g = NewGame(s => { AtHeight(s, 40); s.BallDiameter = 14f; });
         g.S.BallX = 0; g.S.BallZ = -20f;
         float before = g.S.BallDiameter;
         g.Step(Dt, 0, -1);
@@ -369,6 +369,120 @@ public class RulesTests
     }
 
     [Test]
+    public void KickingTheBallOutOfTheHandsSendsItAhead()
+    {
+        Game g = BesideBall(0.8f);
+        for (int k = 0; k < g.Props.Length; k++) g.Props[k].Respawn = 1e6f;
+        g.Drive(Dt, 0, 0, 0, 1, true, false);
+        Assert.IsTrue(g.Pushing);
+        float z = g.S.BallZ;
+        Assert.IsTrue(g.Kick(1, 0));
+        for (int n = 0; n < 50; n++) g.Drive(Dt, 0, 0, 0, 1, true, false);
+        Assert.IsFalse(g.Pushing, "the button has to be pressed again");
+        Assert.Greater(g.S.BallZ, z + 0.8f, "along the way it was pushed");
+    }
+
+    [Test]
+    public void JumpClearsAChairButNotACart()
+    {
+        foreach (var (tier, over) in new[] { (15, true), (6, false) })
+        {
+            Game g = NewGame();
+            int i = FirstOfTier(g, tier), landed = 0;
+            g.Landed += _ => landed++;
+            for (int k = 0; k < g.Props.Length; k++) if (k != i) g.Props[k].Respawn = 1e6f;
+            float half = g.Props[i].Size * 0.5f;
+            g.Props[i].X = 0; g.Props[i].Z = -15;
+            g.S.PlayerX = 0; g.S.PlayerZ = -15 - half - 1.2f;
+            for (int n = 0; n < 10; n++) g.Drive(Dt, 1, 0, 0, 1, false, true);
+            Assert.IsTrue(g.Jump());
+            Assert.IsFalse(g.Jump(), "not in the air");
+            float top = 0;
+            for (int n = 0; n < 100; n++) { g.Drive(Dt, 1, 0, 0, 1, false, true); top = Math.Max(top, g.Lift); }
+            Assert.AreEqual(1, landed);
+            Assert.AreEqual(0, g.Lift);
+            Assert.AreEqual(Tuning.JumpSpeed * Tuning.JumpSpeed / (2 * Tuning.Gravity), top, 0.03f);
+            Assert.AreEqual(over, g.S.PlayerZ > -15 + half, "tier " + tier);
+        }
+    }
+
+    [Test]
+    public void CrouchingIsSlowAndDoesNotSprint()
+    {
+        float[] way = new float[2];
+        for (int k = 0; k < 2; k++)
+        {
+            Game g = NewGame();
+            for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+            g.S.PlayerX = 0; g.S.PlayerZ = -10;
+            g.Crouching = k == 1;
+            for (int n = 0; n < 50; n++) g.Drive(Dt, 1, 0, 0, -1, false, true);
+            way[k] = -10 - g.S.PlayerZ;
+        }
+        Assert.Less(way[1], way[0] * 0.4f);
+    }
+
+    [Test]
+    public void GnomesAndSignsStopThePlayerButNotTheBall()
+    {
+        Game g = BesideBall(0.5f);
+        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+        int bumps = 0;
+        g.Bumped += who => { Assert.AreEqual(7, who); bumps++; };
+        g.S.PlayerX = 5; g.S.PlayerZ = -20;
+        g.Bumpers.Add(new Bumper { X = 5, Z = -18, Radius = 0.3f, Height = 0.8f, Owner = 7 });
+        for (int n = 0; n < 100; n++) g.Drive(Dt, 1, 0, 0, 1, false, false);
+        Assert.Less(g.S.PlayerZ, -18.6f);
+        Assert.Greater(bumps, 0);
+        Assert.IsTrue(g.Jump());
+        for (int n = 0; n < 50; n++) g.Drive(Dt, 1, 0, 0, 1, false, false);
+        Assert.Greater(g.S.PlayerZ, -17.7f, "over the gnome");
+        g.Bumpers.Clear();
+        g.Bumpers.Add(new Bumper { X = g.S.BallX, Z = g.S.BallZ + 1.5f, Radius = 0.5f, Height = 1, Owner = 7 });
+        float z = g.S.BallZ;
+        for (int n = 0; n < 100; n++) g.Step(Dt, 0, 1);
+        Assert.Greater(g.S.BallZ, z + 1.5f);
+    }
+
+    [Test]
+    public void ANewAreaRaisesTheLimitEverywhere()
+    {
+        Game g = NewGame(s => { s.Milestones = 2; s.BestHeight = 7; s.Water = Tuning.WaterFor(7.1); s.HasBall = true; s.BallDiameter = 2.3f; s.BallX = 0; s.BallZ = -12; });
+        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
+        for (int i = 0; i < g.Braziers.Length; i++) g.Braziers[i].Out = 1e6f;
+        g.NoMelt = true;
+        Assert.AreEqual(Tuning.RingCap[1], g.Cap);
+        for (int n = 0; n < 60; n++) g.Step(Dt, 0, -1);
+        Assert.Greater(g.S.BallDiameter, 2.3f, "in the first area");
+    }
+
+    [Test]
+    public void ClothesUnlockWithTheTreeAndSurviveReplanting()
+    {
+        Game g = NewGame();
+        Assert.IsTrue(g.Wear(Look.Mittens, 1));
+        Assert.IsFalse(g.Wear(Look.Mittens, 7));
+        Assert.IsFalse(g.Wear(Look.Mittens, 99));
+        g = NewGame(s => { s.Water = Tuning.WaterFor(260); s.BestHeight = 260; s.Milestones = 8; });
+        Assert.IsTrue(g.Wear(Look.Mittens, 7));
+        Assert.IsTrue(g.Replant());
+        Assert.AreEqual(7, g.S.Worn[(int)Look.Mittens]);
+        Assert.IsTrue(g.CanWear(Look.Mittens, 7));
+        for (int k = 0; k < Wardrobe.Unlock.Length; k++) Assert.AreEqual(0, Wardrobe.Unlock[k][0]);
+    }
+
+    [Test]
+    public void OldSavesKeepTheirHeight()
+    {
+        double old = Math.Pow(500 / Tuning.HeightScale, 1 / 0.28);
+        var s = new GameState { Version = 3, Water = old, Worn = null, TierSeen = null };
+        Assert.IsTrue(s.Sanitise());
+        Assert.AreEqual(500, Tuning.Height(s.Water), 0.01);
+        Assert.AreEqual(Wardrobe.Unlock.Length, s.Worn.Length);
+        Assert.AreEqual(GameState.UpgradeCount, s.TierSeen.Length);
+    }
+
+    [Test]
     public void CottageWarmsWithoutBeingCalledAFire()
     {
         Game g = BesideBall(6);
@@ -594,7 +708,13 @@ public class RulesTests
         g.Props[i].HomeX = g.Props[i].X = 0; g.Props[i].HomeZ = g.Props[i].Z = -20;
         g.S.PlayerX = 0; g.S.PlayerZ = -18;
         for (int n = 0; n < 50; n++) g.Drive(Dt, 1, 0, 0, -1, false, false);
+        Assert.AreEqual(-20, g.Props[i].Z, "walking kicks nothing");
+        g.S.PlayerX = 0; g.S.PlayerZ = -19;
+        Assert.IsTrue(g.Kick(0, -1));
+        Assert.IsFalse(g.Kick(0, -1), "the leg has to come back first");
+        for (int n = 0; n < 50; n++) g.Drive(Dt, 0, 0, 0, -1, false, false);
         Assert.Less(g.Props[i].Z, -21, "kicked ahead");
+        g.S.PlayerZ = -10;
         g.S.BallX = g.Props[i].X; g.S.BallZ = g.Props[i].Z;
         g.Step(Dt, 0, 0);
         Assert.IsFalse(g.Props[i].Present);
@@ -646,7 +766,7 @@ public class RulesTests
         Assert.IsFalse(g.Buy(Upgrade.Zoning));
         g.S.BestHeight = Tuning.UpgradeUnlock[(int)Upgrade.Zoning];
         Assert.IsTrue(g.Buy(Upgrade.Zoning), "the best height counts, not the current one");
-        Assert.Greater(g.Cap(0), Tuning.RingCap[0]);
+        Assert.Greater(g.Cap, Tuning.RingCap[0]);
         foreach (int length in new[] { Tuning.UpgradeBaseCost.Length, Tuning.UpgradeGrowth.Length, Tuning.UpgradeMax.Length, Tuning.UpgradeUnlock.Length })
             Assert.AreEqual(GameState.UpgradeCount, length);
     }
@@ -718,7 +838,7 @@ public class RulesTests
                 g.Drive(Dt, 1, side, lx, lz, i % 200 < 180, false);
                 bool inside = FromTree(g.S.PlayerX, g.S.PlayerZ) > Tuning.RingOuter[g.OpenRing] + 0.01f || FromTree(g.S.PlayerX, g.S.PlayerZ) < Tuning.BasinRadius || Gap(g) < 0;
                 foreach (Prop p in g.Props)
-                    if (p.Present && p.Size > Tuning.StepOver && Math.Pow(p.X - g.S.PlayerX, 2) + Math.Pow(p.Z - g.S.PlayerZ, 2) < p.Size * p.Size * 0.24f) inside = true;
+                    if (p.Present && p.Size > Tuning.ShoulderPast && Math.Pow(p.X - g.S.PlayerX, 2) + Math.Pow(p.Z - g.S.PlayerZ, 2) < p.Size * p.Size * 0.24f) inside = true;
                 stuck = inside ? stuck + 1 : 0;
                 Assert.Less(stuck, 5, "ball " + size + " step " + i);
             }

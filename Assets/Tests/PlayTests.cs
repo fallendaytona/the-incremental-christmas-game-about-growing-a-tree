@@ -68,6 +68,9 @@ public class PlayTests
             if (random.Next(150) == 0) G.Buy((Upgrade)random.Next(GameState.UpgradeCount));
             if (random.Next(300) == 0) G.ChooseOrnament(random.Next(3));
             if (random.Next(2500) == 0) G.Shuttle();
+            if (random.Next(60) == 0) G.Jump();
+            if (random.Next(40) == 0) G.Kick(lookX, lookZ);
+            if (random.Next(200) == 0) G.Crouching = !G.Crouching;
             return random.Next(5000) == 0 && G.Replant();
         }
     }
@@ -145,7 +148,7 @@ public class PlayTests
             Assert.AreEqual(balls == 1, s.HasBall, at + "ball count");
             if (had && s.HasBall)
             {
-                double cap = Math.Max(g.Cap(Game.RingAt(x, z)), g.Cap(Game.RingAt(s.BallX, s.BallZ)));
+                double cap = g.Cap;
                 Assert.LessOrEqual(s.BallDiameter, Math.Max(d, cap) + 1e-3, at + "grew past the cap");
                 // Snow comes from the ground that was covered and from props, never from nowhere.
                 double most = g.RollGain * s.BallDiameter * s.BallDiameter * FromTree(s.BallX - x, s.BallZ - z) + g.Density * grown;

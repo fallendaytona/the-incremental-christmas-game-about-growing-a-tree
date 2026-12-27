@@ -41,13 +41,16 @@ namespace Snowstar
             Cheat("Noclip (F2)", ToggleFly);
             Cheat("No melting", () => app.Game.NoMelt = !app.Game.NoMelt);
             Cheat("Speed x1 / x4 / x12", () => Time.timeScale = Time.timeScale < 2 ? 4 : Time.timeScale < 5 ? 12 : 1);
-            Cheat("Cheer x100", () => app.Game.S.Cheer = Math.Max(1000, app.Game.S.Cheer * 100));
+            Cheat("Jollars x100", () => app.Game.S.Cheer = Math.Max(1000, app.Game.S.Cheer * 100));
             Cheat("Ball x1.5", () => Ball(app.Game.S.BallDiameter * 1.5f));
             Cheat("New ball here", () => Ball(app.Game.StartDiameter));
             Cheat("Next milestone", () => { GameState s = app.Game.S; if (s.Milestones < Tuning.MilestoneHeights.Length) s.Water = Tuning.WaterFor(Tuning.MilestoneHeights[s.Milestones] * 1.0001); });
             Cheat("All upgrades", () => { app.Game.S.BestHeight = 1000; for (int i = 0; i < GameState.UpgradeCount; i++) app.Game.S.Upgrades[i] = Math.Max(app.Game.S.Upgrades[i], Tuning.UpgradeMax[i] / 2); });
-            Cheat("Gnome arrival", () => { app.Game.S.GnomesMet = false; app.Game.S.Upgrades[(int)Upgrade.Gnomes] = 0; app.Game.S.Cheer += 1000; app.OpenSheet(); });
+            Cheat("Scenes again", () => { app.Game.S.GnomesMet = false; Array.Clear(app.Game.S.TierSeen, 0, GameState.UpgradeCount); });
+            Cheat("+5 levels each", () => { app.Game.S.BestHeight = 1000; app.Game.S.Cheer = 1e30; for (int i = 0; i < GameState.UpgradeCount; i++) app.Game.S.Upgrades[i] = Math.Min(Tuning.UpgradeMax[i], (app.Game.S.Upgrades[i] / 5 + 1) * 5 - 1); app.OpenSheet(); });
+            for (int n = 0; n <= Gnomes.Finale; n++) { int number = n; Cheat(n == Gnomes.Finale ? "Finale" : "Gnome scene " + n, () => app.PlayScene(number)); }
             Cheat("Put out fires", () => { for (int i = 0; i < app.Game.Braziers.Length; i++) app.Game.Braziers[i].Out = 60; });
+            Cheat("Light the fires", () => { for (int i = 0; i < app.Game.Braziers.Length; i++) app.Game.Braziers[i].Out = 0; });
             Cheat("Things come back", () => { for (int i = 0; i < app.Game.Props.Length; i++) if (!app.Game.Props[i].Present) app.Game.Props[i].Respawn = 0.01f; });
             Cheat("Bulletin", () => app.Hud.Memo("Company bulletin", Words.Bulletins[UnityEngine.Random.Range(0, Words.Bulletins.Length)]));
             Cheat("Almost at the star", () => { app.Game.S.Milestones = Tuning.MilestoneHeights.Length; app.Game.S.Water = Tuning.WaterFor(999.9); });

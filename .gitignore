@@ -23,3 +23,6 @@ test-results.xml
 # Rebuilt by the graphify commit hook
 graphify-out/
 __pycache__/
+
+# Rendered cutscenes
+/Videos/

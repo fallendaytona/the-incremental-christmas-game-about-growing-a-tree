@@ -10,11 +10,14 @@
                 <ui:Label name="height" class="big" />
                 <ui:Label name="goal" class="quiet" />
             </ui:VisualElement>
-            <ui:VisualElement class="bar" picking-mode="Ignore"><ui:VisualElement name="bar-fill" class="bar-fill" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement class="row bar-row" picking-mode="Ignore">
+                <ui:VisualElement class="bar" picking-mode="Ignore"><ui:VisualElement name="bar-fill" class="bar-fill" picking-mode="Ignore" /></ui:VisualElement>
+                <ui:Label name="percent" class="quiet" />
+            </ui:VisualElement>
             <ui:Label name="next" class="quiet" />
         </ui:VisualElement>
         <ui:VisualElement name="money" picking-mode="Ignore">
-            <ui:Label text="CHEER" class="caption" />
+            <ui:Label text="JOLLARS" class="caption" />
             <ui:Label name="cheer" />
             <ui:Label name="income" class="quiet" />
         </ui:VisualElement>
@@ -41,7 +44,7 @@
             <ui:Label name="marker-text" picking-mode="Ignore" />
         </ui:VisualElement>
         <ui:VisualElement name="prompt" class="row" picking-mode="Ignore">
-            <ui:VisualElement class="mouse" picking-mode="Ignore"><ui:VisualElement class="mouse-left" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement class="mouse" picking-mode="Ignore"><ui:VisualElement class="mouse-right" picking-mode="Ignore" /></ui:VisualElement>
             <ui:Label name="prompt-text" />
             <ui:VisualElement name="prompt-fill" picking-mode="Ignore" />
         </ui:VisualElement>
@@ -84,9 +87,16 @@
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="upgrades" />
-            <ui:VisualElement class="row sheet-bottom">
+            <ui:VisualElement name="seeds" class="row">
+                <ui:VisualElement class="seeds-words">
+                    <ui:Label name="seeds-title" />
+                    <ui:Label name="seeds-text" class="small-print" />
+                </ui:VisualElement>
                 <ui:Button name="replant" class="danger" />
-                <ui:Label name="sheet-note" class="small-print" />
+            </ui:VisualElement>
+            <ui:VisualElement class="row sheet-bottom">
+                <ui:Button name="sheet-wardrobe" text="Wardrobe" class="plain" />
+                <ui:Label class="small-print sheet-note" text="Keys 1 to 9 also order. Every fifth level comes with a new look." />
                 <ui:Button name="sheet-close" text="Back to work" />
             </ui:VisualElement>
         </ui:VisualElement>
@@ -96,6 +106,7 @@
             <ui:Label text="Unpaid break" class="heading" />
             <ui:Label name="stats" class="body" />
             <ui:Button name="resume" text="Back to work" />
+            <ui:Button name="pause-wardrobe" text="Wardrobe" class="plain" />
             <ui:Button name="pause-settings" text="Settings" class="plain" />
             <ui:Button name="to-title" text="Save and go to title" class="plain" />
             <ui:Button name="pause-quit" text="Save and quit" class="plain" />
@@ -143,10 +154,13 @@
                 <ui:VisualElement class="row keys">
                     <ui:VisualElement class="keys-half">
                         <ui:VisualElement class="row key-line"><ui:Label text="WASD" class="ink-key" /><ui:Label text="Walk; push and steer" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Left mouse" class="ink-key" /><ui:Label text="Hold the ball, or roll a new one" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="Right mouse" class="ink-key" /><ui:Label text="Hold the ball, or roll a new one" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="Left mouse" class="ink-key" /><ui:Label text="Kick" /></ui:VisualElement>
                         <ui:VisualElement class="row key-line"><ui:Label text="Shift" class="ink-key" /><ui:Label text="Run; charge with the ball" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="Space" class="ink-key" /><ui:Label text="Jump" /></ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="keys-half">
+                        <ui:VisualElement class="row key-line"><ui:Label text="Ctrl or C" class="ink-key" /><ui:Label text="Crouch" /></ui:VisualElement>
                         <ui:VisualElement class="row key-line"><ui:Label text="Tab" class="ink-key" /><ui:Label text="Order equipment" /></ui:VisualElement>
                         <ui:VisualElement class="row key-line"><ui:Label text="R" class="ink-key" /><ui:Label text="Company shuttle" /></ui:VisualElement>
                         <ui:VisualElement class="row key-line"><ui:Label text="Esc" class="ink-key" /><ui:Label text="Unpaid break" /></ui:VisualElement>
@@ -176,6 +190,18 @@
             <ui:Label name="slots-title" class="heading" />
             <ui:VisualElement name="slot-cards" class="row" />
             <ui:VisualElement class="row slots-bottom"><ui:Button name="slots-close" text="Back" class="plain" /></ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="wardrobe" class="fill screen fade">
+        <ui:VisualElement class="paper fitting rise">
+            <ui:VisualElement class="row letterhead">
+                <ui:Label text="MERRILY INCORPORATED" />
+                <ui:Label text="Dress code, voluntary part" />
+            </ui:VisualElement>
+            <ui:Label text="Wardrobe" class="heading" />
+            <ui:VisualElement name="wardrobe-lines" />
+            <ui:Label class="small-print" text="New clothes arrive as your tallest tree grows. Style has no effect on performance. We measured." />
+            <ui:Button name="wardrobe-close" text="Done" />
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="dialog" class="fill screen shade fade">

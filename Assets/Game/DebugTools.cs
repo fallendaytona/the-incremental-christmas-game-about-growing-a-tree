@@ -1,6 +1,7 @@
 #if DEVELOPMENT_BUILD || UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -86,20 +87,60 @@ namespace Snowstar
             };
         }
 
+        /// <summary>Scenes to film, from the environment variable SNOW_SCENES, separated by commas. Empty means all.</summary>
+        public static string[] Wanted { get { return (Environment.GetEnvironmentVariable("SNOW_SCENES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries); } }
+
+        /// <summary>Set by the environment variable SNOW_VIDEO: films every frame, and the sound into label.wav.</summary>
+        static bool Video { get { return Environment.GetEnvironmentVariable("SNOW_VIDEO") == "1"; } }
+
         /// <summary>Saves every n-th frame as label-0000.png for some seconds of game time.</summary>
         public IEnumerator Film(string label, float seconds, int every = 3)
         {
             int frames = Mathf.RoundToInt(seconds * 30);
-            for (int i = 0; i < frames; i++)
+            return Film(label, i => i < frames, every);
+        }
+
+        /// <summary>Films as long as it goes on, at most a minute and a half.</summary>
+        public IEnumerator Film(string label, Func<int, bool> goesOn, int every = 3)
+        {
+            if (Video) every = 1;
+            var sound = Video ? new List<float>() : null;
+            if (Video) AudioListener.volume = 1;
+            for (int i = 0; i < 2700 && goesOn(i); i++)
             {
                 if (i % every == 0) ScreenCapture.CaptureScreenshot(Path.Combine(tourFolder, label + "-" + i.ToString("0000") + ".png"));
                 yield return null;
+                if (sound != null) Hear(sound);
+            }
+            if (sound == null) yield break;
+            AudioListener.volume = 0;
+            WriteWave(Path.Combine(tourFolder, label + ".wav"), sound);
+        }
+
+        /// <summary>The sound that belongs to one frame of the film. The recorder keeps it from the loudspeakers.</summary>
+        static void Hear(List<float> into)
+        {
+            int n = AudioRenderer.GetSampleCountForCaptureFrame();
+            using (var some = new Unity.Collections.NativeArray<float>(n * 2, Unity.Collections.Allocator.Temp))
+                if (AudioRenderer.Render(some)) into.AddRange(some);
+        }
+
+        static void WriteWave(string path, List<float> samples)
+        {
+            using (var w = new BinaryWriter(File.Create(path)))
+            {
+                int rate = AudioSettings.outputSampleRate, bytes = samples.Count * 2;
+                w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                w.Write(16); w.Write((short)1); w.Write((short)2); w.Write(rate); w.Write(rate * 4); w.Write((short)4); w.Write((short)16);
+                w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+                foreach (float s in samples) w.Write((short)(Mathf.Clamp(s, -1, 1) * 32767));
             }
         }
 
         IEnumerator Demo()
         {
             Time.captureFramerate = 30;
+            if (Video && (AudioSettings.speakerMode != AudioSpeakerMode.Stereo || !AudioRenderer.Start())) Debug.Log("DEMO no sound: " + AudioSettings.speakerMode);
             UnityEngine.Random.InitState(1);
             yield return null;
             // The engine's own start screen fades out first.
@@ -112,6 +153,7 @@ namespace Snowstar
                 case "hands": yield return DemoHands.Run(this); break;
                 case "gnomes": yield return DemoGnomes.Run(this); break;
                 case "effects": yield return DemoEffects.Run(this); break;
+                case "scenes": yield return DemoScenes.Run(this); break;
             }
             yield return null;
             yield return null;
@@ -240,6 +282,15 @@ namespace Snowstar
             app.Hud.Get<Slider>("size").value = 1.15f;
             yield return Shot("21-sheet-large");
             app.Hud.Get<Slider>("size").value = 1;
+            Press("sheet-wardrobe");
+            yield return Shot("21-wardrobe");
+            int worn = app.Game.S.Worn[0];
+            Press("wear-0-next");
+            yield return null;
+            Check("The wardrobe changes the mittens", app.Game.S.Worn[0] == worn + 1);
+            Press("wardrobe-close");
+            yield return null;
+            Check("Back to the order sheet", app.Hud.IsOpen("sheet"));
             app.AskReplant();
             yield return Shot("21-replant");
             Press("dialog-1");
@@ -318,6 +369,7 @@ namespace Snowstar
             app.OpenSheet();
             yield return new WaitForSeconds(0.5f);
             Press("upgrade-6");
+            yield return Tap(Key.Tab);
             yield return new WaitForSeconds(3);
             yield return Shot("27-arrival");
             yield return new WaitForSeconds(11);
@@ -349,7 +401,7 @@ namespace Snowstar
             yield return new WaitForSeconds(0.5f);
             yield return Shot("03-rolling-a-ball");
             yield return new WaitForSeconds(0.9f);
-            Check("Holding the left button makes a ball", s.HasBall && app.Game.Pushing);
+            Check("Holding the right button makes a ball", s.HasBall && app.Game.Pushing);
             float ball = s.BallZ, before = s.BallDiameter;
             Keys(Key.W);
             yield return new WaitForSeconds(0.4f);
@@ -372,7 +424,8 @@ namespace Snowstar
             Hold(false);
             yield return new WaitForSeconds(0.2f);
             Check("Letting go stops pushing", !app.Game.Pushing && s.HasBall);
-            float yaw = app.Player.Yaw;
+            float yaw;
+            yaw = app.Player.Yaw;
             InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = middle, delta = new Vector2(200, 0) });
             yield return null;
             yield return null;
@@ -422,7 +475,7 @@ namespace Snowstar
             app.Player.Face(Mathf.Atan2(s.BallX - s.PlayerX, s.BallZ - s.PlayerZ) * Mathf.Rad2Deg, 20);
             yield return Tap(Key.Tab);
             var corner = new MouseState { position = new Vector2(4, 4) };
-            InputSystem.QueueStateEvent(Mouse.current, corner.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            InputSystem.QueueStateEvent(Mouse.current, corner.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right));
             yield return new WaitForSeconds(0.1f);
             yield return Tap(Key.Tab);
             yield return new WaitForSeconds(0.3f);
@@ -438,6 +491,22 @@ namespace Snowstar
             yield return Tap(Key.R);
             yaw = app.Player.Yaw * Mathf.Deg2Rad;
             Check("The shuttle leaves the ball in front of the player", app.Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)));
+            Keys(Key.Space);
+            yield return new WaitForSeconds(0.3f);
+            Check("Space jumps, " + app.Game.Lift, app.Game.Lift > 0.5f && app.Player.Eye.y > 2.1f);
+            Keys();
+            yield return new WaitForSeconds(0.9f);
+            Keys(Key.LeftCtrl);
+            yield return new WaitForSeconds(0.6f);
+            Check("Ctrl crouches", app.Game.Crouching && app.Player.Eye.y < 1.1f);
+            Keys();
+            yield return new WaitForSeconds(0.6f);
+            bool kicked = false;
+            app.Game.Kicked += (x, z) => kicked = true;
+            InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = middle }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            yield return new WaitForSeconds(0.1f);
+            Hold(false);
+            Check("The left button kicks", kicked && !app.Game.Pushing);
             Check("A save was written", File.Exists(Path.Combine(tourFolder, "save", "save.json")));
             s.Cheer = 0;
         }
@@ -455,7 +524,7 @@ namespace Snowstar
         static void Hold(bool down)
         {
             var state = new MouseState { position = new Vector2(Screen.width, Screen.height) * 0.5f };
-            InputSystem.QueueStateEvent(Mouse.current, down ? state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left) : state);
+            InputSystem.QueueStateEvent(Mouse.current, down ? state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right) : state);
         }
 
         static void Check(string what, bool ok) { Debug.Log("TOUR " + (ok ? "ok: " : "FAILED: ") + what); }

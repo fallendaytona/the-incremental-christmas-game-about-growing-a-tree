@@ -28,8 +28,10 @@ public class PacingTests
     {
         for (int ring = 0; ring < Tuning.RingCap.Length; ring++)
         {
-            // The largest prop of the ring must fit at or below the ring's cap, the smallest at the cap before.
-            Assert.LessOrEqual(Sizes(ring).Max() / Tuning.AbsorbRatio, Tuning.RingCap[ring], "ring " + ring);
+            // Some buildings are too big until later areas raise the limit, but most of a ring must fit its own limit and everything the last one.
+            float[] sizes = Sizes(ring).ToArray();
+            Assert.Greater(sizes.Count(s => s / Tuning.AbsorbRatio <= Tuning.RingCap[ring]), sizes.Length * 0.9, "ring " + ring);
+            Assert.LessOrEqual(sizes.Max() / Tuning.AbsorbRatio, Tuning.RingCap[Tuning.RingCap.Length - 1], "ring " + ring);
             if (ring > 0) Assert.LessOrEqual(Sizes(ring).Min() / Tuning.AbsorbRatio, Tuning.RingCap[ring - 1], "ring " + ring);
         }
     }

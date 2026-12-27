@@ -670,7 +670,7 @@ namespace Snowstar
 
         void Dials(float dt)
         {
-            float cap = game.Cap(Game.RingAt(game.S.BallX, game.S.BallZ));
+            float cap = game.Cap;
             for (int i = 0; i < 3; i++)
             {
                 Dial d = dials[i];

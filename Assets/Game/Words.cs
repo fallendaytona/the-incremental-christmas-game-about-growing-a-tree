@@ -25,25 +25,38 @@ namespace Snowstar
             { "Agile Boots", "+8% speed. Now with stand-ups." },
             { "Compression Gloves", "+12% snow per object" },
             { "Company Thermos", "-10% melting. The coffee is cold too." },
-            { "Creative Accounting", "+22% Cheer per deposit" },
+            { "Creative Accounting", "+22% Jollars per sale" },
             { "Talent Grabber", "Pulls objects in from further" },
             { "Pre-Rolled Funding", "+12% starting ball size" },
-            { "Seasonal Gnomes", "Earn Cheer without you. Unpaid." },
+            { "Seasonal Gnomes", "Earn Jollars without you. Unpaid." },
             { "Mandatory Espresso", "+25% stamina for charging" },
             { "Snow Retention Policy", "+15% snow from rolling" },
             { "Fire Safety Training", "-12% damage from fires. Mostly slides." },
             { "Power Steering Committee", "+15% steering. Agreed after nine votes." },
             { "Shuttle Loyalty Card", "The shuttle keeps 5% more snow" },
-            { "Petty Cash", "Objects pay a little Cheer at once" },
+            { "Petty Cash", "Objects pay a few Jollars at once" },
             { "Just-in-Time Objects", "Objects return 8% sooner" },
-            { "Zoning Exemption", "+4% ball size limit in every area" },
+            { "Zoning Exemption", "+4% ball size limit" },
             { "Gnome Management", "+20% gnome income. Adds a clipboard." },
+        };
+
+        // Same order as the Look enum. As many names as there are heights in Wardrobe.Unlock.
+        public static readonly string[] LookKinds = { "Mittens", "Sleeves", "Clothes", "Hats", "Beards", "Voices", "Behaviour" };
+        public static readonly string[][] LookNames =
+        {
+            new[] { "Company Red", "Grandma's Revenge", "Oven Gloves", "Boxing Day", "Skeleton Crew", "Candy Stripes", "Lobster Claws", "Solid Gold Handshake" },
+            new[] { "Company Coat", "Ugly Jumper", "Lumberjack", "Office Shirt", "Fairy Lights", "Santa, Unlicensed" },
+            new[] { "Hi-Vis", "Pyjamas", "Tiny Suits", "Hawaiian Leave", "Ugly Jumpers", "Tuxedos" },
+            new[] { "Pointed", "Hard Hats", "Bobble Hats", "Traffic Cones", "Top Hats", "Paper Crowns" },
+            new[] { "Natural", "Braided", "Moustache Only", "Candyfloss", "Fairy Lights" },
+            new[] { "Regular", "Helium", "Gravel", "Opera" },
+            new[] { "Professional", "Dancers", "Clumsy", "Dramatic", "Ninjas" },
         };
 
         // Same order as the Ornament enum: name, effect, joke.
         public static readonly string[,] Ornaments =
         {
-            { "Bauble of Record Profits", "+50% Cheer per deposit", "Hollow, shiny and easy to break. Leadership relates." },
+            { "Bauble of Record Profits", "+50% Jollars per sale", "Hollow, shiny and easy to break. Leadership relates." },
             { "Performance Tinsel", "+20% ball speed", "Adds no value on its own, but look at it move." },
             { "Candy Cane Hook", "Pulls objects in from further", "Networking, in edible form." },
             { "Bell of Constant Availability", "Doubles gnome income", "It rings on weekends too." },
@@ -183,13 +196,13 @@ namespace Snowstar
 
         public static readonly string[] Hints =
         {
-            "Hold the left mouse button on the snow to roll a snowball. WASD walks, Shift runs.",
+            "Hold the right mouse button on the snow to roll a snowball. WASD walks, Shift runs, Space jumps.",
             "Keep holding and press W to push. A and D steer. It grows as it rolls, and outlined things stick to it.",
             "Snow melts, so sell it. Push the ball into the stone basin under the tree.",
-            "The tree grew, and you earned Cheer. Press Tab to order equipment.",
-            "The sold ball is gone. Hold the left mouse button on any snow to roll the next one.",
+            "The tree grew, and you earned Jollars. Press Tab to order equipment.",
+            "The sold ball is gone. Hold the right mouse button on any snow to roll the next one. The left button kicks.",
             "Too big for now. The tag shows the ball size you need. Hold Shift to charge: it takes slightly bigger things.",
-            "You can replant now, on the order sheet (Tab). You lose this tree and gain Seeds, which multiply all Cheer for good.",
+            "You can replant now, on the order sheet (Tab). You lose this tree and get Seeds for it: each one makes every sale pay 25% more, for ever.",
         };
 
         public const string HeatHint = "Fire! It melts the ball fast. Rolling into it puts it out, but costs up to a third of your snow.";
@@ -201,7 +214,18 @@ namespace Snowstar
         public static string Slot(GameState s)
         {
             string when = new DateTime(Math.Max(0, Math.Min(s.SavedAtUtcTicks, DateTime.MaxValue.Ticks)), DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
-            return Number(s.Cheer) + " Cheer" + (s.Seeds > 0 ? ", " + s.Seeds + (s.Seeds == 1 ? " Seed" : " Seeds") : "") + (s.Won ? ", star reached" : "") + "\nWorked " + Time(s.PlaySeconds) + "\nLast seen " + when;
+            return Number(s.Cheer) + " Jollars" + (s.Seeds > 0 ? ", " + Seeds(s.Seeds) : "") + (s.Won ? ", star reached" : "") + "\nWorked " + Time(s.PlaySeconds) + "\nLast seen " + when;
+        }
+
+        public static string Seeds(int n) { return n + (n == 1 ? " Seed" : " Seeds"); }
+
+        /// <summary>What Seeds are, and how to get some now.</summary>
+        public static string SeedCard(Game g)
+        {
+            string what = "Each Seed makes every sale pay 25% more, for ever. Seeds are all you keep when you replant, and that is where they come from: the taller the tree you fell, the more. ";
+            if (!g.CanReplant) return what + "The first ones ripen at " + Tuning.ReplantHeight + " m. Your tree: " + Metres(g.Height) + ".";
+            double after = 1 + Tuning.SeedBonus * (g.S.Seeds + g.SeedsOnReplant);
+            return what + "Fell this tree now, and sales go from " + Multiplier(g.SeedMultiplier) + " to " + Multiplier(after) + ". One more Seed at " + Metres((g.SeedsOnReplant + 1) * Tuning.ReplantHeight / 2) + ".";
         }
 
         public static string Memo(int milestone)
@@ -213,7 +237,7 @@ namespace Snowstar
 
         public static string Offline(double seconds, double gain)
         {
-            return "You were away for " + Time(seconds) + ". The gnomes kept working and earned " + Number(gain) + " Cheer.\n\n"
+            return "You were away for " + Time(seconds) + ". The gnomes kept working and earned " + Number(gain) + " Jollars.\n\n"
                 + "Nobody asked them to. We call that culture. (Gnomes work at a quarter of their pace while you are gone, for up to 2 hours.)";
         }
 
@@ -221,8 +245,9 @@ namespace Snowstar
         {
             double after = 1 + Tuning.SeedBonus * (g.S.Seeds + g.SeedsOnReplant);
             return "We propose to fell a perfectly good tree in order to grow the same tree faster. The board is thrilled.\n\n"
-                + "You lose: tree height, Cheer, upgrades, ornaments and open areas.\n"
-                + "You gain: " + g.SeedsOnReplant + (g.SeedsOnReplant == 1 ? " Seed" : " Seeds") + ". All Cheer is multiplied by " + Multiplier(after) + " instead of " + Multiplier(g.SeedMultiplier) + ", for good.";
+                + "You lose: tree height, Jollars, upgrades, ornaments and open areas.\n"
+                + "You keep: your Seeds, your clothes and your statistics.\n"
+                + "You gain: " + Seeds(g.SeedsOnReplant) + ". From then on every sale pays " + Multiplier(after) + " instead of " + Multiplier(g.SeedMultiplier) + ", in this tree and every later one.";
         }
 
         public static string Ending(Game g)
@@ -235,7 +260,7 @@ namespace Snowstar
         public static string Stats(GameState s)
         {
             string text = "Time worked: " + Time(s.PlaySeconds) + "\nTrees replanted: " + s.Replants + "\nThings absorbed: " + s.PropsAbsorbed.ToString("N0", CultureInfo.InvariantCulture)
-                + "\nBiggest snowball: " + Metres(s.BiggestBall) + "\nTallest tree: " + Metres(s.BestHeight) + "\nCheer earned: " + Number(s.TotalCheer);
+                + "\nBiggest snowball: " + Metres(s.BiggestBall) + "\nTallest tree: " + Metres(s.BestHeight) + "\nJollars earned: " + Number(s.TotalCheer);
             if (s.Won) text += "\nStar reached after: " + Time(s.WonAtSeconds);
             return text;
         }

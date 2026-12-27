@@ -38,6 +38,8 @@ namespace Snowstar.Core
         public const float ShoveMax = 4f;
         public const float SlideFriction = 2.2f;
         public const float ShoveBounce = 0.45f;
+        /// <summary>Metres per second a kick gives to something weightless, how far the boot reaches, and seconds between kicks.</summary>
+        public const float KickSpeed = 13f, KickReach = 1.3f, KickSeconds = 0.4f;
 
         // Player
         public const float PlayerRadius = 0.35f;
@@ -48,8 +50,13 @@ namespace Snowstar.Core
         public const float Reach = 1.4f;
         /// <summary>Gap between the player's centre and the snow while pushing.</summary>
         public const float PushGap = 0.45f;
-        /// <summary>Props up to this size do not stop a walking player.</summary>
-        public const float StepOver = 1f;
+        /// <summary>Props up to this size do not stop a walking player, and up to this one not somebody who pushes a ball.</summary>
+        public const float StepOver = 0.45f, ShoulderPast = 1f;
+        /// <summary>Upwards speed of a jump and the pull back down. Together they clear things of about 1.2 metres.</summary>
+        public const float JumpSpeed = 5f, Gravity = 12f;
+        public const float CrouchFactor = 0.5f;
+        /// <summary>The boots have to be this share of a thing's size off the ground to pass over it.</summary>
+        public const float JumpClears = 0.8f;
 
         // Charging
         public const float ChargeSpeed = 1.5f;
@@ -64,7 +71,7 @@ namespace Snowstar.Core
         /// <summary>How far a ball reaches over the rim, where it is sold. One without any value stays there.</summary>
         public const float RimBite = 0.15f;
         public const double HeightScale = 1.15;
-        public const double HeightPower = 0.28;
+        public const double HeightPower = 0.275;
         public const double StarHeight = 1000;
 
         // Props
@@ -101,7 +108,11 @@ namespace Snowstar.Core
         public const double OfflineCapSeconds = 2 * 3600;
         public const double ReplantHeight = 45;
         public const double SeedPower = 1.0;
-        public const double SeedBonus = 0.27;
+        public const double SeedBonus = 0.25;
+
+        /// <summary>Equipment gets a new look every so many levels.</summary>
+        public const int LevelsPerTier = 5;
+        public static int Tier(int level) { return level / LevelsPerTier; }
 
         public static double Cost(Upgrade u, int level)
         {

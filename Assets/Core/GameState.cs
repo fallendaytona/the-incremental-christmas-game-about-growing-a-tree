@@ -14,7 +14,7 @@ namespace Snowstar.Core
     [Serializable]
     public class GameState
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
         public static readonly int UpgradeCount = Enum.GetValues(typeof(Upgrade)).Length;
         public static readonly int OrnamentCount = Enum.GetValues(typeof(Ornament)).Length;
 
@@ -26,6 +26,9 @@ namespace Snowstar.Core
         public int[] Upgrades = new int[UpgradeCount];
         public int[] Ornaments = new int[OrnamentCount];
         public int Milestones;
+        /// <summary>What is worn, by Look, and the highest tier of each upgrade that has had its showing.</summary>
+        public int[] Worn = new int[Wardrobe.Unlock.Length];
+        public int[] TierSeen = new int[UpgradeCount];
         public List<OrnamentChoice> Pending = new List<OrnamentChoice>();
         /// <summary>False after a delivery, until the player rolls a new ball.</summary>
         public bool HasBall;
@@ -55,7 +58,12 @@ namespace Snowstar.Core
             if (Version == 1) { PlayerX = BallX; PlayerZ = BallZ; }
             // There was always a ball before version 3.
             if (Version < 3) { HasBall = true; GnomesMet = Upgrades[(int)Upgrade.Gnomes] > 0 || Replants > 0; }
+            // The curve became flatter; the tree stays as tall as it was.
+            if (Version < 4) Water = Tuning.WaterFor(Tuning.HeightScale * Math.Pow(Finite(Water), 0.28));
             Version = CurrentVersion;
+            if (Worn == null || Worn.Length != Wardrobe.Unlock.Length) Worn = new int[Wardrobe.Unlock.Length];
+            for (int i = 0; i < Worn.Length; i++) Worn[i] = Clamp(Worn[i], 0, Wardrobe.Unlock[i].Length - 1);
+            if (TierSeen == null || TierSeen.Length != UpgradeCount) TierSeen = new int[UpgradeCount];
             if (Pending == null) Pending = new List<OrnamentChoice>();
             Pending.RemoveAll(c => c == null || !Valid(c.A) || !Valid(c.B) || !Valid(c.C));
             for (int i = 0; i < UpgradeCount; i++) Upgrades[i] = Clamp(Upgrades[i], 0, Tuning.UpgradeMax[i]);

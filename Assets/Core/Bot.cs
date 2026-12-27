@@ -122,7 +122,10 @@ namespace Snowstar.Core
                 // Rolls a new ball away from the tree, or takes hold of the one that is there.
                 float lookX = s.HasBall ? s.BallX - s.PlayerX : s.PlayerX, lookZ = s.HasBall ? s.BallZ - s.PlayerZ : s.PlayerZ;
                 float l = (float)Math.Sqrt(lookX * lookX + lookZ * lookZ) + 1e-4f;
-                G.Drive(Dt, 0f, 0f, lookX / l, lookZ / l, now >= nextGrip, false);
+                lookX /= l; lookZ /= l;
+                // Something stands there: turns until there is room.
+                for (int i = 1; i < 12 && !s.HasBall && !G.CanMake(lookX, lookZ); i++) { float x = lookX; lookX = 0.866f * x + 0.5f * lookZ; lookZ = 0.866f * lookZ - 0.5f * x; }
+                G.Drive(Dt, 0f, 0f, lookX, lookZ, now >= nextGrip, false);
                 if (now >= nextGrip + 4) nextGrip = now + 0.2;
                 return;
             }
@@ -172,7 +175,7 @@ namespace Snowstar.Core
                 if (!p.Present || p.Ring > open || !G.CanAbsorb(i)) continue;
                 if (i == avoid && s.PlaySeconds < avoidUntil) continue;
                 if (Hot(p.X, p.Z, s.BallDiameter * 0.3f)) continue;
-                if (s.BallDiameter >= G.Cap(p.Ring) * 0.98f) continue;
+                if (s.BallDiameter >= G.Cap * 0.98f) continue;
                 float dx = p.X - s.BallX, dz = p.Z - s.BallZ;
                 float time = (float)Math.Sqrt(dx * dx + dz * dz) / speed + 0.3f;
                 float value = p.Size * p.Size * p.Size / time;
@@ -182,7 +185,7 @@ namespace Snowstar.Core
             double collected = Math.Pow(s.BallDiameter, 3) - Math.Pow(G.StartDiameter, 3);
             if (collected > lastCollected * 1.1) { lastCollected = collected; lastGrowth = s.PlaySeconds; }
             bool stalled = s.PlaySeconds - lastGrowth > 12;
-            if (target < 0 || stalled || s.BallDiameter >= G.Cap(open) * 0.95f)
+            if (target < 0 || stalled || s.BallDiameter >= G.Cap * 0.95f)
             {
                 if (!goHome) homeSince = s.PlaySeconds;
                 goHome = true;

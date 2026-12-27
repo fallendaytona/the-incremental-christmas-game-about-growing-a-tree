@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -21,7 +22,7 @@ namespace Snowstar
         public VisualTreeAsset Layout;
         public UnityEngine.Rendering.VolumeProfile Look;
 
-        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene }
+        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene, Showcase, Wardrobe }
 
         public Game Game { get; private set; }
         public Hud Hud { get; private set; }
@@ -47,12 +48,17 @@ namespace Snowstar
         bool settingsOpen, saveFailed;
         float accumulator, autosaveIn, bulletinIn = 60, endingFor;
         Vector2 previousBall, previousPlayer;
+        float previousLift, previousHeading, shownHeading;
+        /// <summary>Scenes that wait until the order sheet is closed: the upgrade and its new tier.</summary>
+        readonly Queue<(Upgrade Gear, int Tier)> scenes = new Queue<(Upgrade, int)>();
+        /// <summary>What happens after the scene that is running.</summary>
+        Action sceneDone;
         int blockedCount;
-        // A click that closed a menu must not grab the ball.
-        bool gripReady;
+        // A button or key that closed a menu must not do anything in the game.
+        bool gripReady, jumpReady;
 
         /// <summary>What the player wants: x to the side and y ahead as the player sees it, holding on, and hurrying.</summary>
-        public struct Intent { public Vector2 Move; public bool Push, Fast; }
+        public struct Intent { public Vector2 Move; public bool Push, Fast, Kick, Jump, Crouch; }
 
         /// <summary>Set by the development tools to replace the player's input.</summary>
         public Func<Intent> Autopilot;
@@ -177,6 +183,10 @@ namespace Snowstar
             Click("to-title", () => { Save(); GoToTitle(); });
             Click("pause-quit", Application.Quit);
             Click("sheet-close", CloseSheet);
+            Click("pause-wardrobe", () => OpenWardrobe(Screen_.Pause));
+            Click("sheet-wardrobe", () => OpenWardrobe(Screen_.Sheet));
+            Click("wardrobe-close", CloseWardrobe);
+            Hud.Worn += Wear;
             Click("settings-close", () => ShowSettings(false));
             Hud.BuyClicked += Buy;
             Hud.OrnamentClicked += ChooseOrnament;
@@ -232,6 +242,7 @@ namespace Snowstar
             Settle();
             accumulator = 0;
             blockedCount = 0;
+            scenes.Clear();
             Game.Blocked += _ => blockedCount++;
             Game.Made += Settle;
             Game.Deposited += _ => { Settle(); Save(); };
@@ -240,7 +251,7 @@ namespace Snowstar
         }
 
         /// <summary>The ball or the player has jumped, so there is nothing to interpolate from.</summary>
-        void Settle() { previousBall = BallAt; previousPlayer = PlayerAt; }
+        void Settle() { previousBall = BallAt; previousPlayer = PlayerAt; previousLift = Game.Lift; previousHeading = Heading; }
 
         void Continue()
         {
@@ -320,6 +331,7 @@ namespace Snowstar
             Hud.Show("title", false);
             Hud.Show("hud", true);
             Hud.ClearMemos();
+            scenes.Clear();
             // A warning that was cleared with them has to come again.
             saveFailed = false;
             Rig.Mode = CameraRig.Shot.Play;
@@ -398,6 +410,41 @@ namespace Snowstar
             Hud.Show("sheet", false);
             screen = Screen_.Playing;
             Sound.Play("Paper", 0.5f, 1.2f);
+            NextScene();
+        }
+
+        // ---- Wardrobe ----
+
+        Screen_ wardrobeBack;
+
+        void OpenWardrobe(Screen_ from)
+        {
+            if (screen != from) return;
+            wardrobeBack = from;
+            Hud.Show(from == Screen_.Pause ? "pause" : "sheet", false);
+            Hud.Show("wardrobe", true);
+            Hud.ShowWardrobe(Game);
+            Hud.Focus("wardrobe-close");
+            screen = Screen_.Wardrobe;
+        }
+
+        void CloseWardrobe()
+        {
+            Hud.Show("wardrobe", false);
+            Player.Model(false);
+            Gnomes.Model(false);
+            Save();
+            screen = wardrobeBack;
+            Hud.Show(wardrobeBack == Screen_.Pause ? "pause" : "sheet", true);
+            Hud.Focus(wardrobeBack == Screen_.Pause ? "pause-wardrobe" : "sheet-wardrobe");
+        }
+
+        void Wear(Snowstar.Core.Look look, int choice)
+        {
+            if (screen != Screen_.Wardrobe || !Game.Wear(look, choice)) return;
+            if (look <= Snowstar.Core.Look.Sleeves) Player.Dress();
+            else Gnomes.Dress();
+            Hud.ShowWardrobe(Game);
         }
 
         void Resume()
@@ -452,12 +499,15 @@ namespace Snowstar
         void Buy(Upgrade u)
         {
             if (screen != Screen_.Sheet || !Game.Buy(u)) return;
-            Player.Bought(u);
             Hud.Bought(u);
+            int tier = Game.Tier(u);
+            if (u == Upgrade.Gnomes && !Game.S.GnomesMet) { Game.S.GnomesMet = true; scenes.Enqueue((u, 0)); }
+            // Each new look has its moment once in a career; everything else is a gesture.
+            if (tier > Game.S.TierSeen[(int)u]) { Game.S.TierSeen[(int)u] = tier; scenes.Enqueue((u, tier)); }
+            else Player.Bought(u);
             Sound.Play("Bell", 0.35f, 1.3f);
             if (Game.S.HintsSeen == 3) Game.S.HintsSeen = 4;
             Save();
-            if (u == Upgrade.Gnomes && !Game.S.GnomesMet) StartArrival();
         }
 
         void ChooseOrnament(int slot)
@@ -470,30 +520,66 @@ namespace Snowstar
             screen = Screen_.Playing;
         }
 
-        /// <summary>The first gnomes are introduced properly.</summary>
-        void StartArrival()
+        /// <summary>Plays what the last orders have brought, one after the other.</summary>
+        void NextScene()
         {
-            Game.S.GnomesMet = true;
-            Hud.Show("sheet", false);
+            if (scenes.Count == 0) { screen = Screen_.Playing; return; }
+            (Upgrade gear, int tier) = scenes.Dequeue();
+            if (gear == Upgrade.Gnomes) StartScene(tier, NextScene);
+            else StartShowcase(gear, tier);
+        }
+
+        void StartShowcase(Upgrade gear, int tier)
+        {
+            Player.StartShowcase(gear, tier);
             Hud.Show("hud", false);
             Hud.Show("scene", true);
-            Hud.Tag(Game, Rig.Camera, false);
-            Hud.TagWall(Game, Rig.Camera, false);
-            Gnomes.StartArrival();
+            HideTags();
+            screen = Screen_.Showcase;
+        }
+
+        void FinishShowcase()
+        {
+            Player.EndShowcase();
+            Hud.Show("scene", false);
+            Hud.Show("hud", true);
+            NextScene();
+        }
+
+        /// <summary>A scene with the gnomes: 0 is their arrival, then one for each new tier of their contract, and Gnomes.Finale the party at the end.</summary>
+        void StartScene(int number, Action then)
+        {
+            sceneDone = then;
+            Hud.Show("hud", false);
+            Hud.Show("scene", true);
+            HideTags();
+            Gnomes.StartScene(number);
             Rig.Scene = Gnomes.View;
             Rig.Mode = CameraRig.Shot.Scene;
             Rig.Cut();
             screen = Screen_.Scene;
         }
 
-        void FinishArrival()
+        /// <summary>For the development tools.</summary>
+        public void PlayScene(int number) { if (screen == Screen_.Playing) StartScene(number, NextScene); }
+        public void PlayShowcase(Upgrade gear, int tier) { if (screen == Screen_.Playing) StartShowcase(gear, tier); }
+        public bool InScene { get { return screen == Screen_.Scene || screen == Screen_.Showcase; } }
+        public void SkipScene() { if (screen == Screen_.Scene) FinishScene(); else if (screen == Screen_.Showcase) FinishShowcase(); }
+
+        void FinishScene()
         {
-            Gnomes.EndArrival();
+            Gnomes.EndScene();
             Hud.Show("scene", false);
             Hud.Show("hud", true);
             Rig.Mode = CameraRig.Shot.Play;
             Rig.Cut();
-            screen = Screen_.Playing;
+            sceneDone();
+        }
+
+        void HideTags()
+        {
+            Hud.Tag(Game, Rig.Camera, false);
+            Hud.TagWall(Game, Rig.Camera, false);
         }
 
         void StartEnding()
@@ -501,14 +587,14 @@ namespace Snowstar
             screen = Screen_.Ending;
             endingFor = 0;
             Hud.Show("hud", false);
-            Hud.Tag(Game, Rig.Camera, false);
-            Hud.TagWall(Game, Rig.Camera, false);
+            HideTags();
             Rig.Mode = CameraRig.Shot.Ending;
             Save();
         }
 
         void FinishEnding()
         {
+            Hud.Show("hud", false);
             screen = Screen_.Dialog;
             Hud.Dialog("Target met", Words.Ending(Game),
                 ("Keep growing", "", () => { CloseDialog(); StartPlaying(); }),
@@ -531,12 +617,23 @@ namespace Snowstar
                 if (escape && settingsOpen) ShowSettings(false);
                 else if (escape && slotsOpen && screen == Screen_.Title) CloseSlots();
                 else if (screen == Screen_.Sheet && (escape || tab)) CloseSheet();
+                else if (screen == Screen_.Wardrobe && escape) CloseWardrobe();
                 else if (screen == Screen_.Pause && escape) Resume();
                 else if (screen == Screen_.Playing && escape) Pause();
                 else if (screen == Screen_.Playing && tab) OpenSheet();
             }
 
-            if (screen == Screen_.Scene && (!Gnomes.Arriving || escape || keys != null && keys.spaceKey.wasPressedThisFrame)) FinishArrival();
+            // The key that skips a scene must not make the player jump as well.
+            bool space = keys != null && keys.spaceKey.wasPressedThisFrame;
+            jumpReady = screen == Screen_.Playing;
+            if (screen == Screen_.Scene && (!Gnomes.Acting || escape || space)) FinishScene();
+            else if (screen == Screen_.Showcase && (!Player.Showing || escape || space)) FinishShowcase();
+            if (screen == Screen_.Wardrobe)
+            {
+                bool own = Hud.Fitting <= Snowstar.Core.Look.Sleeves;
+                Player.Model(own);
+                Gnomes.Model(!own);
+            }
 
             if (screen == Screen_.Sheet && keys != null)
                 for (int i = 0; i < 9; i++)
@@ -548,7 +645,7 @@ namespace Snowstar
             AudioListener.pause = !Application.isFocused && !Settings.On("background");
 
             bool playing = screen == Screen_.Playing;
-            bool holdPointer = playing && Application.isFocused && !FreePointer && !ReleasePointer;
+            bool holdPointer = (playing || screen == Screen_.Showcase || screen == Screen_.Scene) && Application.isFocused && !FreePointer && !ReleasePointer;
             UnityEngine.Cursor.lockState = holdPointer ? CursorLockMode.Locked : CursorLockMode.None;
             UnityEngine.Cursor.visible = !holdPointer;
             if (playing)
@@ -556,17 +653,23 @@ namespace Snowstar
                 Intent want = Autopilot != null ? Autopilot() : ReadInput(keys);
                 float yaw = Player.Yaw * Mathf.Deg2Rad;
                 bool wonBefore = Game.S.Won;
+                if (want.Jump) Game.Jump();
+                if (want.Kick) Game.Kick(Mathf.Sin(yaw), Mathf.Cos(yaw));
+                Game.Crouching = want.Crouch;
                 accumulator = Mathf.Min(accumulator + Time.deltaTime, 0.25f);
                 while (accumulator >= StepSeconds)
                 {
                     accumulator -= StepSeconds;
                     Settle();
                     bool held = Game.Pushing;
-                    float heading = Heading;
                     Game.Drive(StepSeconds, want.Move.y, want.Move.x, Mathf.Sin(yaw), Mathf.Cos(yaw), want.Push, want.Fast);
-                    // Steering turns the player around the ball, so the view turns along.
-                    if (held && Game.Pushing && Autopilot == null) Player.Face(Player.Yaw + Mathf.DeltaAngle(heading, Heading), Player.Pitch);
+                    // Taking hold is a jump of the heading, not a turn.
+                    if (!held && Game.Pushing) previousHeading = shownHeading = Heading;
                 }
+                // Steering turns the player around the ball, so the view turns along, evenly between two steps of the rules.
+                float turned = Mathf.LerpAngle(previousHeading, Heading, accumulator / StepSeconds);
+                if (Game.Pushing && Autopilot == null) Player.Face(Player.Yaw + Mathf.DeltaAngle(shownHeading, turned), Player.Pitch);
+                shownHeading = turned;
                 autosaveIn -= Time.deltaTime;
                 if (autosaveIn <= 0) { autosaveIn = AutosaveSeconds; Save(); }
                 Chatter();
@@ -579,7 +682,7 @@ namespace Snowstar
                 if (screen == Screen_.Ending)
                 {
                     endingFor += Time.deltaTime;
-                    if (endingFor > 13) FinishEnding();
+                    if (endingFor > 13) StartScene(Gnomes.Finale, FinishEnding);
                 }
             }
             float speed = !Game.S.HasBall ? 0 : new Vector2(Game.VelocityX, Game.VelocityZ).magnitude / Game.Speed;
@@ -592,12 +695,14 @@ namespace Snowstar
             Game.NewBallSpot(Mathf.Sin(facing), Mathf.Cos(facing), out newX, out newZ);
             var f = new Frame
             {
-                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title || screen == Screen_.Scene ? Time.deltaTime : 0,
+                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title || screen == Screen_.Scene || screen == Screen_.Showcase || screen == Screen_.Wardrobe ? Time.deltaTime : 0,
                 Ball = Vector2.Lerp(previousBall, BallAt, share),
                 Player = Vector2.Lerp(previousPlayer, PlayerAt, share),
                 Diameter = Game.S.BallDiameter,
                 Yaw = Player.Yaw,
-                Heading = Heading,
+                Heading = Mathf.LerpAngle(previousHeading, Heading, share),
+                Lift = Mathf.Lerp(previousLift, Game.Lift, share),
+                Crouching = Game.Crouching && !Game.Pushing && screen != Screen_.Showcase,
                 HasBall = Game.S.HasBall,
                 Making = Game.Making,
                 MakingAt = new Vector2(newX, newZ),
@@ -605,6 +710,8 @@ namespace Snowstar
                 Playing = Rig.Mode == CameraRig.Shot.Play
             };
             if (screen == Screen_.Scene) { Rig.Scene = Gnomes.View; Rig.SceneFov = Gnomes.ViewFov; }
+            // Filled anew by the views.
+            Game.Bumpers.Clear();
             World.Ball.Tick(f);
             Player.Tick(f);
             Rig.Tick(f);
@@ -617,7 +724,7 @@ namespace Snowstar
             Fires.Tick(f);
             Gnomes.Tick(f);
             Hud.TickBubbles(Rig.Camera, f.Dt);
-            if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene) return;
+            if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene || screen == Screen_.Showcase) return;
             Hud.Refresh(Game, screen == Screen_.Playing);
             float yaw = Player.Yaw * Mathf.Deg2Rad;
             Hud.Prompt(screen == Screen_.Playing, Game.Pushing, Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.S.HasBall, Game.CanMake(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.Making);
@@ -634,8 +741,9 @@ namespace Snowstar
             {
                 if (UnityEngine.Cursor.lockState == CursorLockMode.Locked || FreePointer) Player.Look(mouse.delta.ReadValue());
                 if (!Application.isFocused && !FreePointer) gripReady = false;
-                else if (!mouse.leftButton.isPressed || mouse.leftButton.wasPressedThisFrame) gripReady = true;
-                want.Push = gripReady && mouse.leftButton.isPressed;
+                else if (!mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame) gripReady = true;
+                want.Push = gripReady && mouse.rightButton.isPressed;
+                want.Kick = mouse.leftButton.wasPressedThisFrame && (Application.isFocused || FreePointer);
             }
             if (keys == null) return want;
             Vector2 direction = Vector2.zero;
@@ -645,6 +753,8 @@ namespace Snowstar
             if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) direction.x += 1;
             want.Move = direction;
             want.Fast = keys.leftShiftKey.isPressed;
+            want.Jump = jumpReady && keys.spaceKey.wasPressedThisFrame;
+            want.Crouch = keys.leftCtrlKey.isPressed || keys.cKey.isPressed;
             if (Game.S.HasBall && keys.rKey.wasPressedThisFrame) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); Player.Face(0, Player.Pitch); }
             return want;
         }

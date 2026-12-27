@@ -19,6 +19,9 @@ namespace Snowstar
         public Vector2 MakingAt;
         public Vector3 Eye;
         public bool Playing;
+        /// <summary>How high the player's boots are off the ground.</summary>
+        public float Lift;
+        public bool Crouching;
 
         public Vector3 BallCentre { get { return new Vector3(Ball.x, Diameter * 0.5f, Ball.y); } }
     }

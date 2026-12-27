@@ -14,6 +14,9 @@ namespace Snowstar.Core
         public bool Present { get { return Respawn <= 0f; } }
     }
 
+    /// <summary>Something upright the player bumps into. Owner is for the display: gnomes count up from 0, signs down from -1.</summary>
+    public struct Bumper { public float X, Z, Radius, Height; public int Owner; }
+
     public struct Brazier
     {
         public float X, Z, Radius;
@@ -40,11 +43,11 @@ namespace Snowstar.Core
         // Tier and count pairs per ring.
         static readonly int[][] Contents =
         {
-            new[] { 11, 34, 0, 38, 12, 30, 13, 22, 14, 26, 1, 26, 15, 22, 16, 14, 2, 18, 17, 16, 18, 12, 3, 10, 19, 10, 20, 8 },
-            new[] { 15, 20, 2, 20, 17, 14, 18, 12, 3, 28, 19, 12, 20, 12, 4, 26, 5, 14 },
-            new[] { 4, 30, 5, 34, 6, 26, 7, 14 },
-            new[] { 6, 26, 7, 28, 8, 22, 9, 5 },
-            new[] { 8, 28, 9, 22, 10, 16 },
+            new[] { 11, 34, 0, 38, 12, 30, 13, 22, 14, 26, 1, 26, 15, 22, 16, 14, 2, 18, 17, 16, 18, 16, 3, 12, 19, 14, 20, 12, 7, 3 },
+            new[] { 15, 50, 16, 30, 2, 40, 17, 34, 18, 26, 3, 44, 19, 24, 20, 24, 4, 44, 5, 26, 6, 10, 7, 12, 8, 3 },
+            new[] { 3, 60, 20, 30, 4, 80, 5, 80, 6, 60, 7, 40, 8, 14, 9, 2 },
+            new[] { 5, 90, 6, 80, 7, 80, 8, 60, 9, 14, 10, 4 },
+            new[] { 6, 70, 7, 60, 8, 80, 9, 45, 10, 40 },
         };
 
         static readonly int[] BraziersPerRing = { 4, 6, 8, 10, 12 };
@@ -83,7 +86,8 @@ namespace Snowstar.Core
             float size = Tuning.TierSize[tier];
             for (int attempt = 0; attempt < 5000; attempt++)
             {
-                float lo = inner + size * 0.6f, hi = outer - size * 0.6f;
+                // Buildings among small things keep their distance from the middle.
+                float lo = inner + size * (size > Tuning.ShoveMax ? 1.6f : 0.6f), hi = outer - size * 0.6f;
                 // Square root keeps the density even over the ring's area.
                 float r = (float)Math.Sqrt(lo * lo + (hi * hi - lo * lo) * random.NextDouble());
                 double a = random.NextDouble() * Math.PI * 2;
