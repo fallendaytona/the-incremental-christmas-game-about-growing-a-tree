@@ -439,13 +439,6 @@ namespace Snowstar
 
         // ---- Scenery ----
 
-        public static Mesh PineTree(int seed)
-        {
-            var m = new MeshBuilder();
-            Pine(m, Vector3.zero, 1, seed, 2);
-            return m.Build("Pine");
-        }
-
         public static Mesh Basin()
         {
             var m = new MeshBuilder();

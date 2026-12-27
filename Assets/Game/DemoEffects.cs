@@ -19,7 +19,7 @@ namespace Snowstar
             (string, Func<DebugTools, IEnumerator>)[] scenes =
             {
                 ("small", Small), ("large", Large), ("blocked", Blocked), ("gift", Gift), ("giftbig", GiftBig), ("wall", Wall), ("ornament", Ornament),
-                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("load", Load), ("heat", Heat)
+                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab)
             };
             t.App.Hud.Show("hud", false);
             foreach (var (name, scene) in scenes)
@@ -103,9 +103,20 @@ namespace Snowstar
 
         static IEnumerator Gift(DebugTools t)
         {
+            GameState s = Before(0, 14, 1.6f, 0.5f);
+            t.Load(s);
+            // Something has to stick in the ball that flies off again.
+            t.Drive(0, 14, Vector2.up, true);
+            yield return new WaitForSeconds(0.6f);
+            Game g = t.App.Game;
+            g.S.BallX = 0; g.S.BallZ = -7; g.S.PlayerX = 0; g.S.PlayerZ = -8.2f;
+            Look(new Vector3(-6, 2.6f, -7.5f), new Vector3(0, 1.3f, -2), 60);
+            yield return t.Film("gift", 3.6f, 2);
+            Release();
             t.Load(At(0, 0, -7, 1.3f));
             t.Drive(0, 14, Vector2.up, true);
-            yield return t.Film("gift", 3.6f, 2);
+            t.App.Rig.Cut();
+            yield return t.Film("gifteyes", 3, 3);
         }
 
         static IEnumerator GiftBig(DebugTools t)
@@ -170,11 +181,17 @@ namespace Snowstar
             yield return t.Film("ornament", 3.4f, 2);
         }
 
+        /// <summary>The foot of a lamp on the south avenue.</summary>
+        static Vector3 Post()
+        {
+            foreach (MeshRenderer r in UnityEngine.Object.FindObjectsByType<MeshRenderer>())
+                if (r.name == "Lamp post" && r.transform.position.z < -30 && r.transform.position.z > -45) return r.transform.position;
+            return Vector3.zero;
+        }
+
         static IEnumerator Lamp(DebugTools t)
         {
-            Vector3 foot = Vector3.zero;
-            foreach (MeshRenderer r in UnityEngine.Object.FindObjectsByType<MeshRenderer>())
-                if (r.name == "Lamp post" && r.transform.position.z < -30 && r.transform.position.z > -45) foot = r.transform.position;
+            Vector3 foot = Post();
             GameState s = At(2, foot.x, foot.z - 9, 5.5f);
             t.Load(s);
             t.Drive(0, 4, Vector2.up, true);
@@ -221,18 +238,102 @@ namespace Snowstar
             last.Milestones = Tuning.MilestoneHeights.Length;
             last.BestDeposit = last.Water;
             t.Load(last);
-            t.StartCoroutine(Fly());
+            t.StartCoroutine(Fly(t.App.Rig));
             yield return t.Film("ending", 13.4f, 9);
         }
 
-        /// <summary>The flight of CameraRig in film time; the rig itself runs on the real clock.</summary>
-        static IEnumerator Fly()
+        /// <summary>Keeps the flight of the camera on film time; by itself it runs on the real clock.</summary>
+        static IEnumerator Fly(CameraRig rig)
         {
+            var clock = typeof(CameraRig).GetField("shotTime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             for (float age = 0; age < 13; age += Time.deltaTime)
             {
-                float u = Mathf.SmoothStep(0, 1, age / 11), a = 0.6f + age * 0.12f, r = Mathf.Lerp(150, 75, u), star = TreeView.StarPosition.y;
-                Look(new Vector3(Mathf.Sin(a) * r, Mathf.Lerp(12, star - 8, u), Mathf.Cos(a) * r), new Vector3(0, Mathf.Lerp(50, star - 33, u), 0), 55);
+                if (age > 0.1f) clock.SetValue(rig, age);
                 yield return null;
+            }
+        }
+
+        static IEnumerator Make(DebugTools t)
+        {
+            GameState s = At(1, 6, -14, 1);
+            s.HasBall = false;
+            t.Load(s);
+            t.Drive(20, 30, Vector2.zero);
+            t.App.Rig.Cut();
+            yield return new WaitForSeconds(0.3f);
+            t.Drive(20, 30, Vector2.zero, true);
+            yield return t.Film("make", 1.7f, 2);
+            s = At(1, 6, -14, 1);
+            s.HasBall = false;
+            t.Load(s);
+            t.Drive(20, 30, Vector2.zero, true);
+            Look(new Vector3(9, 1.2f, -14), new Vector3(6.3f, 0.3f, -13.6f), 40);
+            yield return t.Film("side", 0.8f, 2);
+            t.Drive(20, 30, Vector2.zero);
+            yield return t.Film("crumble", 0.8f, 2);
+        }
+
+        static IEnumerator Douse(DebugTools t)
+        {
+            Prop[] props;
+            Brazier[] fires;
+            Layout.Build(out props, out fires);
+            foreach (int i in new[] { 4, 5 })
+            {
+                GameState s = At(1, 0, -20, 2.6f);
+                Brazier b = fires[i];
+                b.MoveTo(s.PlaySeconds + 1.2f);
+                s.BallX = b.X; s.BallZ = b.Z - 6.5f;
+                s.PlayerX = b.X; s.PlayerZ = b.Z - 8.3f;
+                t.Load(s);
+                t.Drive(0, 5, Vector2.up, true);
+                Look(new Vector3(b.X + 9, 3, b.Z - 4), new Vector3(b.X, 1.6f, b.Z - 0.5f), 55);
+                yield return t.Film("douse" + i, 3, 2);
+                t.Drive(0, 5, Vector2.zero);
+                Time.timeScale = 6;
+                yield return new WaitForSeconds(i == 4 ? 32.5f : 23);
+                Time.timeScale = 1;
+                Look(new Vector3(b.X - 7, 6, b.Z - 7), new Vector3(b.X, 1.2f, b.Z), 65);
+                yield return t.Film("relight" + i, i == 4 ? 5.5f : 14, i == 4 ? 5 : 14);
+            }
+        }
+
+        static IEnumerator Bend(DebugTools t)
+        {
+            Vector3 foot = Post();
+            t.Load(At(2, foot.x + 0.35f, foot.z - 3, 1.1f));
+            t.Drive(0, 4, Vector2.up, true);
+            Look(foot + new Vector3(6, 2, -2), foot + new Vector3(0, 1.8f, 0), 50);
+            yield return t.Film("bend", 3, 2);
+        }
+
+        /// <summary>The driver's view over balls full of things.</summary>
+        static IEnumerator Cab(DebugTools t)
+        {
+            foreach (var (ring, size) in new[] { (2, 7f), (3, 16f), (4, 37f) })
+            {
+                GameState s = At(ring, Tuning.RingOuter[ring] * -0.35f, -Tuning.RingOuter[ring] * 0.55f, size);
+                t.Load(s);
+                t.Drive(0, 6, Vector2.up, true);
+                yield return t.Film("cab" + size, 7, 15);
+                Vector3 at = t.App.World.Ball.Centre;
+                Look(at + new Vector3(size * 1.6f, size * 0.4f, size * 0.7f), at, 50);
+                yield return t.Film("side" + size, 0.2f, 3);
+                Release();
+            }
+        }
+
+        static IEnumerator Roof(DebugTools t)
+        {
+            foreach (int tier in new[] { 7, 8 })
+            {
+                GameState s = Before(3, tier, 4.5f, 3, 2);
+                t.Load(s);
+                t.Drive(0, 5, Vector2.up, true);
+                float size = Tuning.TierSize[tier];
+                var house = new Vector3(s.BallX, 0, s.BallZ + 5.2f + size * 0.5f);
+                Look(house + new Vector3(size * 1.5f, size * 0.7f, -size * 1.2f), house + Vector3.up * size * 0.35f, 55);
+                yield return t.Film("roof" + tier, 3, 3);
             }
         }
 
@@ -245,9 +346,12 @@ namespace Snowstar
                 s.Water = Tuning.WaterFor(h);
                 s.Milestones = 0;
                 s.BestDeposit = 0;
+                s.BestHeight = h;
+                // Gnomes would water a small tree through several milestones at once.
+                s.Upgrades[(int)Upgrade.Gnomes] = 0;
                 Array.Clear(s.Ornaments, 0, s.Ornaments.Length);
                 while (s.Milestones < Tuning.MilestoneHeights.Length && Tuning.MilestoneHeights[s.Milestones] <= h) s.Ornaments[s.Milestones++ % 8]++;
-                s.BallX = 60; s.PlayerX = 80;
+                s.HasBall = false; s.PlayerX = 80;
                 t.Load(s);
                 t.Drive(0, 0, Vector2.zero);
                 float top = TreeView.Shown(h);
@@ -278,7 +382,7 @@ namespace Snowstar
             Prop[] props;
             Brazier[] fires;
             Layout.Build(out props, out fires);
-            GameState s = At(1, fires[2].X, fires[2].Z - fires[2].Radius * 0.75f, 2.4f);
+            GameState s = At(1, fires[2].X, fires[2].Z - fires[2].Radius - 0.5f, 2.4f);
             t.Load(s);
             t.Drive(0, 5, Vector2.zero);
             Look(new Vector3(s.BallX + 4.5f, 2, s.BallZ - 3), new Vector3(s.BallX, 1.2f, s.BallZ));

@@ -157,6 +157,107 @@ namespace Snowstar
                     t.App.Game.S.PlayerZ = t.App.Gnomes.DebugRoot(4).position.z * 1.22f;
                     yield return t.Film("wake", 4.5f, 3);
                     break;
+                // The arrival through the real camera, with the app's bars and bubbles. Optional tree height: "arrive@40".
+                case string arrive when arrive.StartsWith("arrive"):
+                    GameState n = State(0);
+                    n.GnomesMet = false;
+                    string[] tall = arrive.Split('@');
+                    if (tall.Length > 1) n.Water = Tuning.WaterFor(int.Parse(tall[1]));
+                    n.HasBall = tall.Length < 2;
+                    n.Milestones = Tuning.MilestoneHeights.Length;
+                    n.Cheer = 1e9;
+                    t.Load(n);
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return new WaitForSeconds(0.5f);
+                    n.Upgrades[(int)Upgrade.Gnomes] = 1;
+                    Call(t, "StartArrival");
+                    yield return t.Film("arrive" + (tall.Length > 1 ? tall[1] + "m" : ""), 14.5f, 4);
+                    break;
+                // Skipped in the middle: everybody has to be at work, nothing may be left over.
+                case "skip":
+                    GameState k = State(0);
+                    t.Load(k);
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return new WaitForSeconds(0.3f);
+                    k.Upgrades[(int)Upgrade.Gnomes] = 1;
+                    Call(t, "StartArrival");
+                    yield return new WaitForSeconds(5.2f);
+                    yield return t.Film("skip0", 0.2f, 2);
+                    Call(t, "FinishArrival");
+                    yield return t.Film("skip1", 3, 8);
+                    break;
+                case "talk":
+                    t.Load(State(12));
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return new WaitForSeconds(0.3f);
+                    Bare(t);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        t.App.Gnomes.DebugStand(i, new Vector2(i * 0.9f - 0.9f, -12), 180);
+                        Watch(t, i, 1.25f, 25);
+                        yield return new WaitForSeconds(0.4f);
+                        t.App.Gnomes.DebugSay(i);
+                        yield return t.Film("talk" + i, 1.2f, 3);
+                    }
+                    break;
+                // A kicked box.
+                case "skittle":
+                    t.Load(State(1, -20));
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return new WaitForSeconds(0.2f);
+                    Bare(t);
+                    t.App.Gnomes.DebugStand(0, new Vector2(0, -10), 180);
+                    t.App.Gnomes.DebugStand(1, new Vector2(0.15f, -8.9f), 180);
+                    int box = Array.FindIndex(t.App.Game.Props, p => p.Tier == 2);
+                    t.App.Game.Props[box].X = 0; t.App.Game.Props[box].Z = -14; t.App.Game.Props[box].SpeedZ = 11;
+                    t.App.Gnomes.DebugFly(box);
+                    Fixed(new Vector3(-4.6f, 1.5f, -10.5f), new Vector3(0, 0.6f, -8.8f), 55);
+                    yield return t.Film("skittle", 3, 2);
+                    break;
+                // Hit by a ball, by a kicked prop and by the player at a run.
+                case "thrown":
+                    t.Load(State(1, -16));
+                    yield return new WaitForSeconds(0.2f);
+                    Bare(t);
+                    t.App.Gnomes.DebugStand(0, new Vector2(0.35f, -11.5f), 180);
+                    Watch(t, 0, 4.2f, -75, true);
+                    t.Drive(0, 8, new Vector2(0, 1), true, true);
+                    yield return new WaitForSeconds(0.5f);
+                    yield return t.Film("thrown", 1, 1);
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return t.Film("thrownup", 5.5f, 3);
+                    break;
+                case "barge":
+                    GameState b = State(1, -20);
+                    b.HasBall = false; b.PlayerZ = -14;
+                    t.Load(b);
+                    yield return new WaitForSeconds(0.2f);
+                    Bare(t);
+                    t.App.Gnomes.DebugStand(0, new Vector2(0.15f, -11), 180);
+                    t.App.Gnomes.DebugStand(1, new Vector2(-0.15f, -7.6f), 180);
+                    Watch(t, 0, 3.4f, -75, true);
+                    t.Drive(0, 8, new Vector2(0, 1));
+                    yield return t.Film("barge", 1, 2);
+                    Watch(t, 1, 4, -75, true);
+                    t.Drive(0, 8, new Vector2(0, 1), false, true);
+                    yield return t.Film("bargerun", 3, 2);
+                    break;
+                // A fire goes out and somebody comes to light it.
+                case "relight":
+                    t.Load(State(8, -9));
+                    t.Drive(0, 8, Vector2.zero);
+                    yield return new WaitForSeconds(0.5f);
+                    Bare(t);
+                    int fire = t.App.Gnomes.FireOf(0);
+                    t.App.Game.Braziers[fire].Out = Tuning.DousedSeconds;
+                    Vector2 f0 = t.App.Gnomes.FireAt(fire);
+                    Vector3 hot = new Vector3(f0.x, 0.6f, f0.y), aside = Vector3.Cross(Vector3.up, hot.normalized);
+                    Fixed(hot + aside * 4.4f + Vector3.up * 0.9f, hot, 45);
+                    yield return new WaitForSeconds(5);
+                    yield return t.Film("relight", 6, 5);
+                    t.App.Game.Braziers[fire].Out = 4;
+                    yield return t.Film("relit", 9, 5);
+                    break;
                 // Starting over sends everyone home.
                 case "leave":
                     GameState l = State(8, -9);
@@ -198,6 +299,9 @@ namespace Snowstar
             }
         }
 
+        /// <summary>The app starts and ends the scene itself; nobody else may, except here.</summary>
+        static void Call(DebugTools t, string method) { t.App.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(t.App, null); }
+
         static Camera Second(float fov)
         {
             if (side == null)
@@ -216,11 +320,11 @@ namespace Snowstar
 
         static void Fixed(Vector3 at, Vector3 to, float fov) { Second(fov).transform.SetPositionAndRotation(at, Quaternion.LookRotation(to - at)); }
 
-        static void Watch(DebugTools t, int who, float far, float angle)
+        static void Watch(DebugTools t, int who, float far, float angle, bool steady = false)
         {
             Follow f;
             if (!Second(38).TryGetComponent(out f)) f = side.gameObject.AddComponent<Follow>();
-            f.Gnomes = t.App.Gnomes; f.Who = who; f.Far = far; f.Angle = angle; f.Fresh = true;
+            f.Gnomes = t.App.Gnomes; f.Who = who; f.Far = far; f.Angle = angle; f.Fresh = true; f.Steady = steady;
         }
 
         class Follow : MonoBehaviour
@@ -228,7 +332,8 @@ namespace Snowstar
             public Gnomes Gnomes;
             public int Who;
             public float Far, Angle;
-            public bool Fresh;
+            /// <summary>The angle belongs to the world, for gnomes that turn head over heels.</summary>
+            public bool Fresh, Steady;
             float yaw;
             Vector3 at;
 
@@ -236,6 +341,7 @@ namespace Snowstar
             {
                 Transform g = Gnomes.DebugRoot(Who);
                 yaw = Fresh ? g.eulerAngles.y : Mathf.LerpAngle(yaw, g.eulerAngles.y, 0.03f);
+                if (Steady) yaw = 0;
                 Vector3 p = new Vector3(g.position.x, 0, g.position.z);
                 at = Fresh ? p : Vector3.Lerp(at, p, 0.35f);
                 Fresh = false;

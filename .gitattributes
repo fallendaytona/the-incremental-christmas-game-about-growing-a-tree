@@ -1,1 +1,4 @@
 graphify-out/graph.json merge=graphify
+
+# Bash cannot run scripts with Windows line ends.
+*.sh text eol=lf

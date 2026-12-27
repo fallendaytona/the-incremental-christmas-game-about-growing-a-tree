@@ -51,7 +51,7 @@ namespace Snowstar
         Sprites halos;
         readonly Light[] shine = new Light[4];
         Light wave;
-        float time, top, waveAge = -1, waveSpeed, waveStrength, fallAge = -1, fallFrom, fallTime, finale = -1, jingleIn;
+        float time, top, waveAge = -1, waveSpeed, waveStrength, fallAge = -1, fallFrom, fallTime, finale = -1, jingleIn, grownUp;
         int counted;
         Vector3 fallWay;
         bool cut;
@@ -411,7 +411,7 @@ namespace Snowstar
         {
             game = g;
             waveAge = fallAge = finale = -1;
-            g.Deposited += _ => { if (finale < 0) StartWave(0.75f); };
+            g.Deposited += _ => { if (finale < 0) StartWave(1.2f); };
             g.Won += () => { finale = 0; waveAge = -1; starKick.Velocity = 1; };
             Stand(Goal());
             foreach (Hung h in hung) Destroy(h.Thing.gameObject);
@@ -516,7 +516,10 @@ namespace Snowstar
             }
 
             tip.To(growing && front < 1 ? tip.Value : goal, 1.1f, 0.35f, dt);
-            float leaves = Mathf.SmoothStep(0, 1, (tip.Value - 1.7f) / 1.9f);
+            // The twig turns into a tree in one go, so the two never stand side by side for long.
+            if (cut) grownUp = tip.Value > 2.4f ? 1 : 0;
+            grownUp = Mathf.MoveTowards(grownUp, tip.Value > 2.4f ? 1 : 0, dt * 1.8f);
+            float leaves = Kit.OutBack(grownUp, 1.2f);
             TickTwig(goal, dt, leaves);
             Vector3 at = Vector3.zero;
             float before = 0;
@@ -602,8 +605,8 @@ namespace Snowstar
         void Shine(Layer l, int i, float share, float front, Vector3 eye, float dt)
         {
             float target = 0;
-            if (front > 0) target = 2.6f * waveStrength * Mathf.Exp(-Mathf.Pow((share - front) * 5, 2));
-            if (finale > TouchAt) target = Mathf.Max(target, 3.4f * Mathf.Exp(-Mathf.Pow((share - 1 + (finale - TouchAt) / (LandAt - TouchAt - 0.4f)) * 5, 2)));
+            if (front > 0) target = 1.7f * waveStrength * Mathf.Exp(-Mathf.Pow((share - front) * 5, 2));
+            if (finale > TouchAt) target = Mathf.Max(target, 2.2f * Mathf.Exp(-Mathf.Pow((share - 1 + (finale - TouchAt) / (LandAt - TouchAt - 0.4f)) * 5, 2)));
             float dim = finale >= 0 && finale < ClimbAt ? 1 - 0.75f * Kit.Smooth(finale / ClimbAt) : fallAge >= 0 ? Mathf.Clamp01(1.4f - fallAge * 1.6f) * (0.5f + 0.5f * Mathf.PerlinNoise(fallAge * 8, i)) : 1;
             l.Bright = Mathf.Lerp(l.Bright, target, Kit.Damp(target > l.Bright ? 14 : 3.5f, dt));
             float calm = 0.8f + 0.2f * Mathf.Sin(time * 1.3f - i * 0.55f);
@@ -647,15 +650,15 @@ namespace Snowstar
             float reach = 2 + 0.34f * Width(top) * 4;
             wave.transform.position = Vector3.up * top * Mathf.Lerp(0.05f, 1, share2) + way * 0.34f * Width(top) * (1.3f - share2 * 0.9f);
             wave.range = reach;
-            wave.intensity = reach * reach * 0.35f * (down > -0.5f ? 1.6f : waveStrength) * Mathf.Sin(Mathf.Clamp01(share2 / 1.1f) * Mathf.PI);
+            wave.intensity = reach * reach * 0.2f * (down > -0.5f ? 1.2f : waveStrength) * Mathf.Sin(Mathf.Clamp01(share2 / 1.1f) * Mathf.PI);
         }
 
         void TickTwig(float goal, float dt, float leaves)
         {
-            bool show = leaves < 0.75f && fallAge < 0;
+            bool show = grownUp < 0.6f && fallAge < 0;
             if (twig.gameObject.activeSelf != show) twig.gameObject.SetActive(show);
             if (!show) return;
-            float up = twigUp.To(1, 1.6f, 0.25f, dt), size = tip.Value * Mathf.Max(0.001f, up) * (1 - leaves * 0.35f);
+            float up = twigUp.To(1, 1.6f, 0.25f, dt), size = tip.Value * Mathf.Max(0.001f, up) * (1 - grownUp);
             // It trembles in every gust.
             twig.localRotation = Quaternion.Euler(3 * Mathf.Sin(time * 2.1f) + 1.2f * Mathf.Sin(time * 5.3f) + tip.Velocity * 3, 0, 4 * Mathf.Sin(time * 1.7f + 1));
             twig.localScale = new Vector3(size * (2 - up) * 0.95f, size, size * (2 - up) * 0.95f);
@@ -913,8 +916,10 @@ namespace Snowstar
             rays.rotation = face * Quaternion.Euler(0, 0, -time * (2.2f + 5 * lit));
             float far = Vector3.Distance(StarPosition, f.Eye), spread = Mathf.Max(size, far * 0.028f);
             rays.localScale = Vector3.one * spread * (1 + 0.9f * lit + 0.4f * Mathf.Max(0, kick));
-            halo.Add(StarPosition, spread * 11 * (1 + 0.3f * lit), new Color(1, 0.55f, 0.2f, 0.11f + 0.07f * lit));
-            halo.Add(StarPosition, spread * 4.6f * (1 + 0.3f * lit), new Color(1, 0.7f, 0.35f, 0.24f + 0.12f * lit));
+            // From close by a wide halo would only be fog.
+            float wide = Mathf.Lerp(0.35f, 1, (far - 60) / 200);
+            halo.Add(StarPosition, spread * 11 * wide * (1 + 0.3f * lit), new Color(1, 0.55f, 0.2f, (0.11f + 0.07f * lit) * wide));
+            halo.Add(StarPosition, spread * 4.6f * Mathf.Sqrt(wide) * (1 + 0.3f * lit), new Color(1, 0.7f, 0.35f, 0.24f + 0.12f * lit));
             halo.Show();
         }
     }

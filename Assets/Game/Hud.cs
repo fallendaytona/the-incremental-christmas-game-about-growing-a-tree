@@ -167,6 +167,8 @@ namespace Snowstar
                 VisualElement e = b;
                 while (e != null && !e.ClassListContains("screen")) e = e.parent;
                 if (e == null || !open.Contains(e.name)) return;
+                // The keyboard also reaches buttons that lie under another screen.
+                for (int i = e.parent.IndexOf(e) + 1; i < e.parent.childCount; i++) if (e.parent[i].ClassListContains("screen") && open.Contains(e.parent[i].name)) return;
                 Sound.Play("Click", 0.5f);
                 action();
             };
@@ -177,7 +179,8 @@ namespace Snowstar
 
         // ---- HUD ----
 
-        public void Refresh(Game g)
+        /// <summary>Memos wait while another screen covers them.</summary>
+        public void Refresh(Game g, bool playing)
         {
             // The number runs to its new value and jumps a little on a gain.
             if (shownCheer < 0 || Math.Abs(g.S.Cheer - shownCheer) < 0.05) shownCheer = g.S.Cheer;
@@ -195,7 +198,7 @@ namespace Snowstar
             bool full = g.S.HasBall && g.S.BallDiameter >= g.Cap(Game.RingAt(g.S.BallX, g.S.BallZ)) * 0.995f;
             if (!g.S.HasBall) ball.text = "None";
             payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Cheer" : "hold left mouse on snow";
-            string warning = g.InHeat ? "Too close to a fire: melting fast" : full ? "Full size for this area" : "";
+            string warning = g.InHeat ? "Too close to a fire: melting fast" : g.InWarmth ? "Somebody is heating that cottage: melting faster" : full ? "Full size for this area" : "";
             melting.text = warning;
             melting.style.display = warning.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             stamina.style.width = Length.Percent(g.Stamina / g.MaxStamina * 100);
@@ -203,15 +206,16 @@ namespace Snowstar
             fastKey.text = g.Pushing ? "Charge" : "Run";
             shuttleKey.text = g.S.HasBall ? "Company shuttle, keeps " + Mathf.RoundToInt(g.ShuttleKeeps * 100) + "%" : "Company shuttle, needs a snowball";
             int can = 0;
-
+            bool sheet = IsOpen("sheet");
             for (int i = 0; i < upgradeButtons.Length; i++)
             {
                 var u = (Upgrade)i;
+                if (g.CanBuy(u)) can++;
+                if (!sheet) continue;
                 bool known = g.IsUnlocked(u);
                 upgradeEffects[i].text = known ? Words.Upgrades[i, 1] : "On the sheet once the tree is " + Tuning.UpgradeUnlock[i] + " m tall";
                 upgradeLevels[i].text = known ? "Level " + g.Level(u) + " of " + Tuning.UpgradeMax[i] : "Not available yet";
                 upgradeButtons[i].EnableInClassList("locked", !known);
-                if (g.CanBuy(u)) can++;
                 upgradeCosts[i].text = !known ? "" : g.IsMaxed(u) ? "Max" : Words.Number(g.Cost(u));
                 upgradeButtons[i].EnableInClassList("can", g.CanBuy(u));
             }
@@ -221,6 +225,7 @@ namespace Snowstar
             replant.style.display = g.CanReplant ? DisplayStyle.Flex : DisplayStyle.None;
             replant.text = "Replant for " + g.SeedsOnReplant + (g.SeedsOnReplant == 1 ? " Seed" : " Seeds");
 
+            if (!playing) return;
             if (memoLeft > 0)
             {
                 memoLeft -= Time.unscaledDeltaTime;
@@ -341,11 +346,12 @@ namespace Snowstar
             promptFill.style.width = Length.Percent(making * 100);
         }
 
+        readonly int[] nearest = new int[TagCount];
+        readonly float[] distance = new float[TagCount];
+
         /// <summary>Tags the nearest things that are still too big with the size they need.</summary>
         public void Tag(Game g, Camera camera, bool visible)
         {
-            var nearest = new int[TagCount];
-            var distance = new float[TagCount];
             for (int k = 0; k < TagCount; k++) { nearest[k] = -1; distance[k] = float.MaxValue; }
             float d = g.S.BallDiameter, range = 7 + d * 6;
             for (int i = 0; visible && g.S.HasBall && i < g.Props.Length; i++)

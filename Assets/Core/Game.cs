@@ -11,6 +11,8 @@ namespace Snowstar.Core
 
         public float VelocityX, VelocityZ, WalkX, WalkZ;
         public bool InHeat { get; private set; }
+        /// <summary>An occupied cottage warms the ball a little.</summary>
+        public bool InWarmth { get; private set; }
         /// <summary>How much of a new ball is rolled, 0 to 1.</summary>
         public float Making { get; private set; }
         /// <summary>Unit direction in which the ball is being pushed. The player stands on the other side.</summary>
@@ -280,7 +282,7 @@ namespace Snowstar.Core
             MoveFires(dt);
             SlideProps(dt);
             if (S.HasBall) RollBall(dt, inputX, inputZ);
-            else MeetProps(dt);
+            else { InHeat = InWarmth = false; MeetProps(dt); }
 
             double gnomes = GnomeRate * dt;
             if (gnomes > 0) Earn(gnomes);
@@ -305,7 +307,8 @@ namespace Snowstar.Core
             else FindRoom();
             // Only real movement collects snow.
             Grow(RollGain * S.BallDiameter * S.BallDiameter * Math.Min(Distance(S.BallX - oldX, S.BallZ - oldZ), Speed * Tuning.ChargeSpeed * dt));
-            if (!NoMelt) Melt(dt);
+            if (NoMelt) InHeat = InWarmth = false;
+            else Melt(dt);
             S.BiggestBall = Math.Max(S.BiggestBall, S.BallDiameter);
 
             if (TouchesBasin()) Deposit();
@@ -472,7 +475,6 @@ namespace Snowstar.Core
         void Melt(float dt)
         {
             float heat = Heat();
-            InHeat = heat > 0f;
             float start = Cube(StartDiameter);
             float collected = Math.Max(0f, Cube(S.BallDiameter) - start);
             S.BallDiameter = Root(start + collected * (float)Math.Exp(-MeltRate * (1f + heat * HeatShare) * dt));
@@ -500,10 +502,12 @@ namespace Snowstar.Core
                 float near = 1f - (gap - reach * Tuning.FireBowl) / (reach * (1f - Tuning.FireBowl));
                 heat = Math.Max(heat, bite * (Tuning.FireEdgeHeat + (Tuning.FireCoreHeat - Tuning.FireEdgeHeat) * near));
             }
+            InHeat = heat > 0f;
+            InWarmth = false;
             for (int i = 0; i < Props.Length; i++)
                 if (Props[i].Tier == Tuning.CottageTier && Props[i].Present
-                    && Distance(S.BallX - Props[i].X, S.BallZ - Props[i].Z) < Props[i].Size * 0.75f + S.BallDiameter * 0.5f) heat = Math.Max(heat, Tuning.CottageHeat);
-            return heat;
+                    && Distance(S.BallX - Props[i].X, S.BallZ - Props[i].Z) < Props[i].Size * 0.75f + S.BallDiameter * 0.5f) InWarmth = true;
+            return InWarmth ? Math.Max(heat, Tuning.CottageHeat) : heat;
         }
 
         bool TouchesBasin()
@@ -622,6 +626,7 @@ namespace Snowstar.Core
             S.BallDiameter = StartDiameter;
             PlaceBesideTree();
             S.HasBall = false;
+            Stamina = MaxStamina;
             return true;
         }
 

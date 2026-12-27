@@ -24,6 +24,7 @@ namespace Snowstar
         Shot lastMode;
         Vector3 fromPosition;
         Quaternion fromRotation;
+        float shakeTime;
         FirstPerson player;
         TreeView tree;
         ParticleSystem snow;
@@ -73,6 +74,14 @@ namespace Snowstar
 
         /// <summary>Goes straight to the current shot instead of easing into it.</summary>
         public void Cut() { lastMode = Mode; shotTime = EaseSeconds; }
+
+        /// <summary>Heavy blows are felt. Strength runs from 0 to 1; it turns the view and never moves it into things.</summary>
+        public void Shake(float strength, float dt)
+        {
+            shakeTime += dt * 22;
+            float s = strength * strength * 2.2f;
+            transform.rotation *= Quaternion.Euler((Mathf.PerlinNoise(shakeTime, 0) - 0.5f) * s * 2, (Mathf.PerlinNoise(0, shakeTime) - 0.5f) * s * 2, (Mathf.PerlinNoise(shakeTime, 9) - 0.5f) * s * 2);
+        }
 
         public void Tick(Frame f)
         {

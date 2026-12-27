@@ -8,7 +8,13 @@ public static class BuildScript
     public static void BuildWindows() { Build("Build/Snowstar.exe", BuildOptions.None); }
 
     /// <summary>Has the debug keys and the screenshot tour.</summary>
-    public static void BuildDevelopment() { Build("Build/Dev/Snowstar.exe", BuildOptions.Development); }
+    public static void BuildDevelopment()
+    {
+        // Players run one copy, so that two cannot write the same save. Tests run several, each with a save of its own.
+        PlayerSettings.forceSingleInstance = false;
+        try { Build("Build/Dev/Snowstar.exe", BuildOptions.Development); }
+        finally { PlayerSettings.forceSingleInstance = true; AssetDatabase.SaveAssets(); }
+    }
 
     static void Build(string path, BuildOptions options)
     {

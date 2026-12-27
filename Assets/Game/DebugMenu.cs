@@ -56,7 +56,7 @@ namespace Snowstar
 
         void Cheat(string label, Action action)
         {
-            var b = new Button(() => { app.SaveOff = true; action(); }) { text = label, focusable = false, name = "cheat-" + (panel.childCount - 1) };
+            var b = new Button(() => { if (app.Hud.IsOpen("title")) return; app.SaveOff = true; action(); }) { text = label, focusable = false, name = "cheat-" + (panel.childCount - 1) };
             b.style.fontSize = 20;
             b.style.marginRight = 8;
             panel.Add(b);

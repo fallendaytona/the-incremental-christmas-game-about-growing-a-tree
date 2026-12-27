@@ -107,15 +107,64 @@
         <ui:VisualElement name="offers" class="row" />
     </ui:VisualElement>
     <ui:VisualElement name="settings" class="fill screen shade fade">
-        <ui:VisualElement class="paper narrow rise">
+        <ui:VisualElement class="paper form rise">
+            <ui:VisualElement class="row letterhead">
+                <ui:Label text="MERRILY INCORPORATED" />
+                <ui:Label text="Form 24-B, personal preferences" />
+            </ui:VisualElement>
             <ui:Label text="Settings" class="heading" />
-            <ui:Slider name="music" label="Music" low-value="0" high-value="1" />
-            <ui:Slider name="sound" label="Sound" low-value="0" high-value="1" />
-            <ui:Slider name="sensitivity" label="Mouse sensitivity" low-value="0.2" high-value="3" />
-            <ui:Slider name="fov" label="Field of view" low-value="60" high-value="100" />
-            <ui:Toggle name="motion" label="Camera motion and blur" />
-            <ui:Toggle name="fullscreen" label="Fullscreen" />
-            <ui:Button name="settings-close" text="Done" />
+            <ui:VisualElement class="row tabs">
+                <ui:Button name="tab-0" text="Sound" class="tab" />
+                <ui:Button name="tab-1" text="Picture" class="tab" />
+                <ui:Button name="tab-2" text="Controls" class="tab" />
+                <ui:Button name="tab-3" text="Game" class="tab" />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-0" class="page">
+                <ui:Slider name="master" label="Everything" low-value="0" high-value="1" fill="true" />
+                <ui:Slider name="music" label="Music" low-value="0" high-value="1" fill="true" />
+                <ui:Slider name="sound" label="Effects" low-value="0" high-value="1" fill="true" />
+                <ui:Slider name="voices" label="Gnome voices" low-value="0" high-value="1" fill="true" />
+                <ui:Toggle name="background" label="Keep playing in the background" />
+                <ui:Label class="small-print" text="Turning the gnomes down does not make them any less right." />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-1" class="page">
+                <ui:Toggle name="fullscreen" label="Fullscreen" />
+                <ui:Slider name="quality" label="Quality" low-value="0" high-value="2" fill="true" />
+                <ui:Slider name="brightness" label="Brightness" low-value="0.5" high-value="1.5" fill="true" />
+                <ui:Slider name="bloom" label="Glow" low-value="0" high-value="1.5" fill="true" />
+                <ui:Toggle name="blur" label="Motion blur" />
+                <ui:Toggle name="vsync" label="Vertical sync" />
+                <ui:Slider name="limit" label="Frame limit" low-value="30" high-value="250" fill="true" />
+                <ui:Label class="small-print" text="The frame limit counts while vertical sync is off. Brightness does not affect your prospects." />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-2" class="page">
+                <ui:Slider name="sensitivity" label="Mouse sensitivity" low-value="0.2" high-value="3" fill="true" />
+                <ui:Toggle name="invert" label="Invert up and down" />
+                <ui:VisualElement class="row keys">
+                    <ui:VisualElement class="keys-half">
+                        <ui:VisualElement class="row key-line"><ui:Label text="WASD" class="ink-key" /><ui:Label text="Walk; push and steer" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="Left mouse" class="ink-key" /><ui:Label text="Hold the ball, or roll a new one" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="Shift" class="ink-key" /><ui:Label text="Run; charge with the ball" /></ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="keys-half">
+                        <ui:VisualElement class="row key-line"><ui:Label text="Tab" class="ink-key" /><ui:Label text="Order equipment" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="R" class="ink-key" /><ui:Label text="Company shuttle" /></ui:VisualElement>
+                        <ui:VisualElement class="row key-line"><ui:Label text="Esc" class="ink-key" /><ui:Label text="Unpaid break" /></ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Label class="small-print" text="There is no key for a raise. We checked." />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-3" class="page">
+                <ui:Slider name="fov" label="Field of view" low-value="60" high-value="100" fill="true" />
+                <ui:Slider name="size" label="Interface size" low-value="0.8" high-value="1.15" fill="true" />
+                <ui:Toggle name="motion" label="Camera sway and shake" />
+                <ui:Toggle name="bulletins" label="Company bulletins" />
+                <ui:Label class="small-print" text="Opting out of bulletins has been noted in a bulletin." />
+            </ui:VisualElement>
+            <ui:VisualElement class="row form-bottom">
+                <ui:Button name="settings-reset" text="Reset this page" class="plain" />
+                <ui:Button name="settings-close" text="Done" />
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="slots" class="fill screen shade fade">

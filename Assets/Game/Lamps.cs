@@ -20,6 +20,8 @@ namespace Snowstar
             public float Size, Seed, Angle, Speed, Down, Lit = 1, Flicker;
             public bool Lies, Rises;
             public Spring Lean, Swing;
+            /// <summary>How far a small ball bends the post, in degrees around the world's X and Z axes.</summary>
+            public Spring3 Bend;
         }
 
         WorldView world;
@@ -111,6 +113,7 @@ namespace Snowstar
                 l.Angle = l.Speed = l.Down = l.Flicker = 0;
                 l.Lit = 1;
                 l.Lean = l.Swing = new Spring();
+                l.Bend = new Spring3();
                 l.View.sharedMaterial = Kit.Surface;
                 l.Post.localPosition = l.Foot;
                 l.Post.localRotation = l.Stands;
@@ -122,7 +125,7 @@ namespace Snowstar
         {
             Vector2 moved = f.Ball - last;
             last = f.Ball;
-            float high = Mathf.Max(0, f.Eye.y - 3), ball = world.Ball.Diameter * 0.5f;
+            float high = Mathf.Max(0, f.Eye.y - 3), ball = f.HasBall ? f.Diameter * 0.5f : 0;
             glitter += f.Dt;
             bool twinkle = glitter > 0.07f;
             if (twinkle) glitter = 0;
@@ -131,15 +134,25 @@ namespace Snowstar
                 float gap = Vector3.Distance(l.Foot, f.Eye), reach = (75 + high * 6) * l.Size;
                 var apart = new Vector2(l.Foot.x - f.Ball.x, l.Foot.z - f.Ball.y);
                 float room = apart.magnitude;
-                if (!l.Lies && f.Dt > 0 && room < ball + 0.16f * l.Size && moved.sqrMagnitude > 1e-7f && moved.sqrMagnitude < 100) Knock(l, moved, f.Dt);
+                bool hit = f.HasBall && room < ball + 0.16f * l.Size;
+                // A small ball only bends the post; it springs back once the ball has passed.
+                bool bends = hit && ball < 0.75f * l.Size;
+                if (hit && !bends && !l.Lies && f.Dt > 0 && moved.sqrMagnitude > 1e-7f && moved.sqrMagnitude < 100) Knock(l, moved, f.Dt);
+                if (l.Lies) l.Bend = new Spring3();
+                else
+                {
+                    Vector2 off = bends ? (room > 0.01f ? apart / room : Vector2.up) * Mathf.Min(34, Mathf.Atan2(ball + 0.16f * l.Size - room, ball) * Mathf.Rad2Deg) : Vector2.zero;
+                    if (bends && l.Bend.Value.sqrMagnitude < 4 && l.Bend.Velocity.sqrMagnitude < 400) Clank(l);
+                    l.Bend.To(new Vector3(off.y, 0, -off.x), bends ? 9 : 2.6f / Mathf.Sqrt(l.Size), bends ? 0.7f : 0.07f, f.Dt);
+                }
                 if (gap > reach && !l.Lies && l.Lit >= 1) { if (l.Beam.gameObject.activeSelf) l.Beam.gameObject.SetActive(false); continue; }
                 if (l.Lies) Lie(l, f, room > ball + 3.6f * l.Size);
 
                 float t = Time.time * 0.9f + l.Seed, wind = Mathf.PerlinNoise(Time.time * 0.25f, l.Seed) - 0.3f;
                 float sway = l.Lean.To(l.Lies ? 0 : wind * 1.6f + 0.5f * Mathf.Sin(t * 1.9f), 1.6f, 0.12f, f.Dt);
                 if (l.Lies) l.Post.localRotation = Quaternion.AngleAxis(l.Angle, Vector3.Cross(Vector3.up, l.Falls)) * l.Stands;
-                else l.Post.localRotation = Quaternion.Euler(sway * 0.5f, 0, sway) * l.Stands;
-                if (l.Sign != null) l.Sign.localRotation = Quaternion.Euler(0, 0, l.Swing.To(sway * 5 + 5 * Mathf.Sin(t * 1.4f), 1.1f, 0.12f, f.Dt));
+                else l.Post.localRotation = Quaternion.Euler(l.Bend.Value) * Quaternion.Euler(sway * 0.5f, 0, sway) * l.Stands;
+                if (l.Sign != null) l.Sign.localRotation = Quaternion.Euler(0, 0, l.Swing.To(sway * 5 - l.Bend.Velocity.magnitude * 0.12f * Mathf.Sign(l.Bend.Velocity.x + l.Bend.Velocity.z) + 5 * Mathf.Sin(t * 1.4f), 1.1f, 0.12f, f.Dt));
 
                 float lit = l.Lit;
                 if (l.Beam.gameObject.activeSelf != lit > 0.4f) l.Beam.gameObject.SetActive(lit > 0.4f);
@@ -158,6 +171,14 @@ namespace Snowstar
                 Effects.Sparks.Spawn(head + new Vector3(at.x, -down, at.y) * l.Size, new Vector3(-0.25f, -0.45f, 0.05f), Random.Range(0.02f, 0.05f) * l.Size, Random.Range(0.5f, 1.4f), new Color(1, 0.84f, 0.6f, 0.9f));
             }
             halos.Show();
+        }
+
+        static void Clank(Lamp l)
+        {
+            Vector3 head = l.Post.TransformPoint(Effects.LampHead);
+            Effects.Scatter(Bit.Snow, 6, head, 0.3f * l.Size, Vector3.zero, 0.8f, 0.1f * l.Size, 2);
+            Effects.Snow.Burst(5, head, 0.3f * l.Size, Vector3.down * 0.5f, 0.5f, 0.35f * l.Size, 1, Effects.Powder(0.5f));
+            Sound.PlayAt("Metal", l.Foot + Vector3.up, 0.7f, 1.15f, 3, 0.2f);
         }
 
         void Knock(Lamp l, Vector2 moved, float dt)

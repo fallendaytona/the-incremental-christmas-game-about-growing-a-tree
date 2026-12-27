@@ -30,7 +30,8 @@ namespace Snowstar.Core
             foreach (string file in new[] { path, Backup, Temp }) File.Delete(file);
         }
 
-        /// <summary>Loads the save, or the backup when the save is unreadable. Unreadable files are renamed, never deleted.</summary>
+        /// <summary>Loads the save, or the backup when the save is unreadable. Damaged files are renamed, never deleted.
+        /// Throws when another program holds a file: such a save may be perfectly good.</summary>
         public LoadResult Load(out GameState state)
         {
             bool any = Exists;
@@ -38,7 +39,12 @@ namespace Snowstar.Core
             if (state != null) return LoadResult.Loaded;
             state = Read(Backup);
             SetAside(path);
-            if (state != null) return LoadResult.FromBackup;
+            if (state != null)
+            {
+                // Otherwise the same loss would be reported at every start until the next save.
+                File.Copy(Backup, path);
+                return LoadResult.FromBackup;
+            }
             SetAside(Backup);
             return any ? LoadResult.Damaged : LoadResult.None;
         }
@@ -51,7 +57,7 @@ namespace Snowstar.Core
                 var state = JsonUtility.FromJson<GameState>(File.ReadAllText(file));
                 return state != null && state.Sanitise() ? state : null;
             }
-            catch (Exception e) when (e is ArgumentException || e is IOException || e is UnauthorizedAccessException)
+            catch (ArgumentException)
             {
                 return null;
             }

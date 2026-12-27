@@ -24,12 +24,6 @@ public class PlayTests
         return new Game(s);
     }
 
-    static void ClearVillage(Game g)
-    {
-        for (int i = 0; i < g.Props.Length; i++) g.Props[i].Respawn = 1e6f;
-        for (int i = 0; i < g.Braziers.Length; i++) g.Braziers[i].Out = 1e6f;
-    }
-
     /// <summary>Somebody with no plan: rolls, steers, strolls, rolls new balls, and now and then heads for the tree.</summary>
     class Wanderer
     {
@@ -162,5 +156,50 @@ public class PlayTests
             if (player.Office()) balls = 0;
             Assert.IsNull(Wrong(g), at + "after the paperwork");
         }
+    }
+
+    // ---- Damaged saves ----
+
+    [Test]
+    public void MangledSavesNeverBreakTheGame()
+    {
+        var random = new System.Random(5);
+        string folder = Path.Combine(Path.GetTempPath(), "snowstar-mangled-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            GameState full = Village(2, 6, s => { s.Cheer = 1e6; s.Upgrades[0] = 5; s.Pending.Add(new OrnamentChoice { A = 1, B = 2, C = 3 }); }).S;
+            string good = UnityEngine.JsonUtility.ToJson(full);
+            string[] odd = { "-1", "1e400", "null", "NaN", "\"\"", "[]", "{}", "99999999999", "-0.0001" };
+            for (int k = 0; k < 300; k++)
+            {
+                string file = Path.Combine(folder, k + ".json");
+                string bad = good;
+                for (int n = random.Next(1, 4); n > 0; n--)
+                {
+                    int at = random.Next(bad.Length);
+                    if (k % 3 == 0) bad = bad.Substring(0, at) + (char)random.Next(32, 126) + bad.Substring(Math.Min(bad.Length, at + 1));
+                    else if (k % 3 == 1) bad = bad.Substring(0, Math.Max(1, at));
+                    else
+                    {
+                        // One value becomes something a program would not have written.
+                        int from = bad.IndexOf(':', at) + 1;
+                        if (from == 0) continue;
+                        int to = bad.IndexOfAny(new[] { ',', '}' }, from);
+                        bad = bad.Substring(0, from) + odd[random.Next(odd.Length)] + bad.Substring(to);
+                    }
+                }
+                File.WriteAllText(file, bad);
+                GameState loaded;
+                new SaveFile(file).Load(out loaded);
+                if (loaded == null) continue;
+                var g = new Game(loaded);
+                g.ApplyOffline(SaveFile.SecondsAway(loaded, DateTime.UtcNow));
+                var player = new Wanderer(g, k);
+                for (int i = 0; i < 60; i++) { player.Tick(); player.Office(); }
+                Assert.IsNull(Wrong(g), "save " + bad);
+            }
+        }
+        finally { Directory.Delete(folder, true); }
     }
 }

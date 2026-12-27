@@ -359,12 +359,43 @@ public class RulesTests
         File.WriteAllText(SavePath, "{ not json");
         Assert.AreEqual(LoadResult.FromBackup, file.Load(out back));
         Assert.AreEqual(1, back.Seeds);
+        Assert.AreEqual(LoadResult.Loaded, file.Load(out back), "reported once only");
 
         File.WriteAllText(SavePath, "");
         File.WriteAllText(SavePath + ".bak", "garbage");
         Assert.AreEqual(LoadResult.Damaged, file.Load(out back));
         Assert.IsNull(back);
         Assert.GreaterOrEqual(Directory.GetFiles(folder, "*.damaged-*").Length, 3);
+    }
+
+    [Test]
+    public void CottageWarmsWithoutBeingCalledAFire()
+    {
+        Game g = BesideBall(6);
+        int cottage = FirstOfTier(g, 8);
+        for (int i = 0; i < g.Braziers.Length; i++) g.Braziers[i].Out = 1e6f;
+        for (int i = 0; i < g.Props.Length; i++) if (i != cottage) g.Props[i].Respawn = 1e6f;
+        g.Props[cottage].X = g.S.BallX; g.Props[cottage].Z = g.S.BallZ + 3 + g.Props[cottage].Size * 0.6f;
+        float before = g.S.BallDiameter;
+        g.Step(0.1f, 0, 0);
+        Assert.IsTrue(g.InWarmth);
+        Assert.IsFalse(g.InHeat);
+        Assert.Less(g.S.BallDiameter, before);
+        g.Props[cottage].Respawn = 1e6f;
+        g.Step(0.1f, 0, 0);
+        Assert.IsFalse(g.InWarmth);
+    }
+
+    [Test]
+    public void SaveInUseIsLeftAlone()
+    {
+        var file = new SaveFile(SavePath);
+        GameState back;
+        file.Write(new GameState { Seeds = 1 }, DateTime.UtcNow);
+        file.Write(new GameState { Seeds = 2 }, DateTime.UtcNow);
+        using (File.Open(SavePath, FileMode.Open, FileAccess.Read, FileShare.None)) Assert.Throws<IOException>(() => file.Load(out back));
+        Assert.AreEqual(LoadResult.Loaded, file.Load(out back));
+        Assert.AreEqual(2, back.Seeds);
     }
 
     [Test]

@@ -26,7 +26,11 @@ namespace Snowstar
 
         public void Build()
         {
-            crystals = Kit.Particles("Snow crystals", transform, Kit.Glow, 3600, 0.16f, 1.1f);
+            crystals = Kit.Particles("Snow crystals", transform, Kit.Glow, 3600);
+            // Every dot stops after 40% of its life, at a distance in proportion to its speed: the crystal opens up and then holds.
+            var pace = crystals.velocityOverLifetime;
+            pace.enabled = true;
+            pace.speedModifier = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, 1, 0.4f, 0));
             rollLight = new Material(Kit.Glow);
             roll = Kit.Make("Rolling light", Wheel(), transform, Vector3.up * 1.6f, rollLight);
             roll.gameObject.SetActive(false);
@@ -166,14 +170,14 @@ namespace Snowstar
                     crystals.Spawn(Vector3.Lerp(from, r.At, k / (float)trail), Random.insideUnitSphere * 1.5f, Random.Range(0.5f, 1.2f), Random.Range(0.3f, 0.7f), new Color(1, 0.82f, 0.55f, 0.5f));
                 rockets[i] = r;
                 if (r.Fuse > 0) continue;
-                Crystal(r.At, 30 * r.Size, tint, 1 + r.Kind % 3, 2);
+                Crystal(r.At, 34 * r.Size, tint, 1 + r.Kind % 3, 2);
                 Sound.PlayAt("Burst", r.At, 0.55f, 1.25f - 0.35f * r.Size, 45, 0.12f);
                 if (r.Kind % 3 == 0) Sound.PlayAt("Chime", r.At, 0.3f, 1.2f, 45, 0.3f);
                 rockets.RemoveAt(i);
             }
         }
 
-        /// <summary>A burst in the shape of a snow crystal: six arms with side branches, facing any way, that grows, hangs and drifts down.</summary>
+        /// <summary>A burst in the shape of a snow crystal: six arms with side branches, facing any way, that opens, hangs and goes out.</summary>
         void Crystal(Vector3 at, float reach, Color tint, int branches, float life)
         {
             Quaternion q = Quaternion.LookRotation(Vector3.Slerp(new Vector3(at.x, 0, at.z).normalized, Random.onUnitSphere, 0.35f)) * Quaternion.Euler(0, 0, Random.Range(0, 60f));
@@ -190,12 +194,11 @@ namespace Snowstar
             }
             for (int i = 0; i < 14; i++) crystals.Spawn(at, Random.onUnitSphere * reach * 0.5f, Random.Range(0.4f, 1f), life * Random.Range(0.4f, 0.8f), new Color(1, 0.95f, 0.85f, 0.8f));
 
-            // Drag stops every dot at a distance in proportion to its speed, so the shape opens up and then holds.
             void Dot(Vector3 way, float size)
             {
                 Color c = tint;
                 c.a = 0.95f;
-                crystals.Spawn(at, way * reach * 1.25f + Random.insideUnitSphere * 0.6f, reach * 0.05f * size * Random.Range(0.8f, 1.2f), life * Random.Range(0.8f, 1.25f), c);
+                crystals.Spawn(at, way * (reach / (0.2f * life)) + Random.insideUnitSphere * 0.6f, reach * 0.055f * size * Random.Range(0.8f, 1.2f), life, c);
             }
         }
     }

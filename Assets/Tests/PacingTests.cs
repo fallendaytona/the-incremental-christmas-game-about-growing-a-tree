@@ -34,22 +34,26 @@ public class PacingTests
         }
     }
 
-    /// <summary>One long break in every run must not win or replace a replant cycle.</summary>
-    [Test]
-    public void ALongBreakIsAHelpAndNotAShortcut()
+    /// <summary>One long break in every run must not win or replace a replant cycle, whether it comes early or late.</summary>
+    [TestCase(600)]
+    [TestCase(1200)]
+    [TestCase(1800)]
+    [TestCase(2400)]
+    public void ALongBreakIsAHelpAndNotAShortcut(double after)
     {
         var game = new Game(new GameState());
         var bot = new Bot(game);
         int run = -1;
         double breakAt = 0;
+        int paid = 0;
         while (!game.S.Won && game.S.PlaySeconds < 5 * 3600)
         {
-            if (game.S.Replants != run) { run = game.S.Replants; breakAt = game.S.PlaySeconds + 600; }
+            if (game.S.Replants != run) { run = game.S.Replants; breakAt = game.S.PlaySeconds + after; }
             if (breakAt > 0 && game.S.PlaySeconds >= breakAt)
             {
                 breakAt = 0;
                 int seedsBefore = game.SeedsOnReplant;
-                game.ApplyOffline(24 * 3600);
+                if (game.ApplyOffline(24 * 3600) > 0) paid++;
                 Assert.IsFalse(game.S.Won);
                 double gained = Tuning.SeedBonus * (game.SeedsOnReplant - seedsBefore);
                 Assert.Less(gained, 0.8 * game.SeedMultiplier, "break in run " + run + " was worth a whole cycle");
@@ -57,6 +61,7 @@ public class PacingTests
             bot.Tick();
         }
         Assert.IsTrue(game.S.Won);
+        Assert.Greater(paid, 0, "no break ever paid anything");
         Assert.Greater(game.S.PlaySeconds, 1.5 * 3600);
     }
 

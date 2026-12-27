@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 using Snowstar.Core;
 
 namespace Snowstar
@@ -38,8 +37,8 @@ namespace Snowstar
         /// <summary>Cheer on its way to the player.</summary>
         struct Mote { public Vector3 At, Speed; public float Age, Hover, Size; }
 
-        /// <summary>A thing that was hit but is too big: it shakes on its spot.</summary>
-        struct Shudder { public int Prop; public float Age, Push; public Vector3 Axis; }
+        /// <summary>A slab of snow on its way down a roof. Place runs along the ridge, Down from ridge to eaves, 0 to 1.</summary>
+        struct Slab { public int Prop; public float Wait, Down, Pace, Place, Side, Size; }
 
         /// <summary>Where the light of a standing lamp comes from, relative to its foot.</summary>
         public static readonly Vector3 LampHead = new Vector3(0, 3, 0.75f);
@@ -63,9 +62,12 @@ namespace Snowstar
         readonly Flight[] flights = new Flight[MaxFlights];
         readonly List<Swirl> swirls = new List<Swirl>();
         readonly List<Mote> motes = new List<Mote>();
-        readonly List<Shudder> shudders = new List<Shudder>();
+        readonly List<Slab> slabs = new List<Slab>();
         readonly List<int> chimneys = new List<int>();
-        float gustIn, smokeIn, meteorIn, meteorAge, moteSounds;
+        float gustIn, smokeIn, meteorIn, meteorAge, moteSounds, clock;
+        /// <summary>When a thing may answer the next knock, and when its roof is white again.</summary>
+        float[] quiet, bare;
+        Vector2 lastPlayer;
         Vector3 meteorFrom, meteorWay;
 
         public void Build(WorldView view)
@@ -77,8 +79,9 @@ namespace Snowstar
             Mist = Fading(Kit.Particles("Mist", transform, Kit.Soft, 700, -0.004f, 0.7f), 0.35f);
             Sparks = Kit.Particles("Sparks", transform, Kit.Glow, 2600, 0.05f, 1.2f);
             Mist.GetComponent<ParticleSystemRenderer>().maxParticleSize = 1.5f;
-            debris = new Debris();
+            debris = new Debris(transform);
             glow = new Sprites("Motes", transform, Kit.Glow, 160);
+            ball.Splashed += Splash;
             for (int i = 0; i < flights.Length; i++)
             {
                 var skin = new Material(Kit.Surface);
@@ -130,13 +133,26 @@ namespace Snowstar
                 Throw(kind, at + Random.insideUnitSphere * radius, push * Random.Range(0.5f, 1.2f) + Random.insideUnitSphere * spread, size * Random.Range(0.45f, 1.3f), life * Random.Range(0.7f, 1.3f));
         }
 
+        /// <summary>A whole thing that is thrown, tumbles and comes to rest.</summary>
+        public static void Fling(Mesh mesh, Vector3 at, Quaternion turn, Vector3 speed, Vector3 spin, float size, float life) { current.debris.Fling(mesh, at, turn, speed, spin, size, life); }
+
+        /// <summary>Draws one piece for this frame only. For views that move their pieces themselves.</summary>
+        public static void Show(Bit kind, Vector3 at, Quaternion turn, float size) { current.debris.Show(kind, at, turn, size); }
+
+        /// <summary>Things with roofs or roots, which leave the ground with weight.</summary>
+        static bool Big(int tier) { return tier >= 7 && tier <= 10; }
+
+        static bool Wooden(int tier) { return tier == 3 || tier == 4 || tier == 6 || tier == 18; }
+
         // ---- Events ----
 
         public void Bind(Game g)
         {
-            // Things that were still shaking go back to their exact place first.
-            foreach (Shudder s in shudders) Settle(s.Prop);
-            shudders.Clear();
+            slabs.Clear();
+            quiet = new float[g.Props.Length];
+            bare = new float[g.Props.Length];
+            clock = 0;
+            lastPlayer = new Vector2(g.S.PlayerX, g.S.PlayerZ);
             swirls.Clear();
             motes.Clear();
             debris.Clear();
@@ -157,7 +173,7 @@ namespace Snowstar
             g.Absorbed += Absorb;
             g.Blocked += Block;
             g.PropReturned += Return;
-            g.Deposited += _ => Deposit();
+            g.Deposited += _ => ball.Sell();
         }
 
         void Absorb(int i)
@@ -165,7 +181,6 @@ namespace Snowstar
             Prop p = game.Props[i];
             // The empty village copy has no size, so the light in its windows goes out with it.
             world.PropView(i).localScale = Vector3.zero;
-            for (int k = shudders.Count - 1; k >= 0; k--) if (shudders[k].Prop == i) { Settle(i); shudders.RemoveAt(k); }
 
             Flight f = null;
             foreach (Flight other in flights) if (!other.Busy) { f = other; break; }
@@ -187,9 +202,11 @@ namespace Snowstar
             f.Age = 0;
             f.Rattle = (0.05f + 0.04f * Mathf.Pow(p.Size, 0.75f)) * Random.Range(0.8f, 1.2f);
             f.Fly = (0.2f + 0.055f * Mathf.Pow(p.Size, 0.8f)) * Random.Range(0.85f, 1.15f) + Mathf.Max(0, gap) * 0.03f;
-            f.Arc = p.Size * 0.5f + ball.Diameter * 0.16f + Mathf.Max(0, gap) * 0.45f;
+            // In front of the machine things fly low and stick to the sides, so the driver can see where the ball is going.
+            float low = Mathf.InverseLerp(1.4f, 2.2f, ball.Diameter);
+            f.Arc = p.Size * Mathf.Lerp(0.5f, 0.15f, low) + ball.Diameter * Mathf.Lerp(0.16f, 0.02f, low) + Mathf.Max(0, gap) * Mathf.Lerp(0.45f, 0.2f, low);
             f.From = middle;
-            f.Way = (away * 0.75f + Vector3.up * Random.Range(0.45f, 1.1f) + Vector3.Cross(Vector3.up, away) * Random.Range(-0.55f, 0.55f)).normalized;
+            f.Way = (away * 0.75f + Vector3.up * (Random.Range(0.45f, 1.1f) - 0.65f * low) + Vector3.Cross(Vector3.up, away) * (Random.Range(-0.55f, 0.55f) * (1 + low))).normalized;
             f.Axis = Vector3.Cross(Vector3.up, -away) + Random.insideUnitSphere * 0.5f;
             f.Axis.Normalize();
             f.Spin = (Random.value < 0.75f ? 1 : -1) * (p.Size > 5 ? Random.Range(60f, 170f) : Random.Range(200f, 420f));
@@ -199,7 +216,7 @@ namespace Snowstar
             f.Skin.SetFloat("_GlowScale", 1);
             f.Thing.gameObject.SetActive(true);
             Pose(f, middle, f.Stood, Vector3.one);
-            if (p.Tier >= 7) Sound.PlayAt("Rattle", middle, 0.8f, 1.3f - p.Size * 0.035f, p.Size, 0.12f);
+            if (Big(p.Tier)) Sound.PlayAt("Rattle", middle, 0.8f, 1.3f - p.Size * 0.035f, p.Size, 0.12f);
         }
 
         static void Pose(Flight f, Vector3 middle, Quaternion turn, Vector3 stretch)
@@ -217,6 +234,13 @@ namespace Snowstar
 
         void Fly(Flight f, float dt)
         {
+            if (!ball.Here)
+            {
+                // Sold before it arrived.
+                Fling(f.Shape.sharedMesh, f.Thing.position, f.Thing.rotation, Vector3.up * 2 + Random.insideUnitSphere * 3, Random.onUnitSphere * 4, f.Prop.Size, 4);
+                End(f);
+                return;
+            }
             f.Age += dt;
             float size = f.Prop.Size, radius = ball.Diameter * 0.5f;
             Vector3 centre = ball.Centre, away = f.From - centre;
@@ -230,7 +254,7 @@ namespace Snowstar
                 float crouch = f.Leaps ? 0.22f * Mathf.Sin(u * Mathf.PI) : 0.08f * u;
                 Vector3 at = f.From + Vector3.down * size * 0.4f * crouch;
                 Pose(f, KeepOff(at, centre, radius * 0.94f + size * 0.38f), lean * f.Stood, new Vector3(1 + crouch * 0.5f, 1 - crouch, 1 + crouch * 0.5f));
-                if (f.Prop.Tier >= 7) f.Skin.SetFloat("_GlowScale", Mathf.PerlinNoise(f.Age * 25, size) * (1.3f - u));
+                if (Big(f.Prop.Tier)) f.Skin.SetFloat("_GlowScale", Mathf.PerlinNoise(f.Age * 25, size) * (1.3f - u));
                 return;
             }
             if (!f.Torn)
@@ -275,12 +299,15 @@ namespace Snowstar
         {
             Prop p = f.Prop;
             Vector3 foot = f.From - Vector3.up * p.Size * 0.3f;
-            if (p.Tier < 7)
+            if (game.Charging) Smash(p, foot, -away);
+            if (!Big(p.Tier))
             {
-                Snow.Burst(4 + p.Tier, foot, p.Size * 0.35f, Vector3.up * (0.8f + p.Size * 0.6f), 0.6f + p.Size * 0.6f, 0.08f + p.Size * 0.32f, 0.7f, Powder(0.55f));
-                Scatter(Bit.Snow, 2 + p.Tier / 2, foot, p.Size * 0.3f, Vector3.up * (1.8f + p.Size * 0.8f), 0.8f + p.Size * 0.5f, 0.025f + p.Size * 0.05f, 0.9f);
-                if (p.Tier == 3 || p.Tier == 4 || p.Tier == 6) Sound.PlayAt("Wood", foot, 0.4f, 1.3f - p.Size * 0.12f, 2, 0.07f);
-                if (p.Tier == 4 || p.Tier == 6) Scatter(Bit.Splinter, 4, foot, p.Size * 0.3f, Vector3.up * 3, 2, p.Size * 0.09f, 1);
+                int much = Mathf.CeilToInt(p.Size * 3);
+                Snow.Burst(3 + much, foot, p.Size * 0.35f, Vector3.up * (0.8f + p.Size * 0.6f), 0.6f + p.Size * 0.6f, 0.08f + p.Size * 0.32f, 0.7f, Powder(0.55f));
+                Scatter(Bit.Snow, 1 + much / 2, foot, p.Size * 0.3f, Vector3.up * (1.8f + p.Size * 0.8f), 0.8f + p.Size * 0.5f, 0.025f + p.Size * 0.05f, 1.4f);
+                if (!Wooden(p.Tier)) return;
+                Sound.PlayAt("Wood", foot, 0.4f, 1.3f - p.Size * 0.12f, 2, 0.07f);
+                Scatter(Bit.Splinter, 4, foot, p.Size * 0.3f, Vector3.up * 3, 2, p.Size * 0.09f, 1.6f);
                 return;
             }
             f.Skin.SetFloat("_GlowScale", 0);
@@ -291,7 +318,7 @@ namespace Snowstar
                 Vector3 rim = foot + way * p.Size * 0.42f;
                 Throw(Bit.Dirt, rim, way * Random.Range(1f, 4f) + Vector3.up * Random.Range(3f, 5f + p.Size * 0.4f), p.Size * Random.Range(0.025f, 0.075f), 1.6f);
                 if (i % 2 == 0) Throw(Bit.Snow, rim, way * Random.Range(2f, 5f) + Vector3.up * Random.Range(3f, 6f), p.Size * Random.Range(0.05f, 0.1f), 1.5f);
-                Snow.Spawn(rim, way * (1.5f + p.Size * 0.35f) + Vector3.up * 1.5f, p.Size * Random.Range(0.25f, 0.45f), Random.Range(0.8f, 1.4f), Powder(0.5f));
+                Snow.Spawn(rim, way * (1.5f + p.Size * 0.35f) + Vector3.up * 1.5f, p.Size * Random.Range(0.35f, 0.65f), Random.Range(0.8f, 1.4f), Powder(0.32f));
             }
             if (p.Tier < 10) Scatter(Bit.Splinter, 9, foot, p.Size * 0.35f, Vector3.up * (4 + p.Size * 0.25f), 3 + p.Size * 0.2f, p.Size * 0.07f, 1.5f);
             else Scatter(Bit.Needles, 12, foot + Vector3.up * p.Size * 0.3f, p.Size * 0.4f, Vector3.up * 5, 5, p.Size * 0.05f, 1.6f);
@@ -303,32 +330,80 @@ namespace Snowstar
             Jolt(foot, p.Size);
         }
 
+        /// <summary>Taken at full tilt: loose parts are flung ahead of the ball.</summary>
+        void Smash(Prop p, Vector3 foot, Vector3 way)
+        {
+            if (p.Size < 0.5f) return;
+            Vector3 push = new Vector3(game.VelocityX, 0, game.VelocityZ) * 0.9f + Vector3.up * (3 + p.Size * 0.5f);
+            if (Wooden(p.Tier) || Big(p.Tier)) Scatter(p.Tier == 10 ? Bit.Needles : Bit.Splinter, 8, foot + Vector3.up * p.Size * 0.4f, p.Size * 0.3f, push, 2.5f + p.Size * 0.3f, p.Size * 0.12f, 2.6f);
+            else Scatter(Bit.Snow, 6, foot + Vector3.up * p.Size * 0.4f, p.Size * 0.3f, push, 2, p.Size * 0.14f, 2.2f);
+            // Sleds and carts lose their load.
+            if (p.Tier != 3 && p.Tier != 6) return;
+            for (int i = 0; i < 3; i++)
+                Fling(world.TierMesh(15), foot + Vector3.up * p.Size * 0.5f + Random.insideUnitSphere * p.Size * 0.2f, Random.rotationUniform, push * Random.Range(0.8f, 1.25f) + Random.insideUnitSphere * 2, Random.onUnitSphere * 7, p.Size * Random.Range(0.2f, 0.3f), 5);
+        }
+
+        /// <summary>The ball ran into something too big. The village rocks it; here is the snow, the dust and the noise.</summary>
         void Block(int i)
         {
+            if (clock < quiet[i]) return;
+            quiet[i] = clock + 0.45f;
             Prop p = game.Props[i];
-            for (int k = 0; k < shudders.Count; k++) if (shudders[k].Prop == i && shudders[k].Age < 0.45f) return;
-            for (int k = shudders.Count - 1; k >= 0; k--) if (shudders[k].Prop == i) shudders.RemoveAt(k);
             Vector3 centre = ball.Centre, way = new Vector3(p.X - centre.x, 0, p.Z - centre.z).normalized;
-            float d = ball.Diameter, ratio = Mathf.Clamp01(d / p.Size);
-            shudders.Add(new Shudder { Prop = i, Push = Mathf.Lerp(4, 15, ratio), Axis = Vector3.Cross(Vector3.up, way) });
+            float d = ball.Diameter;
             ball.Bump(way, 1);
             Vector3 mark = centre + way * d * 0.48f;
             Snow.Burst(16, mark, d * 0.2f, -way * 1.2f + Vector3.up, 0.8f + d * 0.45f, 0.14f + d * 0.28f, 0.9f, Powder(0.75f));
-            Scatter(Bit.Snow, 6, mark, d * 0.15f, -way * (1 + d * 0.2f) + Vector3.up * 2, 1 + d * 0.3f, 0.03f + d * 0.04f, 1.1f);
-            // Snow slides off whatever was hit.
+            Scatter(Bit.Snow, 6, mark, d * 0.15f, -way * (1 + d * 0.2f) + Vector3.up * 2, 1 + d * 0.3f, 0.03f + d * 0.04f, 1.6f);
             var top = new Vector3(p.X, p.Size * 0.75f, p.Z);
-            Scatter(Bit.Snow, 9, top, p.Size * 0.35f, -way * 0.6f, 0.8f, 0.03f + p.Size * 0.05f, 1.6f);
-            Snow.Burst(12, top, p.Size * 0.38f, Vector3.down, 0.7f, 0.1f + p.Size * 0.24f, 1.2f, Powder(0.6f));
+            if (p.Tier >= 7 && p.Tier <= 9) Shed(i);
+            else if (p.Size > 0.8f)
+            {
+                Scatter(Bit.Snow, 9, top, p.Size * 0.35f, -way * 0.6f, 0.8f, 0.03f + p.Size * 0.05f, 2);
+                Snow.Burst(12, top, p.Size * 0.38f, Vector3.down, 0.7f, 0.1f + p.Size * 0.24f, 1.2f, Powder(0.6f));
+            }
             Sound.PlayAt("Thud", mark, 0.9f, Mathf.Clamp(1.5f - Mathf.Log(1 + p.Size) * 0.32f, 0.5f, 1.5f), 2 + p.Size, 0.1f);
-            if (p.Tier == 3 || p.Tier == 4 || p.Tier >= 6 && p.Tier <= 8) Sound.PlayAt("Wood", mark, 0.5f, 1.1f - p.Size * 0.04f, 2 + p.Size, 0.1f);
             Jolt(mark, d * 0.7f);
         }
 
-        void Settle(int i)
+        /// <summary>The snow on both sides of a roof starts to slide. It takes a while to snow in again.</summary>
+        void Shed(int i)
         {
-            Transform t = world.PropView(i);
-            t.localPosition = new Vector3(game.Props[i].X, 0, game.Props[i].Z);
-            t.localRotation = Quaternion.Euler(0, game.Props[i].Yaw, 0);
+            if (clock < bare[i] || slabs.Count > 60) return;
+            bare[i] = clock + 14;
+            float size = game.Props[i].Size;
+            for (int k = 0; k < 16; k++)
+                slabs.Add(new Slab { Prop = i, Wait = Random.Range(0, 0.35f) + (k % 2) * 0.25f, Down = Random.Range(0.1f, 0.6f), Place = (k / 2 + Random.value) / 8 - 0.5f, Side = k % 2 == 0 ? -1 : 1, Size = size * Random.Range(0.09f, 0.15f) });
+        }
+
+        void TickSlabs(float dt)
+        {
+            for (int i = slabs.Count - 1; i >= 0; i--)
+            {
+                Slab s = slabs[i];
+                Prop p = game.Props[s.Prop];
+                if (!p.Present) { slabs.RemoveAt(i); continue; }
+                if (s.Wait > 0) { s.Wait -= dt; slabs[i] = s; continue; }
+                // Ridge and eaves of the three kinds of houses, for size 1.
+                float half = p.Tier == 9 ? 0.27f : 0.39f, eaves = p.Tier == 7 ? 0.53f : 0.46f, rise = p.Tier == 8 ? 0.45f : 0.33f, slope = p.Size * Mathf.Sqrt(half * half + rise * rise);
+                s.Pace += 9 * dt;
+                s.Down += s.Pace * dt / slope;
+                Quaternion turn = world.PropView(s.Prop).localRotation;
+                Vector3 across = turn * new Vector3(s.Side * half, 0, 0) * p.Size, at = new Vector3(p.X, 0, p.Z) + across * s.Down + turn * Vector3.forward * (s.Place * p.Size * 0.72f) + Vector3.up * (p.Size * (eaves + rise * (1 - s.Down)) + s.Size * 0.2f);
+                if (s.Down >= 1)
+                {
+                    Vector3 speed = (across + Vector3.down * p.Size * rise).normalized * s.Pace;
+                    Throw(Bit.Snow, at, speed, s.Size, 3.5f);
+                    Scatter(Bit.Snow, 2, at, s.Size, speed, 0.8f, s.Size * 0.4f, 2);
+                    Snow.Burst(2, at, s.Size, speed * 0.6f, 0.6f, s.Size * 2.4f, 1.1f, Powder(0.55f));
+                    Sound.PlayAt("Thud", at, 0.5f, 0.75f, 2 + p.Size, 0.12f);
+                    slabs.RemoveAt(i);
+                    continue;
+                }
+                Show(Bit.Snow, at, turn * Quaternion.Euler(0, s.Place * 300, s.Side * -Mathf.Atan2(rise, half) * Mathf.Rad2Deg), s.Size * Kit.Smooth(s.Pace * 1.5f + 0.2f));
+                if (Random.value < dt * 14) Snow.Spawn(at, across.normalized * 0.5f, s.Size * 2, 0.8f, Powder(0.4f));
+                slabs[i] = s;
+            }
         }
 
         void Return(int i)
@@ -340,11 +415,11 @@ namespace Snowstar
             Sound.PlayAt("Pop", foot, 0.25f, 0.8f, 1 + p.Size * 0.5f, 0.2f);
         }
 
-        void Deposit()
+        /// <summary>The sold ball has just hit the basin and goes up in snow.</summary>
+        void Splash(Vector3 centre, float d)
         {
-            float d = ball.Diameter, big = Mathf.InverseLerp(0.5f, 14, d);
-            Vector3 centre = ball.Centre, inward = new Vector3(-centre.x, 0, -centre.z).normalized;
-            ball.Burst();
+            float big = Mathf.InverseLerp(0.5f, 14, d);
+            Vector3 inward = new Vector3(-centre.x, 0, -centre.z).normalized;
             float tree = TreeView.Shown(game.Height), top = Mathf.Max(1.6f, tree * 0.52f), wide = Mathf.Max(Tuning.BasinRadius - 0.3f, d * 0.3f), start = Mathf.Atan2(centre.z, centre.x);
             int lumps = Mathf.RoundToInt(Mathf.Lerp(9, 34, big)), lights = Mathf.RoundToInt(Mathf.Lerp(7, 22, big));
             for (int i = 0; i < lumps + lights; i++)
@@ -356,9 +431,9 @@ namespace Snowstar
                 });
             Vector3 rim = centre + inward * d * 0.4f;
             rim.y = Mathf.Min(rim.y, 1 + d * 0.2f);
-            Snow.Burst(Mathf.RoundToInt(Mathf.Lerp(14, 60, big)), rim, d * 0.38f, inward * (2 + d * 0.3f) + Vector3.up * (1.2f + d * 0.2f), 1 + d * 0.45f, 0.14f + d * 0.27f, 1.2f, Powder(0.8f));
+            Snow.Burst(Mathf.RoundToInt(Mathf.Lerp(26, 70, big)), rim, d * 0.38f, inward * (1 + d * 0.2f) + Vector3.up * (2.6f + d * 0.5f), 1.6f + d * 0.55f, 0.24f + d * 0.3f, 1.3f, Powder(1));
             Mist.Burst(Mathf.RoundToInt(Mathf.Lerp(4, 16, big)), rim, d * 0.5f, Vector3.up * 0.5f, 0.6f + d * 0.3f, 0.5f + d * 0.6f, 2.6f, Powder(0.32f));
-            Scatter(Bit.Snow, Mathf.RoundToInt(Mathf.Lerp(10, 40, big)), rim, d * 0.35f, inward * (1.5f + d * 0.25f) + Vector3.up * (2.5f + d * 0.3f), 1.5f + d * 0.3f, 0.03f + d * 0.05f, 1.5f);
+            Scatter(Bit.Snow, Mathf.RoundToInt(Mathf.Lerp(24, 60, big)), rim, d * 0.35f, inward * (0.6f + d * 0.15f) + Vector3.up * (3.2f + d * 0.45f), 2.2f + d * 0.4f, 0.06f + d * 0.075f, 2.6f);
             int coins = Mathf.RoundToInt(Mathf.Lerp(8, 30, big));
             for (int i = 0; i < coins; i++)
             {
@@ -387,32 +462,17 @@ namespace Snowstar
             if (dt > 0)
             {
                 foreach (Flight flight in flights) if (flight.Busy) Fly(flight, dt);
-                TickShudders(dt);
+                clock += dt;
+                TickSlabs(dt);
                 Ambience(f);
             }
             TickSwirls(dt);
             TickMotes(f);
             lamps.Tick(f);
             finale.Tick(f);
-            debris.Tick(dt);
-        }
-
-        void TickShudders(float dt)
-        {
-            for (int k = shudders.Count - 1; k >= 0; k--)
-            {
-                Shudder s = shudders[k];
-                s.Age += dt;
-                Prop p = game.Props[s.Prop];
-                Settle(s.Prop);
-                if (s.Age > 0.9f) { shudders.RemoveAt(k); continue; }
-                // A knock away from the ball, then a rattle that dies down. Bigger things answer more slowly.
-                float beat = Mathf.Lerp(27, 11, Mathf.InverseLerp(0.5f, 14, p.Size)), fade = Mathf.Exp(-s.Age * 4.5f) * (1 - s.Age / 0.9f);
-                Transform t = world.PropView(s.Prop);
-                t.localRotation = Quaternion.AngleAxis(s.Push * fade * Mathf.Sin(s.Age * beat), s.Axis) * Quaternion.Euler(0, s.Push * 0.35f * fade * Mathf.Sin(s.Age * beat * 1.7f), 0) * t.localRotation;
-                t.localPosition += Vector3.Cross(s.Axis, Vector3.up) * (p.Size * 0.0025f * s.Push * fade * Mathf.Sin(s.Age * beat * 1.3f));
-                shudders[k] = s;
-            }
+            Vector2 walked = dt > 0 ? (f.Player - lastPlayer) / dt : Vector2.zero;
+            lastPlayer = f.Player;
+            debris.Tick(dt, f.BallCentre, f.HasBall ? f.Diameter * 0.5f : 0, new Vector3(game.VelocityX, 0, game.VelocityZ), new Vector3(f.Player.x, 0.35f, f.Player.y), Vector3.ClampMagnitude(new Vector3(walked.x, 0, walked.y), 12));
         }
 
         void TickSwirls(float dt)
@@ -554,92 +614,6 @@ namespace Snowstar
                 float share = t / 1.1f;
                 if (share > 1) { meteorAge = -1; break; }
                 Sparks.Spawn(meteorFrom + meteorWay * share, Vector3.zero, 7 * Mathf.Sin(share * Mathf.PI) + 1, 0.55f, new Color(0.75f, 0.88f, 1, 0.5f));
-            }
-        }
-    }
-
-    /// <summary>What a flying piece is made of.</summary>
-    public enum Bit { Snow, Splinter, Ice, Dirt, Needles }
-
-    /// <summary>Many small solid pieces, drawn together. They fall, bounce, come to rest and melt.</summary>
-    public class Debris
-    {
-        struct Piece
-        {
-            public Bit Kind;
-            public Vector3 At, Speed, Axis;
-            public Quaternion Turn;
-            public float Size, Age, Life, Spin;
-        }
-
-        const int Max = 620, Kinds = 5, Shown = 480;
-
-        readonly Piece[] pieces = new Piece[Max];
-        readonly Mesh[] shapes = new Mesh[Kinds];
-        readonly Matrix4x4[][] poses = new Matrix4x4[Kinds][];
-        readonly int[] used = new int[Kinds];
-        readonly RenderParams[] looks = new RenderParams[Kinds];
-        int count, oldest;
-
-        public Debris()
-        {
-            shapes[0] = new MeshBuilder().Ball(Vector3.zero, new Vector3(0.5f, 0.42f, 0.46f), Paint.Snow(), 2, 0.2f, 1.6f).Build("Clod");
-            shapes[1] = new MeshBuilder().Box(Vector3.zero, new Vector3(0.16f, 0.1f, 1.1f), Paint.Wood(0x9A6A42)).Box(new Vector3(0.09f, 0.02f, 0.3f), new Vector3(0.1f, 0.07f, 0.7f), Paint.Wood(0x7A5236), -1, Quaternion.Euler(0, 9, 0)).Build("Splinter");
-            shapes[2] = new MeshBuilder().Lathe(Vector3.down * 0.5f, new[] { new Vector2(0, 0), new Vector2(0.24f, 0.22f), new Vector2(0.3f, 0.55f), new Vector2(0.12f, 0.9f), new Vector2(0, 1) }, IceWalls.Ice(0xA9D8F2, 0.3f), 5).Build("Shard");
-            shapes[3] = new MeshBuilder().Ball(Vector3.zero, new Vector3(0.5f, 0.4f, 0.45f), Paint.Stone(0x4A3A30).Scaled(3), 1, 0.3f, 1.8f).Build("Dirt");
-            var tuft = new MeshBuilder();
-            for (int i = 0; i < 5; i++) tuft.Box(Vector3.zero, new Vector3(0.16f, 0.05f, 1), Paint.Needles().Frosted(0.6f), -1, Quaternion.Euler(i * 23 - 40, i * 41, 0));
-            shapes[4] = tuft.Build("Needles");
-            for (int k = 0; k < Kinds; k++)
-            {
-                poses[k] = new Matrix4x4[Shown];
-                looks[k] = new RenderParams(k == 2 ? IceWalls.Glass : Kit.Surface) { worldBounds = new Bounds(Vector3.zero, Vector3.one * 2500), shadowCastingMode = ShadowCastingMode.On, receiveShadows = true };
-            }
-        }
-
-        public void Clear() { count = 0; }
-
-        public void Throw(Bit kind, Vector3 at, Vector3 speed, float size, float life)
-        {
-            int i;
-            if (count < Max) i = count++;
-            else { i = oldest; oldest = (oldest + 1) % Max; }
-            pieces[i] = new Piece { Kind = kind, At = at, Speed = speed, Axis = Random.onUnitSphere, Turn = Random.rotationUniform, Size = size, Life = life, Spin = Random.Range(150f, 700f) / (1 + size) };
-        }
-
-        /// <summary>Draws one piece for this frame only.</summary>
-        public void Show(Bit kind, Vector3 at, Quaternion turn, float size)
-        {
-            int k = (int)kind;
-            if (used[k] < Shown && size > 0) poses[k][used[k]++] = Matrix4x4.TRS(at, turn, Vector3.one * size);
-        }
-
-        public void Tick(float dt)
-        {
-            for (int i = count - 1; i >= 0; i--)
-            {
-                Piece p = pieces[i];
-                p.Age += dt;
-                if (p.Age >= p.Life) { pieces[i] = pieces[--count]; continue; }
-                p.Speed.y -= 13 * dt;
-                p.At += p.Speed * dt;
-                p.Turn = Quaternion.AngleAxis(p.Spin * dt, p.Axis) * p.Turn;
-                float floor = p.Size * 0.22f;
-                if (p.At.y < floor && p.Speed.y < 0)
-                {
-                    p.At.y = floor;
-                    p.Speed = new Vector3(p.Speed.x * 0.55f, p.Speed.y < -1.2f ? p.Speed.y * -0.32f : 0, p.Speed.z * 0.55f);
-                    p.Spin *= 0.45f;
-                }
-                pieces[i] = p;
-                // Melts into the ground at the end.
-                float left = Kit.Smooth((p.Life - p.Age) / (p.Life * 0.35f));
-                Show(p.Kind, p.At, p.Turn, p.Size * left);
-            }
-            for (int k = 0; k < Kinds; k++)
-            {
-                if (used[k] > 0) Graphics.RenderMeshInstanced(looks[k], shapes[k], 0, poses[k], used[k]);
-                used[k] = 0;
             }
         }
     }

@@ -27,8 +27,8 @@ namespace Snowstar
     public static class Kit
     {
         /// <summary>Surface: every solid model. Glow: additive soft dot. Soft: the same, but opaque enough for snow and smoke.
-        /// Cone: light beam with UV y from 0 (faded) to 1. Trail: soft-edged strip. Outline: second material for things that fit into the ball.</summary>
-        public static Material Surface, Outline, Glow, Soft, Cone, Trail, Ink;
+        /// Cone: light beam with UV y from 0 (faded) to 1. Outline: second material for things that fit into the ball.</summary>
+        public static Material Surface, Outline, Glow, Soft, Cone, Ink;
         public static Font Letters;
 
         public static Transform Group(string name, Transform parent, Vector3 at = default)
@@ -105,16 +105,6 @@ namespace Snowstar
         public static float Out(float t) { t = 1 - Mathf.Clamp01(t); return 1 - t * t * t; }
         /// <summary>Overshoots before it settles.</summary>
         public static float OutBack(float t, float over = 1.7f) { t = Mathf.Clamp01(t) - 1; return 1 + t * t * ((over + 1) * t + over); }
-
-        public static float OutBounce(float t)
-        {
-            t = Mathf.Clamp01(t);
-            if (t < 1 / 2.75f) return 7.5625f * t * t;
-            if (t < 2 / 2.75f) { t -= 1.5f / 2.75f; return 7.5625f * t * t + 0.75f; }
-            if (t < 2.5f / 2.75f) { t -= 2.25f / 2.75f; return 7.5625f * t * t + 0.9375f; }
-            t -= 2.625f / 2.75f;
-            return 7.5625f * t * t + 0.984375f;
-        }
 
         /// <summary>How far t is between two moments, 0 to 1.</summary>
         public static float Part(float t, float from, float to) { return Mathf.Clamp01((t - from) / (to - from)); }

@@ -16,6 +16,8 @@ namespace Snowstar
         public float Sensitivity = 1, FieldOfView = 75;
         /// <summary>Head bob, shake and tilt. Off for players who get motion sick; gloves still move.</summary>
         public bool Motion = true;
+        /// <summary>Moving the mouse up looks down.</summary>
+        public bool UpsideDown;
 
         /// <summary>Result of the last Tick.</summary>
         public Vector3 Eye { get; private set; }
@@ -127,7 +129,7 @@ namespace Snowstar
         public void Look(Vector2 pixels)
         {
             Yaw = Mathf.Repeat(Yaw + pixels.x * 0.09f * Sensitivity, 360);
-            Pitch = Mathf.Clamp(Pitch - pixels.y * 0.09f * Sensitivity, -85, 80);
+            Pitch = Mathf.Clamp(Pitch - pixels.y * 0.09f * Sensitivity * (UpsideDown ? -1 : 1), -85, 80);
         }
 
         /// <summary>For the development tools.</summary>

@@ -232,3 +232,28 @@ The user had already asked for the build to start. The final inspection checks t
 ## After round 6: the user played a build and sent a list of changes
 
 They are listed in the plan under "Confirmed by the user". The rules changed the most: push only, balls made by hand and used up by selling, growth by rolling, patrolling fires that can be doused, props that can be kicked and shoved, eight more upgrades. No new plan review was run, because the user asked for the changes directly; the final inspection covers them.
+
+## Code review of the merged build (27 December 2026)
+
+A reviewer agent of the same family (Claude) read all rules and nearly all views. No high finding, 5 medium, 8 low. Fixed: a save held by another program stopped the game from starting; two running copies could overwrite each other; covered buttons still worked by keyboard; cheats leaked past the title screen; fire carts turned too slowly above 60 fps; heat warning without a ball; shuttle key cancelling the sale; camera left behind after replanting from the machine; hats and a gnome left over; text rebuilt every frame; unused code. Left as it is: similar mesh code in five places and two small solvers for tumbling bodies, because they do no harm.
+
+## Final inspection, round 1: REVISE (fresh Claude session)
+
+Codex and Gemini are not installed, so the inspector is of the same family as the builder. All seven findings were accepted and fixed:
+- F1 medium, cottages reported as fires: `Game.InWarmth` with a text of its own; test `CottageWarmsWithoutBeingCalledAFire`.
+- F2 medium, shuttle could leave the ball behind the player: the view turns to the ball; checked in the play-through.
+- F3 low, memos ran out behind other screens: they wait now.
+- F4 low, backup notice repeated at every start: the backup is written back at once; test extended.
+- T1 to T3 low, three checks that proved too little: rewritten.
+
+## Final inspection, round 2: REVISE (fresh Claude session)
+
+It confirmed the fixes of round 1 and found four more points. All were accepted and fixed; no third round was run, so these fixes and the settings below are checked by the tests and play-through only.
+- F1 medium, the long break was only tested early in a run: tested at 10, 20, 30 and 40 minutes now, and it holds.
+- F2 low, a failed save could go unnoticed in the pause menu: the menu says it, and the warning comes again after the title.
+- F3 low, a ball beside a warm cottage no longer looked wet: it does again.
+- F4 low, a hiring crate could be reused while its walls were still flying: fixed.
+
+Not done from the plan's verification: comparing the Cheer per minute of a real player with the bot's in every ring. That needs a person to play.
+
+After the inspection the user asked for the settings that had been set aside: four pages with reset buttons, new options, and a larger or smaller interface.

@@ -153,7 +153,6 @@ MonoBehaviour:
   Glow: {fileID: 2100000, guid: 9b34de54172385d43beb953793605a94, type: 2}
   Soft: {fileID: 2100000, guid: 7b84b5feabc4ad1449cee0fa85c04658, type: 2}
   Cone: {fileID: 2100000, guid: de7ba2a12ba38ff43b70538172600982, type: 2}
-  Trail: {fileID: 2100000, guid: e256e7767937146439230bd070af1c4b, type: 2}
   Sky: {fileID: 2100000, guid: b62d46ea2a8ff274b9063e3c924c52b3, type: 2}
   Ink: {fileID: 2100000, guid: 531a0f61e83da9a4b8bd21bb9c1f322a, type: 2}
   Letters: {fileID: 12800000, guid: 0f09c86d7c5398746bdf953617b92f5c, type: 3}

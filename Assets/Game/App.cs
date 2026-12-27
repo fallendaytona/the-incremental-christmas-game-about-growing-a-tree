@@ -14,7 +14,7 @@ namespace Snowstar
         const float AutosaveSeconds = 30;
 
         // Saved assets, so the build keeps their shaders.
-        public Material Surface, Outline, Glow, Soft, Cone, Trail, Sky, Ink;
+        public Material Surface, Outline, Glow, Soft, Cone, Sky, Ink;
         public Font Letters;
         public AudioClip[] Clips;
         public PanelSettings Panel;
@@ -33,9 +33,12 @@ namespace Snowstar
         public Fires Fires { get; private set; }
         public TreeView Tree { get; private set; }
         public IceWalls Walls { get; private set; }
+        public Settings Settings { get; private set; }
 
         Sound sound;
         UnityEngine.Rendering.Universal.MotionBlur motionBlur;
+        UnityEngine.Rendering.Universal.Bloom bloom;
+        UnityEngine.Rendering.Universal.ColorAdjustments colour;
         /// <summary>One file and its last known content per save slot; null means empty.</summary>
         readonly SaveFile[] files = new SaveFile[3];
         readonly GameState[] saves = new GameState[3];
@@ -60,9 +63,8 @@ namespace Snowstar
 
         void Awake()
         {
-            QualitySettings.vSyncCount = 1;
             Texture2D dot = Dot();
-            Kit.Surface = Surface; Kit.Outline = Outline; Kit.Trail = new Material(Trail); Kit.Glow = new Material(Glow); Kit.Soft = new Material(Soft); Kit.Cone = Cone; Kit.Ink = new Material(Ink); Kit.Letters = Letters;
+            Kit.Surface = Surface; Kit.Outline = Outline; Kit.Glow = new Material(Glow); Kit.Soft = new Material(Soft); Kit.Cone = Cone; Kit.Ink = new Material(Ink); Kit.Letters = Letters;
             Kit.Glow.mainTexture = Kit.Soft.mainTexture = dot;
             RenderSettings.skybox = Sky;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -82,6 +84,8 @@ namespace Snowstar
             var volume = new GameObject("Look").AddComponent<UnityEngine.Rendering.Volume>();
             volume.sharedProfile = Look;
             volume.profile.TryGet(out motionBlur);
+            volume.profile.TryGet(out bloom);
+            volume.profile.TryGet(out colour);
 
             sound = new GameObject("Sound").AddComponent<Sound>();
             sound.Build(Clips);
@@ -118,16 +122,26 @@ namespace Snowstar
             folder = DebugTools.Attach(this, folder);
 #endif
             var damaged = LoadResult.None;
+            string locked = null;
             for (int i = 0; i < files.Length; i++)
             {
                 // The first slot keeps the name from when there was only one.
                 files[i] = new SaveFile(Path.Combine(folder, i == 0 ? "save.json" : "save-" + (i + 1) + ".json"));
-                LoadResult result = files[i].Load(out saves[i]);
+                LoadResult result = LoadResult.None;
+                try { result = files[i].Load(out saves[i]); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { locked = e.Message; }
                 if (result == LoadResult.Damaged || result == LoadResult.FromBackup && damaged == LoadResult.None) damaged = result;
                 if (saves[i] != null && (saves[slot] == null || saves[i].SavedAtUtcTicks > saves[slot].SavedAtUtcTicks)) slot = i;
             }
             Begin(saves[slot] ?? new GameState());
             GoToTitle();
+            if (locked != null)
+            {
+                // Playing on would treat the drawer as empty and write over a good save.
+                screen = Screen_.Dialog;
+                Hud.Dialog("A save is in use", "Another program is holding one of your saves, perhaps a backup or a virus scan. Nothing was changed. Please try again in a moment.\n\n" + locked, ("Quit", "", Application.Quit));
+                return;
+            }
             if (damaged == LoadResult.FromBackup)
                 Notice("We found your backup", "One of your saves could not be read, so its backup was loaded. You may have lost a few seconds of play. The damaged file was kept in:\n" + folder);
             if (damaged == LoadResult.Damaged)
@@ -168,43 +182,37 @@ namespace Snowstar
             Hud.OrnamentClicked += ChooseOrnament;
             Hud.ReplantClicked += AskReplant;
 
-            var music = Hud.Get<Slider>("music");
-            var effects = Hud.Get<Slider>("sound");
-            var turning = Hud.Get<Slider>("sensitivity");
-            var view = Hud.Get<Slider>("fov");
-            var motion = Hud.Get<Toggle>("motion");
             var full = Hud.Get<Toggle>("fullscreen");
-            music.value = PlayerPrefs.GetFloat("music", 0.6f);
-            effects.value = PlayerPrefs.GetFloat("sound", 0.8f);
-            turning.value = PlayerPrefs.GetFloat("sensitivity", 1);
-            view.value = PlayerPrefs.GetFloat("fov", 75);
-            motion.value = PlayerPrefs.GetInt("motion", 1) == 1;
             full.value = Screen.fullScreen;
-            Action apply = () =>
-            {
-                sound.SetVolumes(music.value, effects.value);
-                Player.Sensitivity = turning.value;
-                Player.FieldOfView = view.value;
-                Player.Motion = motion.value;
-                motionBlur.active = motion.value;
-                PlayerPrefs.SetFloat("music", music.value);
-                PlayerPrefs.SetFloat("sound", effects.value);
-                PlayerPrefs.SetFloat("sensitivity", turning.value);
-                PlayerPrefs.SetFloat("fov", view.value);
-                PlayerPrefs.SetInt("motion", motion.value ? 1 : 0);
-            };
-            music.RegisterValueChangedCallback(_ => apply());
-            effects.RegisterValueChangedCallback(_ => apply());
-            turning.RegisterValueChangedCallback(_ => apply());
-            view.RegisterValueChangedCallback(_ => apply());
-            motion.RegisterValueChangedCallback(_ => apply());
             full.RegisterValueChangedCallback(e =>
             {
                 Resolution r = Screen.currentResolution;
                 if (e.newValue) Screen.SetResolution(r.width, r.height, FullScreenMode.FullScreenWindow);
                 else Screen.SetResolution(r.width * 3 / 4, r.height * 3 / 4, FullScreenMode.Windowed);
             });
-            apply();
+            Settings = new Settings(Hud);
+            Settings.Changed += ApplySettings;
+            ApplySettings();
+        }
+
+        void ApplySettings()
+        {
+            Settings s = Settings;
+            sound.SetVolumes(s["music"] * s["master"], s["sound"] * s["master"], s["voices"]);
+            Player.Sensitivity = s["sensitivity"];
+            Player.UpsideDown = s.On("invert");
+            Player.FieldOfView = s["fov"];
+            Player.Motion = Gnomes.Shaking = s.On("motion");
+            motionBlur.active = s.On("blur");
+            bloom.intensity.value = 1.15f * s["bloom"];
+            colour.postExposure.value = 0.55f + (s["brightness"] - 1) * 2;
+            QualitySettings.vSyncCount = s.On("vsync") ? 1 : 0;
+            Application.targetFrameRate = s.On("vsync") || s["limit"] >= Settings.NoLimit ? -1 : (int)s["limit"];
+            int quality = (int)s["quality"];
+            var pipeline = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            pipeline.msaaSampleCount = 1 << quality;
+            pipeline.renderScale = quality == 0 ? 0.75f : 1;
+            pipeline.mainLightShadowmapResolution = quality == 0 ? 1024 : 2048;
         }
 
         void Click(string button, Action action) { Hud.OnClick(Hud.Get<Button>(button), action); }
@@ -312,6 +320,8 @@ namespace Snowstar
             Hud.Show("title", false);
             Hud.Show("hud", true);
             Hud.ClearMemos();
+            // A warning that was cleared with them has to come again.
+            saveFailed = false;
             Rig.Mode = CameraRig.Shot.Play;
             autosaveIn = AutosaveSeconds;
             screen = Screen_.Playing;
@@ -328,7 +338,11 @@ namespace Snowstar
             Rig.Mode = CameraRig.Shot.Title;
             screen = Screen_.Title;
             // After tampering, the title shows the last real save again.
-            if (SaveOff) { SaveOff = false; saves[slot] = null; files[slot].Load(out saves[slot]); Begin(saves[slot] ?? new GameState()); }
+            if (SaveOff)
+            {
+                Time.timeScale = 1; Autopilot = null; Rig.Free = null;
+                SaveOff = false; saves[slot] = null; files[slot].Load(out saves[slot]); Begin(saves[slot] ?? new GameState());
+            }
             Hud.Get<Button>("continue").SetEnabled(saves[slot] != null);
             Hud.Focus(saves[slot] != null ? "continue" : "new");
         }
@@ -364,10 +378,10 @@ namespace Snowstar
         {
             if (screen != Screen_.Playing) return;
             screen = Screen_.Pause;
-            Hud.Get<Label>("stats").text = Words.Stats(Game.S);
+            Save();
+            Hud.Get<Label>("stats").text = Words.Stats(Game.S) + (saveFailed ? "\n\nYour game could not be saved. If you quit now, you lose what came after the last save." : "");
             Hud.Show("pause", true);
             Hud.Focus("resume");
-            Save();
         }
 
         public void OpenSheet()
@@ -396,7 +410,7 @@ namespace Snowstar
         {
             settingsOpen = open;
             Hud.Show("settings", open);
-            if (open) Hud.Focus("settings-close");
+            if (open) Hud.Focus("tab-" + Settings.Page);
             else { PlayerPrefs.Save(); Hud.Focus(screen == Screen_.Title ? "title-settings" : "pause-settings"); }
         }
 
@@ -528,6 +542,11 @@ namespace Snowstar
                 for (int i = 0; i < 9; i++)
                     if (keys[Key.Digit1 + i].wasPressedThisFrame) Buy((Upgrade)i);
 
+            // The interface would grow under the hand that drags the slider, so its size waits for the button to be let go.
+            var size = new Vector2Int(Mathf.RoundToInt(1920 / Settings["size"]), Mathf.RoundToInt(1080 / Settings["size"]));
+            if (Panel.referenceResolution != size && (Mouse.current == null || !Mouse.current.leftButton.isPressed)) Panel.referenceResolution = size;
+            AudioListener.pause = !Application.isFocused && !Settings.On("background");
+
             bool playing = screen == Screen_.Playing;
             bool holdPointer = playing && Application.isFocused && !FreePointer && !ReleasePointer;
             UnityEngine.Cursor.lockState = holdPointer ? CursorLockMode.Locked : CursorLockMode.None;
@@ -590,6 +609,7 @@ namespace Snowstar
             Player.Tick(f);
             Rig.Tick(f);
             f.Eye = Rig.transform.position;
+            if (Player.Motion && f.Playing) Rig.Shake(Effects.Shake, f.Dt);
             World.Tick(f);
             Tree.Tick(f);
             Walls.Tick(f);
@@ -598,7 +618,7 @@ namespace Snowstar
             Gnomes.Tick(f);
             Hud.TickBubbles(Rig.Camera, f.Dt);
             if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene) return;
-            Hud.Refresh(Game);
+            Hud.Refresh(Game, screen == Screen_.Playing);
             float yaw = Player.Yaw * Mathf.Deg2Rad;
             Hud.Prompt(screen == Screen_.Playing, Game.Pushing, Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.S.HasBall, Game.CanMake(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.Making);
             Hud.Tag(Game, Rig.Camera, screen == Screen_.Playing);
@@ -625,7 +645,7 @@ namespace Snowstar
             if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) direction.x += 1;
             want.Move = direction;
             want.Fast = keys.leftShiftKey.isPressed;
-            if (keys.rKey.wasPressedThisFrame) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); }
+            if (Game.S.HasBall && keys.rKey.wasPressedThisFrame) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); Player.Face(0, Player.Pitch); }
             return want;
         }
 
@@ -647,7 +667,7 @@ namespace Snowstar
             Hud.Hint(hint);
 
             bulletinIn -= Time.deltaTime;
-            if (bulletinIn > 0 || !Hud.MemoIdle) return;
+            if (bulletinIn > 0 || !Hud.MemoIdle || !Settings.On("bulletins")) return;
             bulletinIn = UnityEngine.Random.Range(80f, 140f);
             Hud.Memo("Company bulletin", Words.Bulletins[UnityEngine.Random.Range(0, Words.Bulletins.Length)]);
         }

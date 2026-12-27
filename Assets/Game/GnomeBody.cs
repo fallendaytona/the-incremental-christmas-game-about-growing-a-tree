@@ -5,6 +5,91 @@ using UnityEngine;
 namespace Snowstar
 {
     /// <summary>
+    /// A stiff body made of a few points that falls, bounces, slides and comes to rest on the snow.
+    /// Works in small fixed steps, so a throw looks the same at any frame rate.
+    /// </summary>
+    public class Rigid
+    {
+        const float Step = 1 / 180f, Gravity = 11;
+
+        public Vector3 Centre, Speed, Spin;
+        public Quaternion Turn;
+        /// <summary>It has come to rest.</summary>
+        public bool Still { get; private set; }
+        /// <summary>Hit the ground: where, and how fast.</summary>
+        public Action<Vector3, float> Bumped;
+        /// <summary>Keeps the body out of everything that is not the ground.</summary>
+        public Action<Rigid> Collide;
+        public Func<Vector2, float> Ground;
+
+        readonly Vector3[] points;
+        readonly float spread, bounce, grip;
+        float owed, calm, age, quiet;
+
+        /// <summary>Points are relative to the centre of mass. Spread is how far the mass sits from it on average.</summary>
+        public Rigid(Vector3[] points, float spread, float bounce, float grip) { this.points = points; this.spread = spread; this.bounce = bounce; this.grip = grip; }
+
+        public void Throw(Vector3 at, Quaternion turn, Vector3 speed, Vector3 spin)
+        {
+            Centre = at; Turn = turn; Speed = speed; Spin = spin;
+            Still = false;
+            owed = calm = age = quiet = 0;
+        }
+
+        public void Tick(float dt)
+        {
+            for (owed += Mathf.Min(dt, 0.1f); owed > Step && !Still; owed -= Step) Move();
+        }
+
+        void Move()
+        {
+            age += Step;
+            quiet -= Step;
+            Speed += Vector3.down * Gravity * Step;
+            Centre += Speed * Step;
+            float turn = Spin.magnitude;
+            if (turn > 1e-4f) Turn = (Quaternion.AngleAxis(turn * Step * Mathf.Rad2Deg, Spin / turn) * Turn).normalized;
+            if (Collide != null) Collide(this);
+
+            float inertia = 1 / (spread * spread), deepest = 0, hardest = 0;
+            Vector3 mark = Centre;
+            bool touching = false;
+            foreach (Vector3 point in points)
+            {
+                Vector3 arm = Turn * point, p = Centre + arm;
+                float depth = (Ground != null ? Ground(new Vector2(p.x, p.z)) : 0) - p.y;
+                if (depth < 0) continue;
+                touching = true;
+                deepest = Mathf.Max(deepest, depth);
+                Vector3 v = Speed + Vector3.Cross(Spin, arm);
+                if (v.y >= 0) continue;
+                if (-v.y > hardest) { hardest = -v.y; mark = p; }
+                float push = -v.y * (1 + (v.y < -1 ? bounce : 0)) / (1 + Vector3.Cross(arm, Vector3.up).sqrMagnitude * inertia);
+                Shove(Vector3.up * push, arm, inertia);
+                // Snow brakes what slides over it, but never turns it round.
+                var slide = new Vector3(v.x, 0, v.z);
+                float fast = slide.magnitude;
+                if (fast < 1e-3f) continue;
+                slide /= fast;
+                Shove(-slide * Mathf.Min(grip * push, fast / (1 + Vector3.Cross(arm, slide).sqrMagnitude * inertia)), arm, inertia);
+            }
+            Centre.y += deepest * 0.6f;
+            // The longer it takes, the deeper it sinks in: nothing rolls for ever.
+            Spin *= Mathf.Exp(-(touching ? 1.6f + age : 0.25f) * Step);
+            if (touching) Speed *= Mathf.Exp(-0.5f * age * Step);
+            if (hardest > 0.9f && quiet < 0 && Bumped != null) { quiet = 0.12f; Bumped(mark, hardest); }
+            calm = touching && Speed.sqrMagnitude < 0.12f && Spin.sqrMagnitude < 1.6f ? calm + Step : 0;
+            Still = calm > 0.12f || age > 6;
+        }
+
+        void Shove(Vector3 impulse, Vector3 arm, float inertia)
+        {
+            Speed += impulse;
+            Spin += Vector3.Cross(arm, impulse) * inertia;
+        }
+    }
+
+    /// <summary>
     /// One gnome: model, joints and motion. The owner fills in Target each frame; springs carry the body there.
     /// Feet stand still in the world and step when the body has moved on, so the walk never slides.
     /// </summary>
@@ -37,6 +122,9 @@ namespace Snowstar
             public float Size, Girth, Stride, Pace, Nerve;
             public int Coat, Vest, Hat, Beard, BeardShape, Boots, Skin, Extra;
         }
+
+        /// <summary>How a thrown gnome came to rest.</summary>
+        public enum Landing { Feet, Back, Front }
 
         public enum HatState { On, Thrown, Lost, Returning }
 
@@ -81,7 +169,7 @@ namespace Snowstar
             public void Kick(Vector3 v) { tip.Velocity += v; }
         }
 
-        const float HipHeight = 0.235f, UpperArm = 0.165f, ForeArm = 0.175f, Gravity = 11;
+        const float HipHeight = 0.235f, UpperArm = 0.165f, ForeArm = 0.175f, Gravity = 11, Middle = 0.42f;
         static readonly Vector3 HatSeat = new Vector3(0, 0.185f, -0.012f);
 
         /// <summary>Height of the ground at a point.</summary>
@@ -90,6 +178,8 @@ namespace Snowstar
         public Action<Vector3, float> Stepped;
         /// <summary>Both feet are back on the ground after a jump, with this speed.</summary>
         public Action<float> Landed;
+        /// <summary>A thrown body hit the ground: where, and how fast.</summary>
+        public Action<Vector3, float> Bumped;
 
         public Pose Target;
         public Vector2 At, Velocity;
@@ -100,6 +190,9 @@ namespace Snowstar
         public bool Grounded { get; private set; }
         /// <summary>No ground below: the gnome falls through the snow.</summary>
         public bool Sinks;
+        /// <summary>Thrown and not yet put back on its feet: the solver moves the whole body.</summary>
+        public bool Thrown { get; private set; }
+        public readonly Rigid Flight;
         public HatState Hat { get; private set; }
         public readonly Traits Look;
         public readonly Transform Root;
@@ -111,7 +204,7 @@ namespace Snowstar
         /// <summary>Where the eyes want to look; the head follows with the pose.</summary>
         public Vector2 Gaze;
 
-        readonly Transform fold, trunk, barrel, head, beard, hat, broom;
+        readonly Transform fold, trunk, barrel, head, beard, hat, broom, mouth;
         readonly Transform[] upper = new Transform[2], fore = new Transform[2], eyes = new Transform[2], lids = new Transform[2], brows = new Transform[2], items = new Transform[2];
         readonly MeshFilter[] itemMesh = new MeshFilter[2];
         readonly Spring[] itemSize = new Spring[2];
@@ -123,12 +216,16 @@ namespace Snowstar
 
         Spring3 hip, lean, headTurn, left, right, scale;
         Spring lie, lid, brow, browTilt, broomSize, eyeX, eyeY;
-        float blinkIn, blink = 1, breath, hatLift, hatSpeed, hatSpin, hatTurn, hatBack;
+        float blinkIn, blink = 1, breath, talk, open, hatLift, hatSpeed, hatSpin, hatTurn, hatBack;
         bool wasLoose;
         bool broomWanted, near = true;
         Vector3 hatVelocity, hatFrom;
         Quaternion hatFromTurn;
         readonly float phase;
+        // Where the thrown body lay compared to the pose that takes over, which fades out.
+        Vector3 leftOver;
+        Quaternion leftTurn = Quaternion.identity;
+        float leftShare;
         Vector3 handLeft, handRight;
 
         // ---- Model ----
@@ -165,6 +262,8 @@ namespace Snowstar
             dangles.Add(new Dangle { Bone = beard, Parent = head, Rest = new Vector3(0, -1, 0.42f).normalized, Length = 0.13f, Hertz = 3.4f, Damping = 0.32f, Sag = 0.4f });
             dangles.Add(new Dangle { Bone = beardTip, Parent = beard, Rest = Vector3.up, Length = 0.14f, Hertz = 2.5f, Damping = 0.24f, Sag = 0.45f });
 
+            mouth = Part("Mouth", GnomeParts.Mouth(), beard, new Vector3(0, 0.045f, 0.05f), true);
+
             Transform badge = Part("Badge", GnomeParts.Badge(look.Extra == 4), trunk, look.Extra == 4 ? new Vector3(0, 0.27f, 0.14f) : new Vector3(0.075f, 0.17f, 0.182f), true);
             dangles.Add(new Dangle { Bone = badge, Parent = trunk, Rest = new Vector3(0, -1, 0.12f).normalized, Length = 0.1f, Hertz = 2.8f, Damping = 0.14f, Sag = 0.8f });
 
@@ -179,6 +278,15 @@ namespace Snowstar
 
             if (look.Extra == 1) Part("Glasses", GnomeParts.Glasses(), head, default, true);
             if (look.Extra == 2) Part("Headset", GnomeParts.Headset(), head, default, true);
+            float s = look.Size, g = look.Girth;
+            var hull = new[]
+            {
+                new Vector3(0, 0.37f, 0), new Vector3(-0.13f, 0.24f, 0), new Vector3(0.13f, 0.24f, 0), new Vector3(0, 0.23f, 0.17f), new Vector3(0, 0.24f, -0.13f),
+                new Vector3(0, -0.06f, 0.2f * g), new Vector3(0, -0.06f, -0.2f * g), new Vector3(-0.24f * g, -0.04f, 0), new Vector3(0.24f * g, -0.04f, 0),
+                new Vector3(-0.1f, -Middle, 0.07f), new Vector3(0.1f, -Middle, 0.07f), new Vector3(-0.1f, -Middle, -0.09f), new Vector3(0.1f, -Middle, -0.09f)
+            };
+            for (int i = 0; i < hull.Length; i++) hull[i] *= s;
+            Flight = new Rigid(hull, 0.25f * s, 0.42f, 0.55f) { Bumped = Bump };
             Snap(Vector2.zero, 0);
         }
 
@@ -206,7 +314,8 @@ namespace Snowstar
         public void Snap(Vector2 at, float yaw)
         {
             At = at; Yaw = yaw; Velocity = Vector2.zero;
-            Air = AirSpeed = 0; Grounded = true; Sinks = false;
+            Air = AirSpeed = 0; Grounded = true; Sinks = Thrown = false;
+            leftShare = talk = open = 0;
             Target = Rest(0);
             hip = lean = headTurn = scale = default;
             scale.Value = Vector3.one;
@@ -217,6 +326,8 @@ namespace Snowstar
             Hold(null, null); SetBroom(false);
             for (int k = 0; k < 2; k++) { itemSize[k] = default; items[k].gameObject.SetActive(false); }
             broomSize = default; broom.gameObject.SetActive(false);
+            Root.SetPositionAndRotation(new Vector3(at.x, Ground != null ? Ground(at) : 0, at.y), Facing);
+            fold.localPosition = Vector3.zero; fold.localRotation = Quaternion.identity; fold.localScale = Vector3.one;
             WearHat();
             foreach (Foot f in feet) { f.Swinging = false; f.World = Home(f); f.Yaw = yaw + f.Side * 12; f.Pitch = 0; }
         }
@@ -244,6 +355,57 @@ namespace Snowstar
             scale.Velocity += new Vector3(-1.1f, 2.6f, -1.1f) * Mathf.Min(1.5f, speed / 2.5f);
             foreach (Foot f in feet) f.Local = new Spring3 { Value = f.Boot.localPosition };
         }
+
+        /// <summary>Throws the whole gnome through the air.</summary>
+        public void Throw(Vector3 speed, Vector3 spin)
+        {
+            Flight.Throw(fold.position + fold.rotation * new Vector3(0, Middle * Look.Size, 0), fold.rotation, speed, spin);
+            Thrown = true;
+            Grounded = false;
+            Velocity = Vector2.zero;
+            Air = AirSpeed = 0;
+            leftShare = 0;
+            lie = default;
+            foreach (Foot f in feet) f.Local = new Spring3 { Value = f.Boot.localPosition };
+        }
+
+        /// <summary>Hands a thrown body back to the poses. Tells which side is up; the lying pose fits what was seen last.</summary>
+        public Landing Settle()
+        {
+            Vector3 up = Flight.Turn * Vector3.up, ahead = Flight.Turn * Vector3.forward;
+            Landing how = up.y > 0.7f ? Landing.Feet : ahead.y < 0 ? Landing.Front : Landing.Back;
+            float side = how == Landing.Front ? 1 : -1, tilt = how == Landing.Feet ? 0 : 90 * side;
+            Vector3 way = how == Landing.Feet ? ahead : up * side;
+            Yaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg;
+            At = new Vector2(Flight.Centre.x, Flight.Centre.z);
+            if (how != Landing.Feet) At -= Heading * (side * Middle * Look.Size);
+            Thrown = false;
+            Grounded = wasLoose = true;
+            lie = new Spring { Value = tilt };
+            Target.Lie = tilt;
+            Vector3 foot = Facing * new Vector3(0, Mathf.Abs(Mathf.Sin(tilt * Mathf.Deg2Rad)) * 0.19f, 0) * Look.Size, seen = Flight.Centre - Flight.Turn * new Vector3(0, Middle * Look.Size, 0);
+            leftTurn = Flight.Turn * Quaternion.Inverse(Facing * Quaternion.Euler(tilt, 0, 0));
+            leftOver = seen - new Vector3(At.x, Ground != null ? Ground(At) : 0, At.y) - leftTurn * foot;
+            leftShare = 1;
+            return how;
+        }
+
+        void Bump(Vector3 at, float speed)
+        {
+            // Squashed along the side that hit.
+            Vector3 n = Quaternion.Inverse(Flight.Turn) * Vector3.up;
+            n = new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z));
+            float hard = Mathf.Min(1.5f, speed / 3);
+            scale.Velocity += (Vector3.one * 1.5f - n * 4.6f) * hard;
+            Vector3 jolt = Quaternion.Inverse(Flight.Turn) * Vector3.down * (speed * 0.35f);
+            left.Velocity += jolt; right.Velocity += jolt;
+            foreach (Foot f in feet) f.Local.Velocity += jolt * 0.5f;
+            headTurn.Velocity += new Vector3(jolt.z * 260, 0, -jolt.x * 260);
+            if (Bumped != null) Bumped(at, speed);
+        }
+
+        /// <summary>Mouth, beard and head move as if speaking.</summary>
+        public void Talk(float seconds) { talk = seconds; }
 
         /// <summary>A shove that the springs swallow again.</summary>
         public void Kick(Vector3 trunkTurn, Vector3 headShove, float squash)
@@ -284,7 +446,7 @@ namespace Snowstar
             hatBack = 0; hatFrom = hat.position; hatFromTurn = hat.rotation;
         }
 
-        void WearHat()
+        public void WearHat()
         {
             Hat = HatState.On;
             hat.SetParent(head, false);
@@ -322,8 +484,19 @@ namespace Snowstar
                 Air += AirSpeed * dt;
                 if (Air <= 0 && AirSpeed < 0 && !Sinks) Land();
             }
+            if (Thrown)
+            {
+                Flight.Tick(dt);
+                At = new Vector2(Flight.Centre.x, Flight.Centre.z);
+            }
             float floor = Ground != null ? Ground(At) : 0;
-            Root.SetPositionAndRotation(new Vector3(At.x, floor + Air, At.y), Facing);
+            if (Thrown) Root.SetPositionAndRotation(Flight.Centre - Flight.Turn * new Vector3(0, Middle * Look.Size, 0), Flight.Turn);
+            else
+            {
+                leftShare = Mathf.Max(0, leftShare - dt / 0.35f);
+                float share = Kit.Smooth(leftShare);
+                Root.SetPositionAndRotation(new Vector3(At.x, floor + Air, At.y) + leftOver * share, Quaternion.Slerp(Quaternion.identity, leftTurn, share) * Facing);
+            }
 
             float s = Target.Stiff;
             Vector3 size = scale.To(Target.Scale, 3.4f * s, 0.34f, dt);
@@ -365,7 +538,7 @@ namespace Snowstar
                 hatTop.Tick(k, dt, null, 0);
                 hatTip.Tick(k, dt, null, 0);
             }
-            if (near) Face(dt, n);
+            if (near) { Speech(dt); Face(dt, n); }
         }
 
         public Vector2 Heading { get { return new Vector2(Mathf.Sin(Yaw * Mathf.Deg2Rad), Mathf.Cos(Yaw * Mathf.Deg2Rad)); } }
@@ -476,7 +649,6 @@ namespace Snowstar
                 SetLeg(f);
             }
         }
-
 
         /// <summary>x: over which leg the weight is, y: height of the hips, z: how far the right foot is ahead of the left.</summary>
         Vector3 Gait()
@@ -589,6 +761,19 @@ namespace Snowstar
             hatTip.Kick(Vector3.down * 2.5f);
         }
 
+        void Speech(float dt)
+        {
+            talk -= dt;
+            // Syllables of different lengths, now and then a pause.
+            float wide = talk > 0 ? Mathf.Clamp01(Mathf.Abs(Mathf.Sin(talk * 15 + phase)) * 1.3f - 0.25f * (1 + Mathf.Sin(talk * 6.3f))) : 0;
+            open = Mathf.Lerp(open, wide, Kit.Damp(28, dt));
+            bool shown = open > 0.06f;
+            if (mouth.gameObject.activeSelf != shown) mouth.gameObject.SetActive(shown);
+            mouth.localScale = new Vector3(1.1f - open * 0.25f, open, 1);
+            beard.localPosition = new Vector3(0, 0.05f - open * 0.022f, 0.095f);
+            if (talk > 0) { dangles[1].Kick(Vector3.down * ((wide - open) * dt * 60)); headTurn.Velocity.x -= (wide - open) * dt * 1500; }
+        }
+
         void Face(float dt, Vector3 turned)
         {
             blinkIn -= dt;
@@ -631,7 +816,7 @@ namespace Snowstar
         /// <summary>Makes the things that gnomes only pick up later.</summary>
         public static void Warm()
         {
-            Snowball(); Clipboard(); Pencil(); Ladder(); Pointer(); Mug(); Bubble(); Easel(); Supplies(); Puddle();
+            Snowball(); Torch(); Parachute(); Clipboard(); Pencil(); Ladder(); Pointer(); Mug(); Bubble(); Easel(); Supplies(); Puddle();
             for (int i = 0; i < 3; i++) Gift(i);
             for (int i = 0; i < 2; i++) Sheet(i);
             for (int i = 0; i < 5; i++) CratePanel(i);
@@ -730,7 +915,7 @@ namespace Snowstar
                 Paint white = Paint.Plain(0xF7F3EA, 0.8f);
                 white.Glow = 0.1f;
                 m.Ball(Vector3.zero, 0.041f, white, 3).Ball(V(0, 0, 0.0255f), V(0.022f, 0.0245f, 0.018f), Paint.Plain(0x17130F, 0.9f), 2);
-                m.Ball(V(0.008f, 0.01f, 0.0405f), 0.0055f, Paint.Light(0xFFFFFF, 1), 1);
+                m.Ball(V(0.008f, 0.01f, 0.037f), 0.0055f, Paint.Light(0xFFFFFF, 1), 1);
             });
         }
 
@@ -743,6 +928,12 @@ namespace Snowstar
         {
             float s = side * 2 - 1;
             return Once(9, beard * 2 + side, "Gnome brow", m => m.Tube(new[] { V(-s * 0.032f, -0.004f, 0), V(0, 0.007f, 0.008f), V(s * 0.04f, -0.008f, -0.006f) }, 0.014f, 0.008f, Hair(beard), 8, 4));
+        }
+
+        /// <summary>Lies on the beard, whose bone points down. Closed when its height is 0.</summary>
+        public static Mesh Mouth()
+        {
+            return Once(35, 0, "Mouth", m => m.Ball(Vector3.zero, V(0.042f, 0.034f, 0.026f), Paint.Plain(0x3A0F12, 0.6f), 3).Ball(V(0, 0.014f, 0.012f), V(0.026f, 0.014f, 0.016f), Paint.Plain(0xD0525A, 0.7f), 2));
         }
 
         /// <summary>Moustache and upper beard. The bone runs along +Y, away from the chin.</summary>
@@ -937,6 +1128,44 @@ namespace Snowstar
         public static Mesh Pointer()
         {
             return Once(24, 0, "Pointer", m => m.Cylinder(V(0, -0.05f, 0), 0.012f, 0.005f, 0.52f, Paint.Plain(0xD8C39A), 8).Ball(V(0, 0.475f, 0), 0.016f, Paint.Plain(0xC8262F, 0.7f), 2));
+        }
+
+        /// <summary>A stick with a burning rag.</summary>
+        public static Mesh Torch()
+        {
+            return Once(36, 0, "Torch", m =>
+            {
+                m.Cylinder(V(0, -0.1f, 0), 0.014f, 0.018f, 0.36f, Paint.Plain(0x7A5230), 8);
+                m.Ball(V(0, 0.27f, 0), V(0.035f, 0.045f, 0.035f), Paint.Wool(0x3A2A22), 2, 0.1f, 5);
+                m.Ball(V(0, 0.31f, 0), V(0.026f, 0.05f, 0.026f), Paint.Light(0xFF9A3C, 5), 2, 0.12f, 4);
+            });
+        }
+
+        /// <summary>The company's cheapest parachute: radius 1.6 m, strings meet at the origin.</summary>
+        public static Mesh Parachute()
+        {
+            return Once(37, 0, "Parachute", m =>
+            {
+                Paint red = Cloth(0xC8262F), white = Cloth(0xF1ECE2);
+                const int gores = 12;
+                for (int i = 0; i < gores; i++)
+                    for (int k = 0; k < 6; k++)
+                    {
+                        Vector3 a = Dome(i, k), b = Dome(i, k + 1), c = Dome(i + 1, k + 1), d = Dome(i + 1, k);
+                        Paint p = i % 2 == 0 ? red : white;
+                        m.Quad(a, b, c, d, p);
+                        m.Quad(d, c, b, a, p);
+                    }
+                for (int i = 0; i < gores; i += 2) m.Tube(new[] { Vector3.zero, Dome(i, 0) }, 0.012f, 0.012f, Paint.Plain(0xD8C39A), 5, 1);
+                // One patch, sewn on with love.
+                m.Box(Dome(1, 3) * 1.01f, V(0.34f, 0.3f, 0.03f), Paint.Plaid(0x2F7A4A), 0.01f, Quaternion.LookRotation(Dome(1, 3) - V(0, 1.4f, 0)));
+
+                Vector3 Dome(int i, int k)
+                {
+                    float a = i * Mathf.PI * 2 / gores, up = k / 6f * Mathf.PI * 0.5f;
+                    return V(Mathf.Sin(a) * Mathf.Cos(up) * 1.6f, 2.1f + Mathf.Sin(up) * 1.05f - (k == 0 && i % 2 == 0 ? 0.1f : 0), Mathf.Cos(a) * Mathf.Cos(up) * 1.6f);
+                }
+            });
         }
 
         /// <summary>Gift box standing on its foot. The first is the largest.</summary>

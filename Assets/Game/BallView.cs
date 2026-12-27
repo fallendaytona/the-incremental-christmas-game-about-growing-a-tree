@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Snowstar.Core;
 
@@ -7,7 +8,6 @@ namespace Snowstar
     public class BallView : MonoBehaviour
     {
         const int MaxStuck = 36;
-        const float BurstSeconds = 0.5f, FreshAfter = 0.65f;
         /// <summary>Things look a little smaller once they are packed in snow.</summary>
         public const float StuckScale = 0.85f;
 
@@ -19,24 +19,34 @@ namespace Snowstar
             public Quaternion Turn;
             /// <summary>Metres, how tall it is, and how far its foot is from the middle of the ball.</summary>
             public float Size, Tall, Foot;
+            /// <summary>How much deeper it sits right now, so that it does not stand in the driver's view.</summary>
+            public float Duck;
             public bool Used, Pressed;
             public Spring Pop, Sink;
         }
 
+        /// <summary>A lump of snow that is swept up from the ground into the new ball.</summary>
+        struct Clod { public Vector3 From; public float Age, Time, Size, Bend; }
+
+        /// <summary>The sold ball has hit the basin: where, and how big it was.</summary>
+        public event System.Action<Vector3, float> Splashed;
+
         Game game;
         // Body squashes, level undoes its turn, roller rolls.
         Transform body, level, roller, skin;
-        Transform ghost, ghostSkin;
         Material snow;
         Track track;
         readonly Stuck[] stuck = new Stuck[MaxStuck];
         int next;
-        float diameter, ghostSize, ghostAge = -1, freshIn, charge, spray, drip, wet, tremble;
-        bool resized;
+        float diameter, charge, spray, drip, wet, tremble, making, pat, sale = -1, saleTime;
+        bool had;
         Spring tall, along, pop, tilt;
-        Vector3 last, ghostAt, ghostWay;
+        Vector3 last, saleFrom, saleTo;
+        readonly List<Clod> clods = new List<Clod>();
         float yaw;
 
+        /// <summary>There is a ball to fly to, also while it is being sold.</summary>
+        public bool Here { get { return had || sale >= 0; } }
         public Vector3 Centre { get { return transform.position; } }
         /// <summary>Shown size; it follows the rules' size with a short delay.</summary>
         public float Diameter { get { return diameter; } }
@@ -56,9 +66,6 @@ namespace Snowstar
                 t.gameObject.SetActive(false);
                 stuck[i] = new Stuck { Thing = t, Shape = t.GetComponent<MeshFilter>() };
             }
-            ghost = Kit.Group("Bursting ball", transform.parent);
-            ghostSkin = Kit.Make("Snow", lumps, ghost);
-            ghost.gameObject.SetActive(false);
             track = new Track(transform.parent);
         }
 
@@ -107,11 +114,11 @@ namespace Snowstar
             last = transform.position;
             tall = along = tilt = new Spring();
             pop = new Spring { Value = 1 };
-            freshIn = 0;
-            resized = false;
-            ghostAge = -1;
-            ghost.gameObject.SetActive(false);
-            charge = wet = 0;
+            had = s.HasBall;
+            sale = -1;
+            clods.Clear();
+            charge = wet = making = 0;
+            body.gameObject.SetActive(had);
             track.Clear();
             Place(Vector3.zero);
         }
@@ -146,12 +153,13 @@ namespace Snowstar
         public void Stick(Mesh mesh, float metres, Vector3 way, Quaternion turn)
         {
             Swallow(metres, way);
-            if (freshIn > 0 || metres < diameter * 0.03f) return;
+            if (!had || metres < diameter * 0.03f) return;
             Stuck s = stuck[next];
             next = (next + 1) % MaxStuck;
             Quaternion back = Quaternion.Inverse(roller.localRotation);
             s.Used = true;
             s.Pressed = false;
+            s.Duck = 0;
             s.Size = metres * StuckScale;
             s.Tall = mesh.bounds.max.y * s.Size;
             s.Foot = Mathf.Max(0, diameter * 0.5f - s.Tall * 0.3f);
@@ -169,26 +177,163 @@ namespace Snowstar
             float high = s.Pop.To(1, 5, 0.35f, dt), sink = s.Sink.To(s.Pressed ? 1 : 0, 4, 0.6f, dt);
             // Rolling over it crushes it until it hardly sticks out.
             float most = diameter * 0.5f * 1.1f + 0.03f, foot = Mathf.Lerp(s.Foot, Mathf.Min(s.Foot, most - s.Tall * 0.8f), sink);
+            // The machine's cab looks over the top of the ball: up there nothing may rise above the snow, on the sides it may.
+            float up = (roller.localRotation * s.Way).y, duck = 0;
+            if (up > 0.1f)
+            {
+                float free = (diameter * 0.5f - s.Size * (0.4f * Mathf.Sqrt(1 - Mathf.Min(1, up * up)) + 0.2f * up)) / up - s.Tall * high;
+                duck = Mathf.Clamp(foot - free, 0, foot) * Mathf.InverseLerp(1.4f, 2.2f, diameter);
+            }
+            s.Duck = Mathf.Lerp(s.Duck, duck, Kit.Damp(duck > s.Duck ? 14 : 4, dt));
+            foot -= s.Duck;
             s.Thing.localPosition = s.Way * foot;
             s.Thing.localRotation = s.Turn;
             float wide = s.Size * (1 + (1 - high) * 0.5f) * (1 - 0.12f * sink);
             s.Thing.localScale = new Vector3(wide, s.Size * high * (1 - 0.2f * sink), wide);
         }
 
-        /// <summary>The snow goes into the basin; a small new ball pops up a moment later.</summary>
-        public void Burst()
+        // ---- The sale ----
+
+        /// <summary>Sold: a small ball leaps over the rim, a big one slumps over it. Splashed follows when it bursts.</summary>
+        public void Sell()
         {
-            ghostSize = diameter;
-            ghostAge = 0;
-            ghostAt = transform.position;
-            ghostWay = new Vector3(-ghostAt.x, 0, -ghostAt.z).normalized;
-            ghost.gameObject.SetActive(true);
+            had = false;
+            sale = 0;
+            saleTime = 0.5f + 0.014f * diameter;
+            saleFrom = transform.position;
+            Vector3 outward = new Vector3(saleFrom.x, 0, saleFrom.z).normalized;
+            saleTo = outward * Mathf.Max(1.4f, diameter * 0.32f) + Vector3.up * Mathf.Max(0.12f + diameter * 0.4f, diameter * 0.3f);
+            yaw = Mathf.Atan2(outward.x, outward.z) * Mathf.Rad2Deg;
+            Sound.PlayAt("Spring", saleFrom, 0.5f, Mathf.Clamp(1.4f - diameter * 0.05f, 0.5f, 1.4f), 3 + diameter);
+        }
+
+        void TickSale(float dt)
+        {
+            sale += dt;
+            float u = sale / saleTime;
+            if (u >= 1) { Burst(); return; }
+            // Crouches, stretches into the leap and flattens where it lands.
+            float jump = Kit.Part(u, 0.28f, 1), heavy = Mathf.InverseLerp(1.5f, 12, diameter), crouch = Mathf.Sin(Kit.Part(u, 0, 0.34f) * Mathf.PI), leap = 4 * jump * (1 - jump);
+            transform.position = Vector3.Lerp(saleFrom, saleTo, Kit.Smooth(jump)) + Vector3.up * leap * Mathf.Lerp(0.9f + diameter * 0.55f, diameter * 0.06f, heavy);
+            tall.Value = -0.24f * crouch + 0.2f * leap * (1 - heavy);
+            along.Value = 0;
+            Place(Vector3.zero);
+            float sag = heavy * Kit.In(jump);
+            body.localScale = Vector3.Scale(body.localScale, new Vector3(1 + 0.4f * sag, 1 - 0.55f * sag, 1 + 0.4f * sag));
+            body.localPosition += Vector3.down * diameter * 0.27f * sag;
+            roller.localRotation = Quaternion.AngleAxis(-260 / (1 + diameter * 0.3f) * dt, Quaternion.Euler(0, yaw, 0) * Vector3.right) * roller.localRotation;
+        }
+
+        /// <summary>What stuck in the ball is flung out: some of it stays in the basin, the rest flies off.</summary>
+        void Burst()
+        {
+            sale = -1;
+            int thrown = 0;
+            foreach (Stuck s in stuck)
+            {
+                if (!s.Used) continue;
+                Vector3 at = s.Thing.position, way = (at - transform.position).normalized;
+                way.y = Mathf.Abs(way.y) * 0.6f + 0.5f;
+                bool stays = thrown++ % 3 == 0;
+                float push = stays ? 0.8f : 2.5f + Mathf.Sqrt(diameter) * 2;
+                Effects.Fling(s.Shape.sharedMesh, at, s.Thing.rotation, way * push * Random.Range(0.8f, 1.3f) + Vector3.up * (2.5f + Mathf.Sqrt(diameter) * 1.3f), Random.onUnitSphere * Random.Range(3f, 9f) / (1 + s.Size * 0.3f), s.Size, Random.Range(4f, 6f));
+            }
             Clear();
-            freshIn = FreshAfter;
-            resized = true;
-            pop = new Spring();
-            skin.gameObject.SetActive(false);
+            body.gameObject.SetActive(false);
+            Splashed(transform.position, diameter);
+        }
+
+        // ---- A new ball ----
+
+        /// <summary>Snow is swept together from all around while the player pats it into shape. Letting go early lets it crumble.</summary>
+        void Make(Frame f)
+        {
+            float dt = f.Dt, final = game == null ? 0.5f : game.StartDiameter;
+            if (f.Making <= 0)
+            {
+                if (making <= 0) return;
+                if (making > 0.05f)
+                {
+                    Vector3 at = transform.position;
+                    Effects.Scatter(Bit.Snow, 5 + Mathf.RoundToInt(making * 12), at, diameter * 0.35f, Vector3.up * 0.8f, 0.9f, 0.05f + diameter * 0.16f, 1.8f);
+                    Effects.Snow.Burst(9, at, diameter * 0.4f, Vector3.up * 0.3f, 0.7f, 0.12f + diameter * 0.35f, 0.9f, Effects.Powder(0.6f));
+                    Sound.PlayAt("Step", at, 0.6f, 0.8f, 2);
+                }
+                making = 0;
+                body.gameObject.SetActive(false);
+                return;
+            }
+            if (sale >= 0) Burst();
+            if (making <= 0)
+            {
+                body.gameObject.SetActive(true);
+                roller.localRotation = Random.rotationUniform;
+                tall = along = tilt = new Spring();
+                pop = new Spring { Value = 1 };
+                pat = 0;
+                spray = 0;
+            }
+            making = f.Making;
+            // From a handful to the full size: the volume grows evenly.
+            diameter = Mathf.Lerp(0.16f, final, Mathf.Pow(making, 0.6f));
+            transform.position = last = new Vector3(f.MakingAt.x, diameter * 0.5f, f.MakingAt.y);
+            pat -= dt;
+            if (pat < 0)
+            {
+                pat = 0.17f;
+                yaw = Random.Range(0, 360f);
+                tall.Velocity -= 2.6f;
+                along.Velocity += Random.Range(-2f, 2f);
+                roller.localRotation = Quaternion.AngleAxis(Random.Range(25f, 60f), Random.onUnitSphere) * roller.localRotation;
+                Effects.Snow.Burst(3, transform.position, diameter * 0.5f, Vector3.up * 0.5f, 0.6f, 0.1f + diameter * 0.3f, 0.6f, Effects.Powder(0.5f));
+                Sound.PlayAt("Step", transform.position, 0.45f, 1 + 0.35f * making, 2);
+            }
+            tall.To(0, 6, 0.2f, dt);
+            along.To(0, 6, 0.2f, dt);
+            Place(Vector3.zero);
+            spray += dt * 38;
+            while (spray > 1)
+            {
+                spray--;
+                Vector3 way = Quaternion.Euler(0, Random.Range(0, 360f), 0) * Vector3.forward;
+                clods.Add(new Clod { From = new Vector3(f.MakingAt.x, 0.02f, f.MakingAt.y) + way * final * Random.Range(1.6f, 3.4f), Time = Random.Range(0.3f, 0.5f), Size = final * Random.Range(0.07f, 0.2f), Bend = Random.Range(-0.5f, 0.5f) });
+            }
+        }
+
+        void TickClods(float dt)
+        {
+            for (int i = clods.Count - 1; i >= 0; i--)
+            {
+                Clod c = clods[i];
+                c.Age += dt;
+                float u = c.Age / c.Time;
+                if (u >= 1 || making <= 0 && !had) { clods.RemoveAt(i); continue; }
+                // Slides over the ground in a curve and hops up at the end.
+                Vector3 to = transform.position, way = to - c.From;
+                Vector3 at = Vector3.Lerp(c.From, to, u * u) + Vector3.Cross(Vector3.up, way) * (c.Bend * u * (1 - u));
+                at.y = Mathf.Lerp(c.Size * 0.3f, to.y, Kit.In(u));
+                Effects.Show(Bit.Snow, at, Quaternion.Euler(c.Age * 500, c.Bend * 700, 0), c.Size * Kit.Smooth(u * 5));
+                if (Random.value < dt * 24) Effects.Snow.Spawn(at, way.normalized * 0.4f + Vector3.up * 0.15f, c.Size * 2.2f, 0.5f, Effects.Powder(0.45f));
+                clods[i] = c;
+            }
+        }
+
+        /// <summary>One last squeeze and the ball is done.</summary>
+        void Finish(Frame f)
+        {
+            had = true;
+            making = 0;
+            sale = -1;
+            diameter = f.Diameter;
+            transform.position = last = f.BallCentre;
+            body.gameObject.SetActive(true);
+            track.Clear();
+            wet = charge = 0;
             tall = along = tilt = new Spring();
+            pop = new Spring { Value = 0.72f, Velocity = 9 };
+            Effects.Snow.Burst(12, last, diameter * 0.4f, Vector3.up * 0.5f, 1 + diameter * 0.4f, 0.12f + diameter * 0.3f, 0.7f, Effects.Powder(0.7f));
+            Effects.Scatter(Bit.Snow, 7, last, diameter * 0.4f, Vector3.up * 1.6f, 1.4f, 0.03f + diameter * 0.07f, 1.4f);
+            Sound.PlayAt("Pop", last, 0.8f, 1.1f, 3);
         }
 
         void Place(Vector3 shake)
@@ -206,24 +351,24 @@ namespace Snowstar
         public void Tick(Frame f)
         {
             float dt = f.Dt;
-            body.gameObject.SetActive(f.HasBall);
-            if (resized) { diameter = f.Diameter; resized = false; }
+            if (!f.HasBall)
+            {
+                if (dt > 0)
+                {
+                    Make(f);
+                    if (sale >= 0) TickSale(dt);
+                    TickClods(dt);
+                }
+                track.Tick(dt);
+                return;
+            }
+            if (!had) Finish(f);
+            TickClods(dt);
             diameter = Mathf.Lerp(diameter, f.Diameter, Kit.Damp(14, dt));
             transform.position = new Vector3(f.Ball.x, diameter * 0.5f, f.Ball.y);
             Vector3 moved = transform.position - last;
             moved.y = 0;
             last = transform.position;
-            TickGhost(dt);
-            if (freshIn > 0)
-            {
-                freshIn -= dt;
-                if (freshIn > 0) { track.Tick(dt); return; }
-                skin.gameObject.SetActive(true);
-                pop.Velocity = 9;
-                Effects.Snow.Burst(8, transform.position, diameter * 0.3f, Vector3.up, 0.8f + diameter * 0.4f, 0.1f + diameter * 0.25f, 0.7f, Effects.Powder(0.6f));
-                Effects.Scatter(Bit.Snow, 5, transform.position, diameter * 0.3f, Vector3.up * 2.2f, 1.2f, 0.03f + diameter * 0.05f, 0.9f);
-                Sound.PlayAt("Pop", transform.position, 0.7f, 1.2f, 3);
-            }
             if (moved.sqrMagnitude > diameter * diameter * 9 + 1) { track.Clear(); moved = Vector3.zero; }
 
             pop.To(1, 2.8f, 0.42f, dt);
@@ -290,8 +435,10 @@ namespace Snowstar
 
         void Melt(float dt)
         {
-            wet = Mathf.Lerp(wet, game != null && game.InHeat ? 1 : 0, Kit.Damp(2.5f, dt));
-            snow.SetColor("_Tint", Color.Lerp(Color.white, new Color(0.72f, 0.84f, 1), wet * 0.8f));
+            wet = Mathf.Lerp(wet, game != null && (game.InHeat || game.InWarmth) ? 1 : 0, Kit.Damp(2.5f, dt));
+            // Melting snow is glassy, and the fire glows through its edge.
+            snow.SetColor("_Tint", Color.Lerp(Color.white, new Color(1, 0.86f, 0.74f), wet * 0.8f));
+            snow.SetColor("_Rim", new Color(1, 0.32f, 0.07f) * (wet * (0.42f + 0.12f * Mathf.Sin(tremble * 0.25f))));
             if (wet < 0.05f) { drip = 0; return; }
             drip += dt * wet;
             while (drip > 0.045f)
@@ -301,25 +448,11 @@ namespace Snowstar
                 float r = diameter * 0.5f;
                 // Drops gather and fall from the lower half; steam rises from the top.
                 Vector3 low = new Vector3(way.x, -Mathf.Abs(way.y) * 0.5f, way.z).normalized, high = new Vector3(way.x, Mathf.Abs(way.y) + 0.3f, way.z).normalized;
-                Effects.Throw(Bit.Ice, transform.position + low * r, low * 0.3f, 0.018f + diameter * 0.012f, 0.7f);
-                if (Random.value < 0.5f) Effects.Mist.Spawn(transform.position + high * r * 0.95f, Vector3.up * (0.6f + r * 0.35f) + high * 0.3f, 0.15f + diameter * 0.45f, Random.Range(1f, 1.9f), Effects.Powder(0.17f * wet));
+                Effects.Throw(Bit.Ice, transform.position + low * r, low * 0.3f, 0.025f + diameter * 0.02f, 0.9f);
+                if (Random.value < 0.5f) Effects.Mist.Spawn(transform.position + high * r * 0.95f, Vector3.up * (0.6f + r * 0.35f) + high * 0.3f, 0.15f + diameter * 0.45f, Random.Range(1f, 1.9f), Effects.Powder(0.42f * wet));
             }
         }
 
-        /// <summary>The old ball: flattens against the basin, spills over the edge and is gone in the powder.</summary>
-        void TickGhost(float dt)
-        {
-            if (ghostAge < 0) return;
-            ghostAge += dt;
-            float u = ghostAge / BurstSeconds;
-            if (u >= 1) { ghostAge = -1; ghost.gameObject.SetActive(false); return; }
-            float hit = Kit.Out(u / 0.24f), spill = Kit.Smooth((u - 0.2f) / 0.8f);
-            float high = Mathf.Lerp(1 + 0.2f * hit, 0.05f, spill), deep = Mathf.Lerp(1 - 0.26f * hit, 0.9f, spill) * (1 - 0.5f * Kit.In(u)), wide = Mathf.Lerp(1 + 0.1f * hit, 1.25f, spill) * (1 - 0.5f * Kit.In(u));
-            Vector3 at = ghostAt + ghostWay * ghostSize * (0.05f * hit + 0.3f * spill);
-            at.y = ghostSize * 0.5f * high;
-            ghost.SetPositionAndRotation(at, Quaternion.LookRotation(ghostWay));
-            ghost.localScale = new Vector3(wide, high, deep) * ghostSize;
-        }
     }
 
     /// <summary>The groove a rolling ball presses into the snow: a packed bed between two raised edges. It sinks back into the ground instead of fading, so it is plain lit snow all the way.</summary>
@@ -338,7 +471,7 @@ namespace Snowstar
         readonly Vector3[] vertices = new Vector3[Sections * 11], normals = new Vector3[Sections * 11];
         int head, count;
         Vector3 way;
-        float gone, run;
+        float gone, run, wait;
 
         public Track(Transform parent)
         {
@@ -372,7 +505,7 @@ namespace Snowstar
             Kit.Make("Track", mesh, parent).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        public void Clear() { count = 0; gone = 0; }
+        public void Clear() { count = 0; gone = 0; wait = 1; }
 
         /// <summary>The edges swell and break off along the way.</summary>
         float Uneven(float side) { return 0.25f + 1.25f * Mathf.PerlinNoise(run, side) + Random.Range(-0.16f, 0.16f); }
@@ -402,6 +535,11 @@ namespace Snowstar
 
         public void Tick(float dt)
         {
+            // 60 times a second is enough for a groove, whatever the frame rate.
+            wait += dt;
+            if (wait < 1 / 61f) return;
+            dt = wait;
+            wait = 0;
             int n = Across.Length;
             for (int i = 0; i < Sections; i++)
             {

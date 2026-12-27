@@ -1,5 +1,5 @@
-﻿param([string]$log, [Parameter(ValueFromRemainingArguments=$true)][string[]]$rest)
-$proj = '<project folder>'
+param([string]$log, [Parameter(ValueFromRemainingArguments=$true)][string[]]$rest)
+$proj = (Resolve-Path "$PSScriptRoot\..\..").Path
 $a = @('-batchmode','-projectPath',"`"$proj`"",'-logFile',"`"$proj\Logs\$log.log`"") + $rest
 $p = Start-Process 'C:\Program Files\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe' -ArgumentList $a -Wait -PassThru -WindowStyle Hidden
 "exit $($p.ExitCode)"

@@ -491,8 +491,9 @@ namespace Snowstar
         {
             float dt = f.Dt;
             // Without a ball it stays where the last one was.
+            bool away = !f.HasBall && (stand - lastBall).magnitude > size + 20;
             if (!f.HasBall) f.Ball = lastBall;
-            if ((f.Ball - lastBall).magnitude > 4 + size) Fold();
+            if (away || (f.Ball - lastBall).magnitude > 4 + size) Fold();
             Vector2 moved = f.Ball - lastBall;
             lastBall = f.Ball;
             if (f.HasBall) size = Mathf.Lerp(size, ball.Diameter, Kit.Damp(ball.Diameter < size ? 3 : 14, dt));
@@ -856,7 +857,8 @@ namespace Snowstar
                 Vector3 from = beams[i].position, to = aim + turn * Vector3.right * (i == 0 ? -1 : 1) * (1.2f + r * 0.5f) - from;
                 beams[i].rotation = Quaternion.LookRotation(to);
                 Transform beam = beams[i].GetChild(0);
-                beam.gameObject.SetActive(on > 0.5f);
+                // Beside a giant ball the driver looks along the beams and would see their outlines as circles.
+                beam.gameObject.SetActive(on > 0.5f && r < 10);
                 beam.localScale = V(0.8f, 0.8f, 1) * to.magnitude * 0.9f;
             }
             // The light itself starts beyond the ball, which would otherwise catch all of it.

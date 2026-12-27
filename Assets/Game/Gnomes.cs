@@ -60,6 +60,7 @@ namespace Snowstar
         readonly List<Gnome> crew = new List<Gnome>();
         readonly float[] owed = new float[Most];
         int hired, frame;
+        bool rehearsing;
         readonly Queue<int> coming = new Queue<int>();
         float nextCrate, voices, congaAngle, congaAge, flip;
         int topSheet;
@@ -67,20 +68,44 @@ namespace Snowstar
         readonly List<Loose> loose = new List<Loose>();
         readonly List<Stand> stands = new List<Stand>();
         readonly List<int> solid = new List<int>(), yardProps = new List<int>();
-        readonly List<Brazier> fires = new List<Brazier>();
+        /// <summary>Numbers of the fires in the yard, those that stand still first. They move and go out, so nothing else is kept.</summary>
+        readonly List<int> fires = new List<int>();
+        /// <summary>Numbers of the props that were kicked or shoved hard enough to hurt.</summary>
+        readonly List<int> flying = new List<int>();
+        readonly Dictionary<string[], int> lastLine = new Dictionary<string[], int>();
+        GnomeArrival arrival;
+        float quiet, shouts, nextLine;
+        Vector2 playerWas;
+        public Vector2 PlayerSpeed { get; private set; }
         readonly Vector2[] puddles = new Vector2[3];
         Transform easel;
         readonly Transform[] sheets = new Transform[2], supplies = new Transform[2];
-        ParticleSystem snow, mist;
+        ParticleSystem snow, mist, sparks;
 
         // ---- Setting up ----
 
         /// <summary>The scene in which the first gnomes arrive. The app shows View while Arriving is true, and may end it early.</summary>
-        public bool Arriving { get; private set; }
-        public Pose View { get; private set; } = Pose.identity;
-        public float ViewFov { get; private set; } = 50;
-        public void StartArrival() { }
-        public void EndArrival() { }
+        public bool Arriving { get { return arrival.On; } }
+        public Pose View { get { return arrival.View; } }
+        public float ViewFov { get { return arrival.Fov; } }
+        /// <summary>Whether the camera of that scene may shake.</summary>
+        public bool Shaking = true;
+
+        public void StartArrival()
+        {
+            ClearYard();
+            hired = Wanted;
+            arrival.Start(crew.GetRange(0, Mathf.Min(hired, GnomeArrival.Cast)));
+        }
+
+        /// <summary>Also called when the player skips the scene: whoever was still acting is simply at work.</summary>
+        public void EndArrival()
+        {
+            // Cut short: the crate walls must not go on falling.
+            if (Arriving) ClearLoose();
+            arrival.Stop();
+            for (int i = 0; i < hired; i++) if (crew[i].Gone || crew[i].Acting) crew[i].StartWorking(Station(i), Random.Range(0, 360));
+        }
 
         /// <summary>A gnome says a line. The app shows it as a bubble above the head.</summary>
         public event Action<Transform, string> Spoke;
@@ -89,36 +114,91 @@ namespace Snowstar
         {
             snow = Kit.Particles("Gnome snow", transform, Kit.Soft, 700, 0.6f, 1.2f);
             mist = Kit.Particles("Gnome breath", transform, Kit.Soft, 120, 0, 1.5f);
+            sparks = Kit.Particles("Gnome sparks", transform, Kit.Glow, 120, 0.5f, 1);
             // Everything is made behind the title screen, so that hiring never makes the game stumble.
             GnomeParts.Warm();
             while (crew.Count < Most) Recruit();
+            arrival = new GnomeArrival(this, transform);
+        }
+
+        /// <summary>
+        /// Plays the arrival and some working hours at high speed, unseen and unheard, behind the title screen.
+        /// Whatever a gnome does for the first time costs a few milliseconds; that must not happen in the middle of play.
+        /// </summary>
+        void Rehearse()
+        {
+            rehearsing = true;
+            Now = Known(new Frame { Player = new Vector2(0, -9), Eye = new Vector3(0, 2, -9), Playing = true });
+            playerWas = Now.Player;
+            Frame f = Now;
+            f.Dt = 0.05f;
+            hired = Most;
+            arrival.Start(crew.GetRange(0, GnomeArrival.Cast));
+            for (int i = 0; i < 320 && Arriving; i++) Tick(f);
+            ClearYard();
+            // The last one comes by crate.
+            hired = Most - 1;
+            for (int i = 0; i < hired; i++) crew[i].StartWorking(Station(i), 0);
+            for (int i = 0; i < 260; i++)
+            {
+                if (i == 60) { crew[0].Struck(new Vector3(3, 3, 2)); crew[1].Cheer(crew[2]); crew[2].Cheer(crew[1]); crew[3].Tend(fires[0]); }
+                if (i == 200) StartConga(2);
+                if (i == 250) crew[5].Leave();
+                Tick(f);
+            }
+            rehearsing = false;
         }
 
         public void Bind(Game g)
         {
             game = g;
-            if (easel == null) Furnish();
-            foreach (Loose l in loose) End(l);
-            loose.Clear();
-            foreach (Crate c in crates) { c.Busy = false; c.Hire = null; c.Root.gameObject.SetActive(false); }
-            coming.Clear();
-            snow.Clear(); mist.Clear();
-            CongaLeft = Meeting = flip = nextCrate = 0;
-            foreach (Gnome n in crew) n.Hide();
+            if (easel == null) { Furnish(); Rehearse(); }
+            ClearYard();
             hired = Wanted;
-            Array.Clear(owed, 0, Most);
-            Now = new Frame { Ball = new Vector2(g.S.BallX, g.S.BallZ), Player = new Vector2(g.S.PlayerX, g.S.PlayerZ), Diameter = g.S.BallDiameter };
+            Now = Known(new Frame { Ball = new Vector2(g.S.BallX, g.S.BallZ), Player = new Vector2(g.S.PlayerX, g.S.PlayerZ), Diameter = g.S.BallDiameter, HasBall = g.S.HasBall });
+            playerWas = Now.Player;
+            PlayerSpeed = Vector2.zero;
             for (int i = 0; i < hired; i++) crew[i].StartWorking(Station(i), Random.Range(0, 360));
             foreach (Stand s in stands) { s.FlatFor = 0; s.Size.Value = s.Wanted() ? 1 : 0; s.Height.Value = 1; s.Size.Velocity = s.Height.Velocity = 0; Place(s, 0); }
 
             g.Deposited += _ => Celebrate();
             g.MilestoneReached += _ => StartConga(14);
             g.Won += () => StartConga(26);
+            g.Shoved += (i, speed) => { if (speed > 2 && flying.Count < 24 && !flying.Contains(i)) flying.Add(i); };
             g.Absorbed += i => { if (g.Props[i].Size > 2) Shock(new Vector2(g.Props[i].X, g.Props[i].Z), g.Props[i].Size * 5); };
             g.Blocked += i => { if (g.S.BallDiameter > 1.5f) Shock(new Vector2(g.Props[i].X, g.Props[i].Z), g.S.BallDiameter * 4); };
         }
 
-        int Wanted { get { int level = game.Level(Upgrade.Gnomes); return level == 0 ? 0 : Mathf.Min(Most, Mathf.RoundToInt(1 + level * 1.35f)); } }
+        /// <summary>Nobody, nothing in the air and nothing under way.</summary>
+        void ClearYard()
+        {
+            arrival.Stop();
+            ClearLoose();
+            foreach (Crate c in crates) { c.Busy = false; c.Hire = null; c.Root.gameObject.SetActive(false); }
+            coming.Clear();
+            flying.Clear();
+            snow.Clear(); mist.Clear(); sparks.Clear();
+            CongaLeft = Meeting = flip = nextCrate = quiet = 0;
+            nextLine = 6;
+            foreach (Gnome n in crew) n.Hide();
+            Array.Clear(owed, 0, Most);
+        }
+
+        void ClearLoose()
+        {
+            foreach (Loose l in loose) End(l);
+            loose.Clear();
+        }
+
+        /// <summary>Without a ball its place means nothing. A ball far away without size bothers nobody.</summary>
+        static Frame Known(Frame f)
+        {
+            if (!f.HasBall) { f.Ball = Vector2.one * 9999; f.Diameter = 0; }
+            return f;
+        }
+
+        /// <summary>The first contract brings a whole team.</summary>
+        int Wanted { get { int level = rehearsing ? Most : game.Level(Upgrade.Gnomes); return level == 0 ? 0 : Mathf.Min(Most, Mathf.RoundToInt(4 + level * 1.2f)); } }
 
         /// <summary>Builds the next gnome of the roster. The same one looks the same in every game.</summary>
         void Recruit()
@@ -153,7 +233,8 @@ namespace Snowstar
                 yardProps.Add(i);
                 if (game.Props[i].Size > 0.6f) solid.Add(i);
             }
-            foreach (Brazier b in game.Braziers) if (new Vector2(b.X, b.Z).magnitude < Tuning.RingOuter[0]) fires.Add(b);
+            for (int i = 0; i < game.Braziers.Length; i++) if (game.Braziers[i].Distance < Tuning.RingOuter[0]) fires.Add(i);
+            fires.Sort((a, b) => game.Braziers[a].Swing.CompareTo(game.Braziers[b].Swing));
 
             easel = Kit.Make("Flip chart", GnomeParts.Easel(), transform);
             for (int i = 0; i < 2; i++)
@@ -193,7 +274,28 @@ namespace Snowstar
         public Vector2 EaselAt { get { return stands[0].At; } }
         /// <summary>A direction as seen from the flip chart: y is towards the audience.</summary>
         public Vector2 EaselWay(Vector2 v) { Vector3 w = easel.localRotation * new Vector3(v.x, 0, v.y); return new Vector2(w.x, w.z); }
-        public Vector2 FireAt(int post) { Brazier b = fires[post % fires.Count]; return new Vector2(b.X, b.Z); }
+        public int FireOf(int post) { return fires[post % fires.Count]; }
+        public Vector2 FireAt(int fire) { Brazier b = game.Braziers[fire]; return new Vector2(b.X, b.Z); }
+        /// <summary>Seconds until a fire burns again, 0 while it burns.</summary>
+        public float FireOut(int fire) { return game.Braziers[fire].Out; }
+
+        /// <summary>The way out of the path of a patrolling fire, or zero.</summary>
+        public Vector2 GiveWay(Vector2 at)
+        {
+            foreach (int i in fires)
+            {
+                Brazier b = game.Braziers[i];
+                if (b.Swing == 0) continue;
+                var now = new Vector2(b.X, b.Z);
+                if ((at - now).sqrMagnitude > 9) continue;
+                b.MoveTo(game.S.PlaySeconds + 0.7f);
+                Vector2 way = new Vector2(b.X, b.Z) - now, off = at - now;
+                if (Vector2.Dot(way, off) <= 0 || (at - new Vector2(b.X, b.Z)).magnitude > 1.7f) continue;
+                Vector2 side = new Vector2(way.y, -way.x).normalized;
+                return Vector2.Dot(side, off) < 0 ? -side : side;
+            }
+            return Vector2.zero;
+        }
 
         /// <summary>A place in front of a stack of supplies.</summary>
         public Vector2 CratesAt(int post, float ahead)
@@ -233,8 +335,10 @@ namespace Snowstar
         /// <summary>The snow around the braziers has melted; its edge is a small ridge.</summary>
         public float Floor(Vector2 at)
         {
-            foreach (Brazier b in fires)
+            foreach (int i in fires)
             {
+                Brazier b = game.Braziers[i];
+                if (!b.Burning) continue;
                 float r = new Vector2(at.x - b.X, at.y - b.Z).magnitude / b.Radius;
                 if (r < 1.15f) return r < 0.8f ? 0.02f : 0.16f * Mathf.Clamp01(1 - Mathf.Abs(r - 0.98f) / 0.13f);
             }
@@ -255,7 +359,7 @@ namespace Snowstar
                 float gap = p.Size * 0.5f + room;
                 if ((at - new Vector2(p.X, p.Z)).sqrMagnitude < gap * gap) return false;
             }
-            foreach (Brazier b in fires) if ((at - new Vector2(b.X, b.Z)).magnitude < b.Radius + 0.2f + room) return false;
+            foreach (int i in fires) if ((at - FireAt(i)).magnitude < 2.7f + room) return false;
             foreach (Stand s in stands) if ((at - s.At).magnitude < s.Radius + 0.4f + room) return false;
             return true;
         }
@@ -272,7 +376,7 @@ namespace Snowstar
                 case GnomeJob.Speaker: return EaselAt + EaselWay(new Vector2(0.9f, 0.9f));
                 case GnomeJob.Sceptic: return EaselAt + EaselWay(new Vector2(-0.3f, 1.7f));
                 case GnomeJob.Napper: return CratesAt(g.Post, 1.2f);
-                case GnomeJob.Warmer: return FireAt(g.Post) + new Vector2(Mathf.Sin(i * 2.1f), Mathf.Cos(i * 2.1f)) * 1.9f;
+                case GnomeJob.Warmer: return FireAt(FireOf(g.Post)) + new Vector2(Mathf.Sin(i * 2.1f), Mathf.Cos(i * 2.1f)) * 1.9f;
                 case GnomeJob.LadderBack: return FreeSpot(g.Mate.At, 6, 13);
                 default: return FreeSpot(5.5f, 14, 180 + i * 137.5f, 30);
             }
@@ -298,10 +402,54 @@ namespace Snowstar
                 float a = (angle + Mathf.Sin(k * 2.4f) * k * 0.25f) * Mathf.Deg2Rad, r = radius + Mathf.Cos(k * 2.4f) * k * 0.012f;
                 var at = new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
                 // Not on the avenues, where the ball rolls most.
-                if (Mathf.Min(Mathf.Abs(at.x), Mathf.Abs(at.y)) > 1.9f && IsFree(at, room)) return at;
+                if (Mathf.Min(Mathf.Abs(at.x), Mathf.Abs(at.y)) > 1.9f && IsFree(at, room) && !Patrolled(at)) return at;
             }
             float b = angle * Mathf.Deg2Rad;
             return new Vector2(Mathf.Sin(b), Mathf.Cos(b)) * radius;
+        }
+
+        /// <summary>
+        /// The direction from the tree in which there is most room for a scene between two distances.
+        /// Across points to the side on which the camera has a free view.
+        /// </summary>
+        public Vector3 Stage(float from, float to, out Vector3 across)
+        {
+            Vector2 best = Vector2.down, side = Vector2.right;
+            float least = float.MaxValue;
+            for (int k = 0; k < 96; k++)
+            {
+                float a = k / 2 * Mathf.PI / 24, crowd = 0;
+                Vector2 way = new Vector2(Mathf.Sin(a), Mathf.Cos(a)), aside = new Vector2(way.y, -way.x) * (k % 2 * 2 - 1);
+                foreach (int i in yardProps) if (game.Props[i].Present) Count(new Vector2(game.Props[i].X, game.Props[i].Z), game.Props[i].Size * 0.5f, game.Props[i].Size * game.Props[i].Size);
+                foreach (int i in fires) Count(FireAt(i), 1, 20);
+                foreach (Stand s in stands) Count(s.At, s.Radius, 10);
+                Count(Now.Ball, Now.Diameter * 0.5f, 30);
+                // The sign with the rules and the first lamp on each avenue never move.
+                Count(new Vector2(3.9f, -4.6f), 1, 10);
+                for (int i = 0; i < 4; i++) { float turn = i * Mathf.PI / 2, x = i % 2 == 0 ? -2.67f : 2.67f; Count(new Vector2(Mathf.Cos(turn) * x + Mathf.Sin(turn) * 9, Mathf.Cos(turn) * 9 - Mathf.Sin(turn) * x), 0.3f, 10); }
+                if (crowd < least) { least = crowd; best = way; side = aside; }
+
+                void Count(Vector2 at, float radius, float weight)
+                {
+                    float along = Mathf.Clamp(Vector2.Dot(at, way), from - 1, to), gap = (at - way * along).magnitude - radius;
+                    crowd += weight * Mathf.Clamp01(1 - (gap - 1) / 1.8f);
+                    crowd += weight * Mathf.Clamp01(1 - ((at - way * (to - 1.5f) - aside * 2).magnitude - radius - 0.6f) / 1.4f);
+                }
+            }
+            across = new Vector3(side.x, 0, side.y);
+            return new Vector3(best.x, 0, best.y);
+        }
+
+        /// <summary>Whether a fire comes past here on its round.</summary>
+        bool Patrolled(Vector2 at)
+        {
+            foreach (int i in fires)
+            {
+                Brazier b = game.Braziers[i];
+                float turn = Mathf.DeltaAngle(b.Angle * Mathf.Rad2Deg, Mathf.Atan2(at.y, at.x) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                if (b.Swing > 0 && Mathf.Abs(at.magnitude - b.Distance) < 2 && Mathf.Abs(turn) < b.Swing + 0.2f) return true;
+            }
+            return false;
         }
 
         /// <summary>Bends the way around the basin, big things, the ball, the player and other gnomes.</summary>
@@ -312,7 +460,7 @@ namespace Snowstar
             Vector2 at = self.At, way = want / speed, turn = Vector2.zero;
             Around(Vector2.zero, Tuning.BasinRadius + 0.3f, 0.9f);
             foreach (int i in solid) if (game.Props[i].Present) Around(new Vector2(game.Props[i].X, game.Props[i].Z), game.Props[i].Size * 0.45f, 0.6f);
-            foreach (Brazier b in fires) Around(new Vector2(b.X, b.Z), 0.75f, 0.6f);
+            foreach (int i in fires) Around(FireAt(i), 0.75f, 0.6f);
             foreach (Stand s in stands) if (s.Size.Value > 0.5f) Around(s.At, s.Radius, 0.6f);
             Around(Now.Ball, Mathf.Sqrt(Now.Diameter * 0.5f) + 0.2f, 0.9f);
             if (Now.Playing) Around(Now.Player, 0.45f, 0.9f);
@@ -341,7 +489,8 @@ namespace Snowstar
             float share = Kit.Damp(12, dt);
             Push(Vector2.zero, Tuning.BasinRadius + 0.45f, 1);
             foreach (int i in solid) if (game.Props[i].Present) Push(new Vector2(game.Props[i].X, game.Props[i].Z), game.Props[i].Size * 0.42f + 0.16f, 1);
-            foreach (Brazier b in fires) Push(new Vector2(b.X, b.Z), 0.95f, 1);
+            foreach (int i in fires) Push(FireAt(i), 0.95f, 1);
+            if (Now.Making > 0) Push(Now.MakingAt, 0.9f, 1);
             // The player walks through a crowd that steps aside.
             if (Now.Playing) Push(Now.Player, 0.8f, 1);
             if (Now.Diameter < 0.8f || BallSpeed.magnitude < 0.6f) Push(Now.Ball, Mathf.Sqrt(Now.Diameter * 0.5f) + 0.25f, 1);
@@ -366,6 +515,140 @@ namespace Snowstar
             if ((at - Now.Eye).sqrMagnitude < 2500) snow.Burst(count, at, radius, push, spread, size, life, new Color(0.88f, 0.93f, 1, 0.55f));
         }
 
+        /// <summary>What a thrown gnome bounces off: basin, ice wall, big things, the ball and other gnomes.</summary>
+        public void Collide(Rigid r, Gnome self)
+        {
+            const float room = 0.26f;
+            Vector2 at = new Vector2(r.Centre.x, r.Centre.z);
+            float wall = Tuning.RingOuter[game.OpenRing] - 0.6f;
+            if (at.magnitude > wall) Hit(at.normalized * (wall + 100), 100, 0.4f);
+            if (r.Centre.y < 0.8f) Hit(Vector2.zero, Tuning.BasinRadius + room, 0.4f);
+            foreach (int i in solid)
+            {
+                Prop p = game.Props[i];
+                if (p.Present && r.Centre.y < p.Size * 0.9f) Hit(new Vector2(p.X, p.Z), p.Size * 0.42f + room, 0.35f);
+            }
+            for (int i = 0; i < hired; i++)
+            {
+                Gnome g = crew[i];
+                if (g == self || g.Gone || (g.At - at).sqrMagnitude > 1) continue;
+                Vector3 other = g.Body.Thrown ? g.Body.Flight.Centre : new Vector3(g.At.x, 0.4f, g.At.y), off = r.Centre - other;
+                float d = off.magnitude;
+                if (d > 0.46f || d < 0.001f) continue;
+                off /= d;
+                r.Centre += off * (0.46f - d) * 0.4f;
+                float into = -Vector3.Dot(r.Speed, off);
+                if (into <= 0) continue;
+                r.Speed += off * into * 0.8f;
+                // Skittles.
+                if (into > 2) g.Struck(-off * into * 0.8f);
+            }
+            if (Now.Playing && Now.Eye.y < 4) Hit(Now.Player, 0.25f + room, 0.2f);
+            if (Now.Diameter < 0.4f) return;
+            Vector3 gap = r.Centre - Ball3;
+            float reach = Now.Diameter * 0.5f + room, far = gap.magnitude;
+            if (far > reach || far < 0.001f) return;
+            // A big ball meets a gnome from above; it is shoved ahead, not into the ground.
+            Vector3 n = gap / far;
+            n = new Vector3(n.x, Mathf.Max(0.12f, n.y), n.z).normalized;
+            r.Centre += n * (reach - far) * 0.5f;
+            float push = Vector3.Dot(new Vector3(BallSpeed.x, 0, BallSpeed.y) - r.Speed, n);
+            if (push > 0) r.Speed += n * push * 1.15f;
+
+            void Hit(Vector2 centre, float radius, float bounce)
+            {
+                Vector2 off = new Vector2(r.Centre.x, r.Centre.z) - centre;
+                float d = off.magnitude;
+                // The wall is a circle seen from the inside: its centre lies far behind it.
+                if (d >= radius || d < 0.001f) return;
+                off /= d;
+                r.Centre += new Vector3(off.x, 0, off.y) * (radius - d);
+                float into = -(r.Speed.x * off.x + r.Speed.z * off.y);
+                if (into > 0) r.Speed += new Vector3(off.x, 0, off.y) * into * (1 + bounce);
+            }
+        }
+
+        /// <summary>Props on the move bowl gnomes over; small ones only make them jump.</summary>
+        void Skittles()
+        {
+            for (int k = flying.Count - 1; k >= 0; k--)
+            {
+                Prop p = game.Props[flying[k]];
+                var speed = new Vector2(p.SpeedX, p.SpeedZ);
+                if (!p.Present || speed.magnitude < 1.6f) { flying.RemoveAt(k); continue; }
+                for (int i = 0; i < hired; i++)
+                {
+                    Vector2 off = crew[i].At - new Vector2(p.X, p.Z);
+                    if (crew[i].Gone || off.magnitude > p.Size * 0.5f + 0.24f || Vector2.Dot(off, speed) <= 0) continue;
+                    if (p.Size < 0.4f) crew[i].Startle(0.2f);
+                    else crew[i].Struck(new Vector3(speed.x, 1.5f + speed.magnitude * 0.25f, speed.y) * Mathf.Min(1, 0.5f + p.Size * 0.4f));
+                }
+            }
+        }
+
+        /// <summary>A doused fire is somebody's job. If that somebody is chased away, it becomes somebody else's.</summary>
+        void TendFires()
+        {
+            foreach (int fire in fires)
+            {
+                float left = game.Braziers[fire].Out;
+                if (left < 4 || left > Tuning.DousedSeconds - 2.5f) continue;
+                Gnome best = null;
+                bool tended = false;
+                for (int i = 0; i < hired; i++)
+                {
+                    if (crew[i].Tending == fire) tended = true;
+                    if (crew[i].CanTend && (best == null || Far(crew[i]) < Far(best))) best = crew[i];
+                }
+                if (!tended && best != null) best.Tend(fire);
+
+                float Far(Gnome g) { return (g.At - FireAt(fire)).sqrMagnitude; }
+            }
+        }
+
+        // ---- Voices ----
+
+        /// <summary>Says one of the lines if anybody can hear it. Shouts may overlap, everything else waits for its turn.</summary>
+        public void Speak(Gnome who, string sound, string[] lines, bool shout = false)
+        {
+            Vector3 at = who.Body.Head.position;
+            if ((at - Now.Eye).magnitude > (Arriving ? 60 : 15) || (shout ? shouts < 1 : quiet > 0)) return;
+            int last, n = Random.Range(0, lines.Length);
+            if (lastLine.TryGetValue(lines, out last) && n == last) n = (n + 1) % lines.Length;
+            lastLine[lines] = n;
+            string line = lines[n];
+            if (shout) shouts--;
+            quiet = 2.2f + line.Length * 0.055f;
+            Play(sound, at, 0.5f, who.Voice, 3.5f, 0.05f);
+            who.Body.Talk(0.45f + line.Length * 0.022f);
+            if (Spoke != null && !rehearsing) Spoke(who.Body.Root, line);
+        }
+
+        /// <summary>Now and then somebody near the player has something to say.</summary>
+        void Chat(float dt)
+        {
+            quiet -= dt;
+            shouts = Mathf.Min(3, shouts + dt * 0.7f);
+            nextLine -= dt;
+            if (nextLine > 0 || !Now.Playing) return;
+            Gnome who = null;
+            float best = 12;
+            for (int i = 0; i < hired; i++)
+            {
+                float far = (crew[i].At - Now.Player).magnitude + Random.Range(0f, 4);
+                if (!crew[i].Chatty || far > best || Mathf.Abs(Mathf.DeltaAngle(Now.Yaw, Bearing(crew[i].At - Now.Player))) > 55) continue;
+                best = far; who = crew[i];
+            }
+            nextLine = who == null ? 1 : Random.Range(8f, 20);
+            if (who == null) return;
+            bool busy = who.Job != GnomeJob.Warmer && who.Job != GnomeJob.Napper && Random.value < 0.6f;
+            Speak(who, busy ? "GnomeWork" : "GnomeIdle", busy ? Words.GnomeWork : Words.GnomeIdle);
+
+            float Bearing(Vector2 way) { return Mathf.Atan2(way.x, way.y) * Mathf.Rad2Deg; }
+        }
+
+        public void Spark(Vector3 at, int count) { sparks.Burst(count, at, 0.03f, Vector3.up * 1.2f, 1.4f, 0.045f, 0.5f, new Color(1, 0.6f, 0.2f, 1)); }
+
         public void Mist(Vector3 at, Vector3 speed)
         {
             if ((at - Now.Eye).sqrMagnitude < 200) mist.Burst(3, at, 0.02f, speed, 0.08f, 0.13f, 1.3f, new Color(0.8f, 0.88f, 1, 0.16f));
@@ -376,21 +659,27 @@ namespace Snowstar
         {
             if ((at - Now.Eye).magnitude > Mathf.Min(reach, Hearing) || voices < 1) return;
             voices--;
-            Sound.PlayAt(sound, at, loud, pitch, 2.5f, 0.07f);
+            Play(sound, at, loud, pitch, 2.5f, 0.07f);
+        }
+
+        /// <summary>A sound in the yard, unless it is only the rehearsal.</summary>
+        public void Play(string sound, Vector3 at, float loud, float pitch, float size, float pause = 0.03f)
+        {
+            if (!rehearsing) Sound.PlayAt(sound, at, loud, pitch, size, pause);
         }
 
         /// <summary>Lets go of a thing for good. It is switched off once it has gone. Thin is the axis that ends up vertical, if only one will do.</summary>
-        public void Toss(Transform thing, Vector3 speed, float seconds, Vector3 thin = default)
+        public void Toss(Transform thing, Vector3 speed, float seconds, Vector3 thin = default, Vector3? spin = null)
         {
             thing.SetParent(transform, true);
-            loose.Add(new Loose { Thing = thing, Speed = speed, Spin = Random.insideUnitSphere * 260, Left = seconds, Size = thing.localScale, Thin = thin });
+            loose.Add(new Loose { Thing = thing, Speed = speed, Spin = spin ?? Random.insideUnitSphere * 260, Left = seconds, Size = thing.localScale, Thin = thin });
         }
 
         // ---- Events ----
 
         void Celebrate()
         {
-            if (CongaLeft > 0) return;
+            if (CongaLeft > 0 || Arriving) return;
             for (int i = 0; i < hired; i++)
             {
                 if (crew[i].Gone) continue;
@@ -433,9 +722,13 @@ namespace Snowstar
 
         public void Tick(Frame f)
         {
-            Now = f;
+            Now = Known(f);
             float dt = f.Dt;
             if (dt <= 0) return;
+            // A jump of the player is a shuttle or a load, not a run.
+            Vector2 step = Now.Player - playerWas;
+            playerWas = Now.Player;
+            PlayerSpeed = step.magnitude > 2 || !f.Playing || f.Eye.y > 4 ? Vector2.zero : Vector2.Lerp(PlayerSpeed, step / dt, Kit.Damp(15, dt));
             frame++;
             voices = Mathf.Min(4, voices + dt * 7);
             if (CongaLeft > 0) CongaLeft -= dt;
@@ -443,7 +736,9 @@ namespace Snowstar
             congaAngle += CongaSpeed / CongaRadius * dt;
             CongaBeat += dt * 2.5f;
 
-            Staff();
+            if (Arriving) arrival.Tick(dt);
+            else { Staff(); Skittles(); TendFires(); }
+            Chat(dt);
             foreach (Crate c in crates) if (c.Busy) Deliver(c, dt);
             for (int i = 0; i < crew.Count; i++)
             {
@@ -473,7 +768,7 @@ namespace Snowstar
             if (hired > want)
             {
                 coming.Clear();
-                foreach (Crate c in crates) if (c.Busy && !c.Hire.Gone) c.Busy = false;
+                foreach (Crate c in crates) if (c.Busy) { c.Busy = false; c.Root.gameObject.SetActive(false); }
                 for (int i = want; i < hired; i++) if (!crew[i].Gone) crew[i].Leave();
                 hired = want;
             }
@@ -497,7 +792,9 @@ namespace Snowstar
             free.Knocks = Random.Range(2, 4); free.Wait = 0.35f;
             free.Squash = new Spring { Value = 1 };
             free.TiltX = new Spring { Value = Random.Range(-14, 14) }; free.TiltZ = new Spring { Value = Random.Range(-14, 14) };
-            for (int i = 0; i < 5; i++) SetPanel(free, i);
+            // Its walls may still be flying from the last delivery.
+            loose.RemoveAll(l => Array.IndexOf(free.Panels, l.Thing) >= 0);
+            for (int i = 0; i < 5; i++) SetPanel(free.Panels[i], free.Root, i);
             free.Root.gameObject.SetActive(true);
         }
 
@@ -509,11 +806,11 @@ namespace Snowstar
             return c;
         }
 
-        static void SetPanel(Crate c, int i)
+        /// <summary>Puts a wall back in its place on a crate; number 4 is the lid.</summary>
+        public static void SetPanel(Transform p, Transform root, int i)
         {
-            Transform p = c.Panels[i];
             p.gameObject.SetActive(true);
-            p.SetParent(c.Root, false);
+            p.SetParent(root, false);
             Quaternion q = Quaternion.Euler(0, i * 90, 0);
             p.localPosition = i < 4 ? q * new Vector3(0, 0, 0.43f) : new Vector3(0, 0.97f, 0.44f);
             p.localRotation = i < 4 ? q : Quaternion.Euler(-90, 0, 0);
@@ -677,6 +974,8 @@ namespace Snowstar
         public void DebugStand(int i, Vector2 at, float yaw) { crew[i].DebugWait(at, yaw); }
         public void DebugWalk(int i, Vector2 from, Vector2 to, float pace) { crew[i].DebugWalk(from, to, pace); }
         public Vector3 DebugCrate() { return new Vector3(crates[0].At.x, 0, crates[0].At.y); }
+        public void DebugSay(int i) { quiet = 0; Speak(crew[i], "GnomeWork", Words.GnomeWork); }
+        public void DebugFly(int prop) { flying.Add(prop); }
         public void DebugConga() { StartConga(12); }
 #endif
     }

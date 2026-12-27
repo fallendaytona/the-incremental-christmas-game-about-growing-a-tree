@@ -88,7 +88,7 @@ namespace Snowstar
             Transform whole = Kit.Group("Ice wall " + ring, transform);
             made.Whole = whole.gameObject;
             var random = new System.Random(ring);
-            MeshBuilder part = null;
+            var part = new List<CombineInstance>();
             for (int i = 0; i < n; i++)
             {
                 float a = i * 360f / n;
@@ -99,12 +99,12 @@ namespace Snowstar
                 };
                 made.Blocks[i] = b;
                 // The standing wall is a few big pieces; single blocks are only drawn while it moves.
-                if (part == null) part = new MeshBuilder();
-                part.At(b.At, b.Turn);
-                Column(part, ring * 10 + b.Shape, wide, h, deep);
+                part.Add(new CombineInstance { mesh = made.Ice[b.Shape], transform = Matrix4x4.TRS(b.At, b.Turn, Vector3.one) });
                 if ((i + 1) * Sectors / n == i * Sectors / n) continue;
-                Kit.Make("Part", part.Build("Ice wall"), whole).GetComponent<MeshRenderer>().sharedMaterial = Glass;
-                part = null;
+                var piece = new Mesh { name = "Ice wall", indexFormat = IndexFormat.UInt32 };
+                piece.CombineMeshes(part.ToArray());
+                Kit.Make("Part", piece, whole).GetComponent<MeshRenderer>().sharedMaterial = Glass;
+                part.Clear();
             }
             made.Shine = Kit.Make("Inner glow", Curtain(r - deep * 0.5f - 0.35f, h * 0.95f), whole, default, Kit.Glow);
             return made;
@@ -337,13 +337,15 @@ namespace Snowstar
             float h = r.Tall, near = Mathf.Clamp01(1.25f - Vector3.Distance(b.At, eye) / (60 + h * 14));
             Vector3 way = b.Seed < 0.28f ? Vector3.zero : b.Turn * Vector3.forward * (b.Seed < 0.8f ? -1 : 1);
             Vector3 middle = b.At + way * h * 0.5f + Vector3.up * 0.4f;
-            int shards = Mathf.RoundToInt(2 + 8 * near);
-            for (int k = 0; k < shards; k++)
+            // Blocks that crash and slide, with splinters around them.
+            int chunks = Mathf.RoundToInt(3.4f * near), shards = Mathf.RoundToInt(2 + 5 * near);
+            for (int k = 0; k < chunks + shards; k++)
             {
-                Vector3 at = b.At + way * h * Random.value + Vector3.up * Random.Range(0.2f, 0.8f) + Random.insideUnitSphere * 0.6f;
-                Effects.Throw(Bit.Ice, at, way * Random.Range(0f, 3f) + Vector3.up * Random.Range(1.5f, 3.5f + h * 0.4f) + Random.insideUnitSphere * 2.6f, h * Random.Range(0.06f, 0.2f), Random.Range(1.3f, 2.3f));
+                bool chunk = k < chunks;
+                Vector3 at = b.At + way * h * Random.Range(0.15f, 0.95f) + Vector3.up * Random.Range(0.3f, 0.9f) + Random.insideUnitSphere * 0.6f;
+                Vector3 speed = way * Random.Range(1f, 4f + h * 0.5f) + Vector3.up * Random.Range(1f, chunk ? 2.5f : 3.5f + h * 0.4f) + Random.insideUnitSphere * 2.4f;
+                Effects.Throw(chunk ? Bit.Block : Bit.Ice, at, speed, h * (chunk ? Random.Range(0.18f, 0.38f) : Random.Range(0.06f, 0.18f)), Random.Range(3f, 5f));
             }
-            Effects.Throw(Bit.Snow, middle, Vector3.up * 3 + Random.insideUnitSphere * 2, h * 0.09f, 1.6f);
             Effects.Snow.Burst(2 + Mathf.RoundToInt(4 * near), middle, h * 0.4f, Vector3.up * 1.2f + way, 1 + h * 0.25f, h * 0.34f, 1.3f, Effects.Powder(0.5f));
             Effects.Mist.Burst(1 + Mathf.RoundToInt(near), middle, h * 0.4f, Vector3.up * 0.4f, 0.8f, h * 0.8f, 3, new Color(0.5f, 0.68f, 0.9f, 0.22f));
             Effects.Sparks.Burst(Mathf.RoundToInt(5 * near), middle, h * 0.4f, Vector3.up * 2, 2.5f, 0.1f + h * 0.02f, 0.9f, new Color(0.6f, 0.88f, 1, 0.7f));

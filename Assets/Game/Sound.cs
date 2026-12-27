@@ -26,7 +26,7 @@ namespace Snowstar
         float trackLeft, silence, musicVolume;
         bool atTitle;
         int next;
-        float volume = 1;
+        float volume = 1, gnomes = 1;
 
         public void Build(AudioClip[] clips)
         {
@@ -68,10 +68,12 @@ namespace Snowstar
             takes[name].Add(clip);
         }
 
-        public void SetVolumes(float musicVolume, float soundVolume)
+        /// <summary>Voices is the share of the sound volume at which gnomes speak.</summary>
+        public void SetVolumes(float musicVolume, float soundVolume, float voices)
         {
             this.musicVolume = musicVolume * 0.55f;
             volume = soundVolume;
+            gnomes = voices;
         }
 
         /// <summary>Loops that follow the ball and the height of the ears.</summary>
@@ -107,7 +109,7 @@ namespace Snowstar
             AudioSource s = voices[next];
             next = (next + 1) % Voices;
             s.clip = list[UnityEngine.Random.Range(0, list.Count)];
-            s.volume = loudness * volume;
+            s.volume = loudness * volume * (name.StartsWith("Gnome", StringComparison.Ordinal) ? gnomes : 1);
             s.pitch = pitch * UnityEngine.Random.Range(0.94f, 1.06f);
             s.spatialBlend = at.HasValue ? 1 : 0;
             s.minDistance = Mathf.Max(0.5f, size);

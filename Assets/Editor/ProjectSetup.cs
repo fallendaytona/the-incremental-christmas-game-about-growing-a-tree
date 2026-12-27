@@ -27,8 +27,6 @@ public static class ProjectSetup
         soft.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
         Material cone = Material("Cone", "Snowstar/Glow");
         cone.SetFloat("_Cone", 1);
-        Material trail = Transparent(Material("Trail", "Universal Render Pipeline/Particles/Unlit"));
-        trail.SetColor("_BaseColor", new Color(0.22f, 0.30f, 0.50f, 1));
 
         var profile = Asset<VolumeProfile>("Look");
         foreach (VolumeComponent c in profile.components) Object.DestroyImmediate(c, true);
@@ -80,7 +78,6 @@ public static class ProjectSetup
         app.Soft = soft;
         app.Cone = cone;
         app.Clips = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Audio" }).Select(g => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(g))).ToArray();
-        app.Trail = trail;
         app.Ink = Material("Ink", "Snowstar/Ink");
         app.Letters = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/BarlowCondensed-SemiBold.ttf");
         app.Look = profile;
@@ -148,18 +145,6 @@ public static class ProjectSetup
         }
         m.shader = shader;
         EditorUtility.SetDirty(m);
-        return m;
-    }
-
-    static Material Transparent(Material m)
-    {
-        m.SetFloat("_Surface", 1);
-        m.SetFloat("_ZWrite", 0);
-        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        m.SetOverrideTag("RenderType", "Transparent");
-        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-        m.renderQueue = (int)RenderQueue.Transparent;
         return m;
     }
 }

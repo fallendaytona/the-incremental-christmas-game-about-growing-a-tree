@@ -33,6 +33,8 @@ namespace Snowstar
             if (tour < 0 && film < 0) return saveFolder;
             app.FreePointer = true;
             AudioListener.volume = 0;
+            Settings.Keep = false;
+            for (int i = 0; i < Settings.Pages; i++) app.Settings.Reset(i);
             // The test has its own mouse and keyboard, so a person can go on using theirs.
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             foreach (InputDevice d in InputSystem.devices.ToArray()) InputSystem.DisableDevice(d);
@@ -43,7 +45,8 @@ namespace Snowstar
             // An unattended run must not hang on an error.
             Application.logMessageReceived += (text, stack, type) => { if (type == LogType.Exception) Application.Quit(1); };
             string own = Path.Combine(tools.tourFolder, "save");
-            if (Directory.Exists(own)) Directory.Delete(own, true);
+            // The second half of the quitting test needs what the first half has saved.
+            if (Directory.Exists(own) && Array.IndexOf(args, "reopen") < 0) Directory.Delete(own, true);
             Directory.CreateDirectory(own);
             return own;
         }
@@ -129,15 +132,66 @@ namespace Snowstar
             if (part == "" || part == "input") yield return InputPart();
             if (part == "" || part == "rings") yield return RingsPart();
             if (part == "" || part == "screens") yield return ScreensPart();
+            if (part == "leave") yield return LeavePart();
+            if (part == "reopen") yield return ReopenPart();
             Debug.Log("TOUR done");
             Application.Quit();
+        }
+
+        /// <summary>Plays and quits in the middle of it. Between this and "reopen", the time in the save can be set back.</summary>
+        IEnumerator LeavePart()
+        {
+            Press("new");
+            yield return new WaitForSeconds(0.5f);
+            Load(RingState(2));
+            Drive(0, 0, Vector2.up, true);
+            yield return new WaitForSeconds(3);
+            GameState s = app.Game.S;
+            Debug.Log("TOUR left with cheer " + s.Cheer + " water " + s.Water + " ball " + s.BallDiameter + " at " + s.BallX + " " + s.BallZ);
+        }
+
+        IEnumerator ReopenPart()
+        {
+            GameState s = app.Game.S;
+            double cheer = s.Cheer, away = SaveFile.SecondsAway(s, DateTime.UtcNow), pay = app.Game.GnomeRate * Tuning.OfflineEfficiency * Math.Min(away, Tuning.OfflineCapSeconds);
+            Debug.Log("TOUR found cheer " + cheer + " water " + s.Water + " ball " + s.BallDiameter + " at " + s.BallX + " " + s.BallZ + " after " + away + " s");
+            Check("The career is still there", app.Hud.Get<Button>("continue").enabledSelf && s.HasBall && s.Upgrades[0] > 0);
+            Press("continue");
+            yield return new WaitForSeconds(0.5f);
+            double gained = app.Game.S.Cheer - cheer;
+            Check("Gnomes are paid for the absence, " + gained + " of " + pay, pay > 0 && Math.Abs(gained / pay - 1) < 0.01);
+            GameState written;
+            new SaveFile(Path.Combine(tourFolder, "save", "save.json")).Load(out written);
+            Check("The payment is saved at once", written != null && written.Cheer > cheer + pay * 0.99 && SaveFile.SecondsAway(written, DateTime.UtcNow) < 5);
+            Check("The absence is reported", app.Hud.IsOpen("dialog"));
+            yield return Shot("40-offline");
+            Press("dialog-0");
+            yield return Tap(Key.Escape);
+            Press("to-title");
+            cheer = app.Game.S.Cheer;
+            yield return new WaitForSeconds(0.5f);
+            Press("continue");
+            yield return new WaitForSeconds(0.5f);
+            Check("The same absence is not paid twice", app.Game.S.Cheer - cheer < pay * 0.01 && !app.Hud.IsOpen("dialog"));
         }
 
         IEnumerator InputPart()
         {
             yield return Shot("01-title");
             app.ShowSettings(true);
-            yield return Shot("02-settings");
+            for (int i = 0; i < Settings.Pages; i++)
+            {
+                Press("tab-" + i);
+                yield return Shot("02-settings-" + i);
+            }
+            float saved = PlayerPrefs.GetFloat("fov", 75);
+            app.Hud.Get<Slider>("fov").value = 91.3f;
+            app.Hud.Get<Slider>("size").value = 1.15f;
+            yield return Shot("02-settings-large");
+            Check("A setting works at once and only in this run", app.Player.FieldOfView == 91 && app.Panel.referenceResolution.x < 1700 && PlayerPrefs.GetFloat("fov", 75) == saved);
+            Press("settings-reset");
+            yield return null;
+            Check("Reset puts the page back", app.Player.FieldOfView == 75 && app.Settings["size"] == 1);
             app.ShowSettings(false);
             Press("new");
             yield return new WaitForSeconds(2);
@@ -183,6 +237,9 @@ namespace Snowstar
             yield return Shot("20-look-up");
             app.OpenSheet();
             yield return Shot("21-sheet");
+            app.Hud.Get<Slider>("size").value = 1.15f;
+            yield return Shot("21-sheet-large");
+            app.Hud.Get<Slider>("size").value = 1;
             app.AskReplant();
             yield return Shot("21-replant");
             Press("dialog-1");
@@ -225,6 +282,9 @@ namespace Snowstar
             yield return new WaitForSeconds(0.5f);
             Press("slot-delete-1");
             yield return Shot("26-delete");
+            Press("continue");
+            yield return null;
+            Check("Buttons under a dialog do nothing", app.Hud.IsOpen("title") && app.Hud.IsOpen("dialog"));
             Press("dialog-1");
             yield return new WaitForSeconds(0.5f);
             Check("Deleting removes only that career", File.Exists(Path.Combine(folder, "save.json")) && !File.Exists(Path.Combine(folder, "save-2.json")));
@@ -333,7 +393,6 @@ namespace Snowstar
             yield return null;
             InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = at }.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
             yield return new WaitForSeconds(0.1f);
-            Check("Clicking an upgrade does not grab the ball", !app.Game.Pushing);
             InputSystem.QueueStateEvent(Mouse.current, new MouseState { position = at });
             // The interface ignores the mouse while the window has no focus, and taking the focus would disturb whoever is at the computer.
             bool real = Application.isFocused;
@@ -359,6 +418,26 @@ namespace Snowstar
             yield return new WaitForSeconds(0.1f);
             InputSystem.QueueStateEvent(Keyboard.current, new KeyboardState());
             Check("Escape closes the menu", !app.Hud.IsOpen("pause"));
+
+            app.Player.Face(Mathf.Atan2(s.BallX - s.PlayerX, s.BallZ - s.PlayerZ) * Mathf.Rad2Deg, 20);
+            yield return Tap(Key.Tab);
+            var corner = new MouseState { position = new Vector2(4, 4) };
+            InputSystem.QueueStateEvent(Mouse.current, corner.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left));
+            yield return new WaitForSeconds(0.1f);
+            yield return Tap(Key.Tab);
+            yield return new WaitForSeconds(0.3f);
+            Check("A button held since a menu does not grab the ball", !app.Hud.IsOpen("sheet") && !app.Game.Pushing);
+            Hold(false);
+            yield return new WaitForSeconds(0.1f);
+            Hold(true);
+            yield return new WaitForSeconds(0.2f);
+            Check("Pressing it again does", app.Game.Pushing);
+            Hold(false);
+            yield return new WaitForSeconds(0.1f);
+            app.Player.Face(180, 20);
+            yield return Tap(Key.R);
+            yaw = app.Player.Yaw * Mathf.Deg2Rad;
+            Check("The shuttle leaves the ball in front of the player", app.Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)));
             Check("A save was written", File.Exists(Path.Combine(tourFolder, "save", "save.json")));
             s.Cheer = 0;
         }
