@@ -91,6 +91,7 @@ namespace Snowstar
                 shot.gameObject.SetActive(false);
             }
             target.Release();
+            Object.Destroy(target);
             Object.Destroy(studio.gameObject);
             studio.gameObject.SetActive(false);
 

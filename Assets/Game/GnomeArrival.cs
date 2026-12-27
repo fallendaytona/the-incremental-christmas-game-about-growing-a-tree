@@ -145,7 +145,7 @@ namespace Snowstar
             Vector3 there = box.Centre;
             cast[0].Body.Root.position = there + Vector3.up * 0.1f;
             for (time = 0; time < 0.35f; time += dt) { Fall(); Close(time); yield return null; }
-            yard.Speak(cast[0], "GnomeHello", Words.GnomeHello);
+            yard.Speak(cast[0], GnomeLines.Hello);
             for (int knock = 0; knock < 3; knock++)
             {
                 float hard = 0.8f + knock * 0.6f;
@@ -193,7 +193,7 @@ namespace Snowstar
 
             // 6. To work.
             Work = true;
-            yard.Speak(cast[0], "GnomeWork", Words.GnomeWork, true);
+            yard.Speak(cast[0], GnomeLines.Work, null, true);
             for (time = 0; time < 1.4f; time += dt)
             {
                 float up = Kit.Smooth(time / 1.6f);
@@ -363,7 +363,7 @@ namespace Snowstar
             Body.Target.Brow = 0.012f;
             Body.Gaze = Vector2.zero;
             if (salute <= 0) return;
-            if (salute <= dt) { if (Job != GnomeJob.Porter && Job != GnomeJob.Boss) yard.Speak(this, "GnomeSalute", Words.GnomeSalute, true); Body.Kick(V(-60, 0, 0), Vector3.zero, 0.8f); }
+            if (salute <= dt) { if (Job != GnomeJob.Porter && Job != GnomeJob.Boss) yard.Speak(this, GnomeLines.Salute, null, true); Body.Kick(V(-60, 0, 0), Vector3.zero, 0.8f); }
             Body.Target.Stiff = 1.6f;
             Body.Target.Right = V(0.125f, 0.45f + Mathf.Sin(salute * 60) * 0.003f, 0.15f);
         }

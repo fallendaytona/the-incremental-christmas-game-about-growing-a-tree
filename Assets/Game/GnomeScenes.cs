@@ -655,7 +655,7 @@ namespace Snowstar
         Transform crate;
         readonly Transform[] boxes = new Transform[3], strokes = new Transform[2];
         Light lamp;
-        float streak;
+        float streak, trail;
 
         public TeamBuilding(Gnomes yard) : base(yard, "Team building") { }
 
@@ -710,7 +710,8 @@ namespace Snowstar
             if (streak < 0 || streak > 1) return;
             streak += dt / 1.3f;
             Shiny = Vector3.Lerp(Spot(1.5f, 8.6f, -14), Spot(8.5f, 5.6f, -13), Kit.Out(streak) * 0.5f + streak * 0.5f);
-            for (int i = 0; i < 4; i++) glow.Spawn(Shiny + Random.insideUnitSphere * 0.08f, Random.insideUnitSphere * 0.25f - across * 0.8f, Random.Range(0.1f, 0.34f), Random.Range(0.35f, 0.9f), new Color(1, 0.88f, 0.6f, 0.8f));
+            trail += dt * 200;
+            while (trail > 1) { trail--; glow.Spawn(Shiny + Random.insideUnitSphere * 0.08f, Random.insideUnitSphere * 0.25f - across * 0.8f, Random.Range(0.1f, 0.34f), Random.Range(0.35f, 0.9f), new Color(1, 0.88f, 0.6f, 0.8f)); }
             glow.Spawn(Shiny, Vector3.zero, 0.9f, 0.09f, new Color(1, 0.95f, 0.8f, 1));
         }
 

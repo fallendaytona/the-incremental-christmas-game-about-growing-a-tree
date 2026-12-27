@@ -256,9 +256,18 @@ namespace Snowstar
                 yield return new WaitForSeconds(5);
                 yield return Shot("1" + ring + "-ring" + ring);
                 float t = Time.realtimeSinceStartup;
-                int f = Time.frameCount;
-                yield return new WaitForSeconds(3);
-                Debug.Log("TOUR ring " + ring + " fps " + ((Time.frameCount - f) / (Time.realtimeSinceStartup - t)).ToString("0") + " ball " + app.Game.S.BallDiameter);
+                int frames = 0;
+                double main = 0, render = 0, gpu = 0;
+                var timing = new FrameTiming[1];
+                while (Time.realtimeSinceStartup - t < 3)
+                {
+                    yield return null;
+                    FrameTimingManager.CaptureFrameTimings();
+                    frames++;
+                    if (FrameTimingManager.GetLatestTimings(1, timing) == 0) continue;
+                    main += timing[0].cpuMainThreadFrameTime; render += timing[0].cpuRenderThreadFrameTime; gpu += timing[0].gpuFrameTime;
+                }
+                Debug.Log("TOUR ring " + ring + " fps " + (frames / (Time.realtimeSinceStartup - t)).ToString("0") + " main " + (main / frames).ToString("0.0") + " render " + (render / frames).ToString("0.0") + " gpu " + (gpu / frames).ToString("0.0") + " ms, ball " + app.Game.S.BallDiameter);
             }
         }
 
@@ -387,9 +396,9 @@ namespace Snowstar
             yield return new WaitForSeconds(0.5f);
             Press("upgrade-0");
             Press("upgrade-6");
-            yield return Tap(Key.Tab);
+            yield return Tap(Key.Escape);
             yield return new WaitForSeconds(2.6f);
-            Check("New boots are shown off", app.InScene && app.Player.Showing);
+            Check("New boots are shown off, also when Escape closes the sheet", app.InScene && app.Player.Showing);
             yield return Shot("27-showcase");
             yield return Tap(Key.Space);
             yield return new WaitForSeconds(1);
@@ -403,6 +412,25 @@ namespace Snowstar
             yield return Tap(Key.Tab);
             yield return new WaitForSeconds(0.5f);
             Check("The sixth level is no occasion", !app.InScene);
+
+            // An order that is felled together with its tree is not shown, and not forgotten either.
+            GameState felled = RingState(2);
+            felled.Water = Tuning.WaterFor(50);
+            felled.Upgrades[(int)Upgrade.Speed] = 4;
+            felled.Cheer = 1e12;
+            Load(felled);
+            yield return new WaitForSeconds(0.5f);
+            app.OpenSheet();
+            yield return new WaitForSeconds(0.5f);
+            Press("upgrade-0");
+            app.AskReplant();
+            yield return new WaitForSeconds(0.3f);
+            Press("dialog-1");
+            yield return new WaitForSeconds(0.5f);
+            app.OpenSheet();
+            yield return Tap(Key.Tab);
+            yield return new WaitForSeconds(0.5f);
+            Check("Replanting drops the showing", !app.InScene && app.Game.S.Replants == 1 && app.Game.S.TierSeen[(int)Upgrade.Speed] == 0);
 
             GameState last = RingState(4);
             last.Water = Tuning.WaterFor(999.9999);

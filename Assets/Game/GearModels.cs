@@ -85,6 +85,13 @@ namespace Snowstar
             return meshes[name] = m.Build(name);
         }
 
+        /// <summary>For models that are drawn in one go: a mesh of this name is only made once.</summary>
+        public static Mesh Keep(MeshBuilder m, string name)
+        {
+            Mesh mesh;
+            return meshes.TryGetValue(name, out mesh) ? mesh : meshes[name] = m.Build(name);
+        }
+
         public static int Highest(Upgrade u) { return Tuning.Tier(Tuning.UpgradeMax[(int)u]); }
 
         /// <summary>The model for the order sheet and for the showing of a new one. Tier 0 is the plain goods.</summary>
@@ -157,9 +164,6 @@ namespace Snowstar
         }
 
         static void AddGauge(Gadget g, Vector3 at, float r, float rest = 70) { g.Add(Pointer(r), at, Gadget.Needle(rest)); }
-
-        /// <summary>A round pane or button that faces the viewer.</summary>
-        static void Knob(MeshBuilder m, Vector3 at, float r, float depth, Paint paint) { m.Cylinder(at, r, r * 0.9f, depth, paint, 20, Front); }
 
         static void Rivets(MeshBuilder m, Vector3 middle, float r, int n, float size, Paint paint, Quaternion? turn = null)
         {

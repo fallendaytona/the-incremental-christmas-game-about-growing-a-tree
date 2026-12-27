@@ -14,7 +14,7 @@ namespace Snowstar.Core
     [Serializable]
     public class GameState
     {
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
         public static readonly int UpgradeCount = Enum.GetValues(typeof(Upgrade)).Length;
         public static readonly int OrnamentCount = Enum.GetValues(typeof(Ornament)).Length;
 
@@ -38,6 +38,8 @@ namespace Snowstar.Core
         // Kept when replanting
         public int Seeds;
         public bool Won;
+        /// <summary>The party after winning has been seen to its end or skipped.</summary>
+        public bool EndingSeen;
         public int HintsSeen;
         /// <summary>The gnomes have been introduced.</summary>
         public bool GnomesMet;
@@ -60,6 +62,7 @@ namespace Snowstar.Core
             if (Version < 3) { HasBall = true; GnomesMet = Upgrades[(int)Upgrade.Gnomes] > 0 || Replants > 0; }
             // The curve became flatter; the tree stays as tall as it was.
             if (Version < 4) Water = Tuning.WaterFor(Tuning.HeightScale * Math.Pow(Finite(Water), 0.28));
+            if (Version < 5) EndingSeen = Won;
             Version = CurrentVersion;
             if (Worn == null || Worn.Length != Wardrobe.Unlock.Length) Worn = new int[Wardrobe.Unlock.Length];
             for (int i = 0; i < Worn.Length; i++) Worn[i] = Clamp(Worn[i], 0, Wardrobe.Unlock[i].Length - 1);

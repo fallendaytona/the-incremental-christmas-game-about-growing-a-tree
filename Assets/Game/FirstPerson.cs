@@ -260,6 +260,8 @@ namespace Snowstar
         void Kicked(float x, float z)
         {
             if (game.S.HasBall && game.InReach(game.S.BallX, game.S.BallZ, game.S.BallDiameter * 0.5f, x, z)) struck = Mathf.Max(struck, game.S.BallDiameter);
+            foreach (Bumper b in game.Bumpers) if (game.InReach(b.X, b.Z, b.Radius, x, z)) struck = Mathf.Max(struck, 0.6f);
+            foreach (Prop p in game.Props) if (p.Size > Tuning.ShoveMax && p.Present && game.InReach(p.X, p.Z, p.Size * 0.5f, x, z)) struck = Mathf.Max(struck, p.Size);
             kickHit = struck;
             if (machine.Progress > 0) return;
             kicked = 0;

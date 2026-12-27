@@ -48,7 +48,8 @@ namespace Snowstar
 
         /// <summary>The frame being shown.</summary>
         public Frame Now { get; private set; }
-        public Vector2 BallSpeed { get { return new Vector2(game.VelocityX, game.VelocityZ); } }
+        /// <summary>Of the ball as it is seen, because the rules stand still during a showcase and in the wardrobe.</summary>
+        public Vector2 BallSpeed { get; private set; }
         public Vector3 Ball3 { get { return Now.BallCentre; } }
         /// <summary>Where the meeting at the flip chart has got to, in seconds.</summary>
         public float Meeting { get; private set; }
@@ -78,7 +79,7 @@ namespace Snowstar
         GnomeScene[] scenes;
         GnomeScene scene;
         float quiet, shouts, nextLine;
-        Vector2 playerWas;
+        Vector2 playerWas, ballWas;
         public Vector2 PlayerSpeed { get; private set; }
         readonly Vector2[] puddles = new Vector2[3];
         Transform easel;
@@ -169,7 +170,8 @@ namespace Snowstar
             hired = Wanted;
             Now = Known(new Frame { Ball = new Vector2(g.S.BallX, g.S.BallZ), Player = new Vector2(g.S.PlayerX, g.S.PlayerZ), Diameter = g.S.BallDiameter, HasBall = g.S.HasBall });
             playerWas = Now.Player;
-            PlayerSpeed = Vector2.zero;
+            PlayerSpeed = BallSpeed = Vector2.zero;
+            ballWas = Now.Ball;
             for (Look k = Look.GnomeClothes; k <= Look.GnomeAntics; k++) worn[(int)k] = game.S.Worn[(int)k];
             // Without a cloud: they came to work like this.
             undressed = 0;
@@ -637,14 +639,10 @@ namespace Snowstar
 
         // ---- Voices ----
 
-        /// <summary>Says one of the lines if anybody can hear it. Shouts may overlap, everything else waits for its turn.</summary>
-        public void Speak(Gnome who, string sound, string[] lines, bool shout = false)
-        {
-            if (!Heard(who, shout)) return;
-            Utter(who, sound, lines[Pick(lines, lines.Length, n => true)], null, false, shout);
-        }
-
-        /// <summary>The same with lines that may name a colleague: the one involved, or somebody who is near. False if it was not the moment.</summary>
+        /// <summary>
+        /// Says a line about this if anybody can hear it. Shouts may overlap, everything else waits for its turn.
+        /// The line may name a colleague: the one involved, or somebody who is near. False if it was not the moment.
+        /// </summary>
         public bool Speak(Gnome who, Topic topic, Gnome about = null, bool shout = false)
         {
             if (!Heard(who, shout)) return false;
@@ -1088,8 +1086,10 @@ namespace Snowstar
             float dt = f.Dt;
             if (dt <= 0) return;
             // A jump of the player is a shuttle or a load, not a run.
-            Vector2 step = Now.Player - playerWas;
+            Vector2 step = Now.Player - playerWas, rolled = Now.Ball - ballWas;
             playerWas = Now.Player;
+            ballWas = Now.Ball;
+            BallSpeed = rolled.magnitude > 3 + Now.Diameter ? Vector2.zero : rolled / dt;
             PlayerSpeed = step.magnitude > 2 || !f.Playing || f.Eye.y > 4 ? Vector2.zero : Vector2.Lerp(PlayerSpeed, step / dt, Kit.Damp(15, dt));
             frame++;
             voices = Mathf.Min(4, voices + dt * 7);

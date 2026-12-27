@@ -22,6 +22,8 @@ namespace Snowstar
         float[] pop;
         bool[] marked;
         Rock[] rocks;
+        /// <summary>Where a prop that stands still is shown. Asking the scene for it would cost more than everything else here.</summary>
+        Vector2[] resting;
         /// <summary>A board on two hinges in the snow. Angle is how far it has fallen back, in degrees; negative is forwards.</summary>
         class Sign
         {
@@ -88,7 +90,7 @@ namespace Snowstar
             light.range = range;
             light.intensity = intensity;
             light.shadows = LightShadows.None;
-            lamps.Add(new Lamp { Light = light, Intensity = intensity, Reach = 30 + range * 4, Fire = flickers });
+            lamps.Add(new Lamp { Light = light, Intensity = intensity, Reach = 25 + range * 2.5f, Fire = flickers });
         }
 
         /// <summary>Points the view at a new or loaded game and jumps to its state.</summary>
@@ -123,12 +125,13 @@ namespace Snowstar
         /// </summary>
         void Move(int i, Frame f)
         {
-            Prop p = game.Props[i];
+            ref Prop p = ref game.Props[i];
+            if (!rocks[i].Active && p.X == resting[i].x && p.Z == resting[i].y) return;
             Transform t = props[i].transform;
             Vector3 from = t.localPosition, to = new Vector3(p.X, 0, p.Z), way = to - from;
             Rock k = rocks[i];
             bool moved = way.sqrMagnitude > 1e-8f;
-            if (!moved && !k.Active) return;
+            if (!moved && !k.Active) { resting[i] = new Vector2(p.X, p.Z); return; }
             k.Active = true;
             rocks[i] = k;
             bool jumped = way.sqrMagnitude > 9;
@@ -158,7 +161,7 @@ namespace Snowstar
             t.localPosition = place;
             t.localRotation = turn;
             bool calm = !moved && Mathf.Abs(k.X.Velocity) + Mathf.Abs(k.Z.Velocity) < 0.3f && Mathf.Abs(k.X.Value) + Mathf.Abs(k.Z.Value) < 0.1f && Mathf.Abs(k.Hop.Value) < 0.002f;
-            if (calm) { k.Active = false; rocks[i] = k; }
+            if (calm) { k.Active = false; rocks[i] = k; resting[i] = new Vector2(p.X, p.Z); }
         }
 
         static bool Rolls(int tier) { return tier == 0 || tier == 1 || tier == 11 || tier == 12 || tier == 13; }
@@ -185,6 +188,7 @@ namespace Snowstar
         void Settle(int i)
         {
             rocks[i] = new Rock();
+            resting[i] = new Vector2(game.Props[i].X, game.Props[i].Z);
             props[i].transform.localRotation = Quaternion.Euler(0, game.Props[i].Yaw, 0);
             props[i].transform.localPosition = new Vector3(game.Props[i].X, 0, game.Props[i].Z);
         }
@@ -279,6 +283,7 @@ namespace Snowstar
             pop = new float[props.Length];
             marked = new bool[props.Length];
             rocks = new Rock[props.Length];
+            resting = new Vector2[props.Length];
             for (int i = 0; i < props.Length; i++)
             {
                 Prop p = game.Props[i];
@@ -317,7 +322,14 @@ namespace Snowstar
                     props[i].transform.localScale = Vector3.one * (game.Props[i].Size * Kit.OutBack(pop[i]));
                 }
                 Move(i, f);
-                bool can = f.HasBall && game.CanAbsorb(i) && (new Vector2(game.Props[i].X, game.Props[i].Z) - f.Ball).magnitude < 14 + f.Diameter * 9;
+                // Seen from the machine, the shadows of small things are lost anyway, but cost as much as the big ones. A few props are looked at in each frame.
+                if ((i + Time.frameCount) % 16 == 0)
+                {
+                    float gap = (new Vector3(game.Props[i].X, 0, game.Props[i].Z) - f.Eye).magnitude;
+                    var casts = gap < 20 + game.Props[i].Size * 18 ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                    if (props[i].shadowCastingMode != casts) props[i].shadowCastingMode = casts;
+                }
+                bool can = f.HasBall && game.CanAbsorb(i) && (new Vector2(game.Props[i].X, game.Props[i].Z) - f.Ball).magnitude < 14 + f.Diameter * 5;
                 if (can == marked[i]) continue;
                 marked[i] = can;
                 props[i].sharedMaterials = can ? outlined : plain;

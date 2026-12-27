@@ -58,9 +58,7 @@ public class GnomeTests
     {
         var all = Lines().Select(l => l.Line).ToList();
         CollectionAssert.AllItemsAreUnique(all);
-        // What was there before the crew learned to swear.
-        var old = new[] { Words.GnomeHello, Words.GnomeWork, Words.GnomeIdle, Words.GnomeHit, Words.GnomeCheer, Words.GnomeSalute, Words.GnomeCold }.SelectMany(l => l);
-        Assert.GreaterOrEqual(all.Except(old).Count(), 60);
+        Assert.GreaterOrEqual(all.Count, 150);
     }
 
     [Test]

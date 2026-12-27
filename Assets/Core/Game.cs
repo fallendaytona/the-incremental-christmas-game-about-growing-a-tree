@@ -139,14 +139,6 @@ namespace Snowstar.Core
 
         public static float RequiredDiameter(int tier) { return Tuning.TierSize[tier] / Tuning.AbsorbRatio; }
 
-        public static int RingAt(float x, float z)
-        {
-            float r = (float)Math.Sqrt(x * x + z * z);
-            int ring = 0;
-            while (ring < Tuning.RingOuter.Length - 1 && r > Tuning.RingOuter[ring]) ring++;
-            return ring;
-        }
-
         /// <summary>Close to the ball and facing it. Look is a unit direction.</summary>
         public bool CanPush(float lookX, float lookZ)
         {

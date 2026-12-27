@@ -185,15 +185,6 @@ namespace Snowstar
             "MIND THE GAP\nbetween your pay\nand your title",
         };
 
-        // What gnomes say, by occasion. The voice is made-up words, the bubble tells the truth.
-        public static readonly string[] GnomeHello = { "Is this the warm one?", "We were told there would be a sleigh.", "Which one of you is the intern?", "First day! And the last one I will enjoy.", "I brought my own chair.", "They said seasonal. They did not say which season." };
-        public static readonly string[] GnomeWork = { "Lift with your beard.", "Is this overtime or just time?", "I am passionate about crates.", "One more and I get a pebble.", "My manager is a clipboard.", "This looked smaller in the advert.", "I have a degree in ornaments.", "Nobody saw that.", "Who labelled this 'light'?" };
-        public static readonly string[] GnomeIdle = { "Look busy. Not that busy.", "Is that ball bigger than yesterday?", "I dreamt of a carpet.", "They replaced lunch with a poster of lunch.", "Do we get paid in seeds as well?", "I asked for a raise and got a ladder.", "The tree gets watered more than we do.", "Meeting about the meeting at three.", "Do not make eye contact with the snowman." };
-        public static readonly string[] GnomeHit = { "My beard!", "I had right of way!", "That goes in the accident book!", "Not again!", "HR! Ball!", "I felt that in my hat!" };
-        public static readonly string[] GnomeCheer = { "The number went up!", "Nobody clap too early!", "We did that! Mostly them!", "Growth!", "Does this mean soup?", "Hooray, more work!" };
-        public static readonly string[] GnomeSalute = { "Reporting for duty!", "Yes, boss!" };
-        public static readonly string[] GnomeCold = { "Who put out the fire?", "That was the break room!", "Fine. I will light it. Again.", "I had marshmallows in there!" };
-
         public static readonly string[] Hints =
         {
             "Hold the right mouse button on the snow to roll a snowball. WASD walks, Shift runs, Space jumps.",

@@ -63,7 +63,7 @@ namespace Snowstar
         Piece old, fresh;
         Vector3 fly, spin, stood;
         Quaternion turned;
-        float time, before, dip, bright, returned;
+        float time, before, bright, returned;
         Spring sink, pop;
         bool returning;
 
@@ -72,7 +72,6 @@ namespace Snowstar
         public int Tier { get; private set; }
         public string Title { get; private set; }
         public string Line { get; private set; }
-        public Vector3 Nod { get; private set; }
         /// <summary>What the player wears of this upgrade right now: the old look, then nothing, then the new one.</summary>
         public int Worn { get { return time < Toss ? Tier - 1 : time < Take + 0.1f ? 0 : Tier; } }
 
@@ -120,7 +119,7 @@ namespace Snowstar
             if (news.Length < Tier * 2) return;
             Showing = true;
             Title = Line = "";
-            time = before = dip = returned = 0;
+            time = before = returned = 0;
             returning = false;
             sink = pop = new Spring();
             old = Stand(Tier - 1, 0.22f);
@@ -135,7 +134,6 @@ namespace Snowstar
             if (!Showing && old.Gadget == null) return;
             Showing = false;
             Title = Line = "";
-            Nod = Vector3.zero;
             foreach (Piece p in new[] { old, fresh }) if (p.Gadget != null) { p.Gadget.Root.gameObject.SetActive(false); UnityEngine.Object.Destroy(p.Gadget.Root.gameObject); }
             old = fresh = new Piece();
             foreach (Carrier c in carriers) if (c != null) c.Root.gameObject.SetActive(false);
@@ -191,7 +189,6 @@ namespace Snowstar
             Shine(Kit.Smooth(bright) * Kit.Smooth((end - time) / 0.3f));
             sink.To(0, 3.4f, 0.4f, dt);
             pop.To(1, 4.2f, 0.42f, dt);
-            Nod = Vector3.zero;
             Discard(dt);
             if (time < Take + 0.18f) Deliver(dt);
             if (At(Land - 0.1f))

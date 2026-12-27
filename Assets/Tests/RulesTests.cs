@@ -475,9 +475,10 @@ public class RulesTests
     public void OldSavesKeepTheirHeight()
     {
         double old = Math.Pow(500 / Tuning.HeightScale, 1 / 0.28);
-        var s = new GameState { Version = 3, Water = old, Worn = null, TierSeen = null };
+        var s = new GameState { Version = 3, Won = true, Water = old, Worn = null, TierSeen = null };
         Assert.IsTrue(s.Sanitise());
         Assert.AreEqual(500, Tuning.Height(s.Water), 0.01);
+        Assert.IsTrue(s.EndingSeen, "whoever has won before does not win again");
         Assert.AreEqual(Wardrobe.Unlock.Length, s.Worn.Length);
         Assert.AreEqual(GameState.UpgradeCount, s.TierSeen.Length);
     }

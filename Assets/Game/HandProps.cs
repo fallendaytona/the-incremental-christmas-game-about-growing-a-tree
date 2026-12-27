@@ -106,7 +106,7 @@ namespace Snowstar
                     if (!plain) { calculator = Goods(u, tier == 8 ? 0.155f : 0.17f, left, new Vector3(0, -0.038f, 0.085f), FromPalm, new Vector3(0, 0.45f, tier == 8 ? 0.1f : 0)); break; }
                     calculator = Held(u, "Calculator", Calculator, left, new Vector3(0, -0.038f, 0.085f), OnPalm);
                     strip = Kit.Make("Paper strip", Strip(), calculator, new Vector3(0, 0.014f, 0.066f));
-                    bigKey = Kit.Make("Big key", new MeshBuilder().Box(Vector3.zero, new Vector3(0.026f, 0.014f, 0.017f), Paint.Light(0xE8662A, 0.8f), 0.004f).Build("Big key"), calculator, new Vector3(0.022f, 0.016f, -0.052f));
+                    bigKey = Kit.Make("Big key", GearModels.Keep(new MeshBuilder().Box(Vector3.zero, new Vector3(0.026f, 0.014f, 0.017f), Paint.Light(0xE8662A, 0.8f), 0.004f), "Hand Big key"), calculator, new Vector3(0.022f, 0.016f, -0.052f));
                     break;
                 case Upgrade.StartSize: snowball = Own(u, GearModels.Snowball(tier, view)); break;
                 case Upgrade.Rolling:
@@ -127,7 +127,7 @@ namespace Snowstar
                 case Upgrade.ShuttleCard: card = Goods(u, 0.165f, left, new Vector3(0, -0.04f, 0.165f), FromPalm, new Vector3(0, 0.4f, 0)); break;
                 case Upgrade.PettyCash:
                     cashBox = Goods(u, 0.27f - 0.015f * tier, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero);
-                    coin = Own(u, Kit.Make("Coin", new MeshBuilder().Cylinder(V(0, -0.0025f, 0), 0.02f, 0.02f, 0.005f, Paint.Steel(0xE0B050), 24, null, 0.0015f).Build("Coin"), view));
+                    coin = Own(u, Kit.Make("Coin", GearModels.Keep(new MeshBuilder().Cylinder(V(0, -0.0025f, 0), 0.02f, 0.02f, 0.005f, Paint.Steel(0xE0B050), 24, null, 0.0015f), "Hand Coin"), view));
                     break;
                 case Upgrade.JustInTime: clock = Goods(u, 0.2f, left, new Vector3(0, -0.03f, 0.085f), OnPalm, Vector3.zero); break;
                 case Upgrade.Zoning:
@@ -141,7 +141,7 @@ namespace Snowstar
                     break;
                 case Upgrade.GnomeManagement:
                     clipboard = Goods(u, 0.25f, left, new Vector3(0, -0.034f, 0.11f), FromPalm, new Vector3(0, 0.46f, 0));
-                    strikes = Kit.Make("Red pen", new MeshBuilder().Box(V(0, 0, 0), V(0.42f, 0.022f, 0.006f), Paint.Plain(Red, 0.6f), 0.002f).Build("Red pen"), clipboard);
+                    strikes = Kit.Make("Red pen", GearModels.Keep(new MeshBuilder().Box(V(0, 0, 0), V(0.42f, 0.022f, 0.006f), Paint.Plain(Red, 0.6f), 0.002f), "Hand Red pen"), clipboard);
                     pen = Held(u, "Pen", Pen, right, new Vector3(-0.012f, -0.05f, 0.135f), Upright);
                     break;
             }
@@ -943,7 +943,7 @@ namespace Snowstar
             m.Cylinder(V(0, -0.055f, 0), 0.0385f, 0.0385f, 0.05f, Paint.Plaid(Red).Scaled(3), 26, null, 0.001f);
             m.Lathe(V(0, 0.066f, 0), new[] { P(0.028f, 0), P(0.031f, 0.002f), P(0.031f, 0.02f), P(0.025f, 0.023f), P(0.022f, 0.012f), P(0, 0.011f) }, Paint.Steel(), 24);
             m.Tube(new[] { V(0, 0.018f, -0.037f), V(0, 0.012f, -0.062f), V(0, -0.03f, -0.066f), V(0, -0.066f, -0.058f), V(0, -0.072f, -0.037f) }, 0.006f, 0.006f, Paint.Plain(Dark), 8, 4);
-            return m.Build("Thermos");
+            return GearModels.Keep(m, "Hand Thermos");
         }
 
         static Mesh Espresso()
@@ -954,7 +954,7 @@ namespace Snowstar
             m.Cylinder(V(0, 0.0145f, 0), 0.0245f, 0.0245f, 0.0025f, Paint.Plain(0x3A1E10, 0.85f), 20);
             m.Lathe(V(0, 0.002f, 0), new[] { P(0.0275f, 0), P(0.0288f, 0.001f), P(0.0294f, 0.008f), P(0.0285f, 0.009f) }, Paint.Enamel(Red), 24);
             m.Tube(new[] { V(0, 0.014f, -0.027f), V(0, 0.014f, -0.042f), V(0, 0, -0.045f), V(0, -0.012f, -0.026f) }, 0.0038f, 0.0038f, china, 7, 4);
-            return m.Build("Espresso cup");
+            return GearModels.Keep(m, "Hand Espresso cup");
         }
 
         static Mesh Whistle()
@@ -966,7 +966,7 @@ namespace Snowstar
             m.Box(V(0, 0.017f, -0.015f), V(0.014f, 0.006f, 0.009f), Paint.Plain(Dark), 0.002f);
             m.Ball(V(0, 0.018f, 0.005f), 0.006f, Paint.Plain(Red, 0.6f), 2);
             m.Tube(new[] { V(0, -0.014f, 0.012f), V(0.004f, -0.05f, 0.02f), V(-0.004f, -0.1f, 0.01f), V(0, -0.15f, 0.02f) }, 0.003f, 0.003f, Paint.Wool(Red).Scaled(4), 7, 4);
-            return m.Build("Whistle");
+            return GearModels.Keep(m, "Hand Whistle");
         }
 
         static Mesh Calculator()
@@ -980,7 +980,7 @@ namespace Snowstar
             for (int x = 0; x < 4; x++)
                 for (int z = 0; z < 4; z++)
                     if (!(x >= 2 && z == 0)) m.Box(V(-0.031f + x * 0.0205f, 0.0135f, -0.054f + z * 0.0205f), V(0.015f, 0.011f, 0.014f), Paint.Plain(x == 3 ? Teal : 0x4A4D58, 0.5f), 0.0035f);
-            return m.Build("Calculator");
+            return GearModels.Keep(m, "Hand Calculator");
         }
 
         /// <summary>A strip of tape that hangs from the palm and curls up at the end.</summary>
@@ -998,7 +998,7 @@ namespace Snowstar
                 last = next;
             }
             m.Ball(last, V(0.02f, 0.012f, 0.012f), Paint.Snow().Scaled(3), 3, 0.1f);
-            return m.Build("Sticky tape");
+            return GearModels.Keep(m, "Hand Sticky tape");
         }
 
         /// <summary>A thread of glue, one metre long along Z and thinner in the middle.</summary>
@@ -1006,7 +1006,7 @@ namespace Snowstar
         {
             var p = new Vector2[11];
             for (int i = 0; i < 11; i++) { float t = i / 10f; p[i] = P(0.006f + 0.026f * Mathf.Pow(Mathf.Abs(t * 2 - 1), 2.5f), t); }
-            return new MeshBuilder().Lathe(Vector3.zero, p, Paint.Plain(0xF0C23A, 0.95f), 12, Q(90, 0, 0)).Build("Glue");
+            return GearModels.Keep(new MeshBuilder().Lathe(Vector3.zero, p, Paint.Plain(0xF0C23A, 0.95f), 12, Q(90, 0, 0)), "Hand Glue");
         }
 
         /// <summary>The same as a chain.</summary>
@@ -1020,7 +1020,7 @@ namespace Snowstar
                 for (int k = 0; k < 11; k++) { float a = k * Mathf.PI / 5; Vector3 flat = V(Mathf.Cos(a) * 0.011f, 0, Mathf.Sin(a) * 0.62f / links); link[k] = V(0, 0, (i + 0.5f) / links) + Q(0, 0, i % 2 * 90) * flat; }
                 m.Tube(link, 0.0032f, 0.0032f, Paint.Steel(0xC9CFD9), 6, 1);
             }
-            return m.Build("Chain");
+            return GearModels.Keep(m, "Hand Chain");
         }
 
         static Mesh Form()
@@ -1029,7 +1029,7 @@ namespace Snowstar
             m.Box(Vector3.zero, V(0.15f, 0.003f, 0.2f), Paint.Plain(0xF4F0E4, 0.15f), 0.001f);
             m.Box(V(0, 0.002f, 0.078f), V(0.1f, 0.001f, 0.012f), Paint.Plain(Teal), 0);
             for (int i = 0; i < 7; i++) m.Box(V(-0.008f * (i % 3), 0.002f, 0.052f - i * 0.018f), V(0.115f - 0.016f * (i % 3), 0.001f, 0.004f), Paint.Plain(0x6A6F7C, 0.1f), 0);
-            return m.Build("Form");
+            return GearModels.Keep(m, "Hand Form");
         }
 
         /// <summary>A red frame with a tick in it.</summary>
@@ -1039,7 +1039,7 @@ namespace Snowstar
             Paint ink = Paint.Plain(Red, 0.3f);
             foreach (int s in new[] { -1, 1 }) m.Box(V(0, 0, s * 0.021f), V(0.088f, 0.002f, 0.005f), ink, 0).Box(V(s * 0.0415f, 0, 0), V(0.005f, 0.002f, 0.044f), ink, 0);
             m.Tube(new[] { V(-0.018f, 0, 0), V(-0.006f, 0, -0.012f), V(0.02f, 0, 0.013f) }, 0.003f, 0.003f, ink, 6, 1);
-            return m.Build("Approval");
+            return GearModels.Keep(m, "Hand Approval");
         }
 
         /// <summary>Held around the handle; the rubber is 0.1 below the fist.</summary>
@@ -1048,7 +1048,7 @@ namespace Snowstar
             var m = new MeshBuilder();
             m.Box(V(0, -0.085f, 0), V(0.1f, 0.026f, 0.055f), Paint.Wood(0x6A4630), 0.006f).Box(V(0, -0.1f, 0), V(0.094f, 0.008f, 0.05f), Paint.Plain(Red, 0.2f), 0.002f);
             m.Lathe(V(0, -0.074f, 0), new[] { P(0.02f, 0), P(0.013f, 0.016f), P(0.012f, 0.06f), P(0.02f, 0.1f), P(0.026f, 0.122f), P(0.018f, 0.142f), P(0, 0.147f) }, Paint.Plain(Dark, 0.7f), 26);
-            return m.Build("Stamp");
+            return GearModels.Keep(m, "Hand Stamp");
         }
 
         /// <summary>Tip down.</summary>
@@ -1057,7 +1057,7 @@ namespace Snowstar
             var m = new MeshBuilder();
             m.Lathe(V(0, -0.075f, 0), new[] { P(0, 0), P(0.0022f, 0.002f), P(0.0065f, 0.02f), P(0.0075f, 0.04f), P(0.0075f, 0.12f), P(0.006f, 0.125f), P(0, 0.125f) }, Paint.Enamel(Red), 16);
             m.Cylinder(V(0, 0.05f, 0), 0.0035f, 0.0035f, 0.01f, Paint.Steel(), 10).Box(V(0.009f, 0.025f, 0), V(0.002f, 0.04f, 0.005f), Paint.Steel(), 0.0008f);
-            return m.Build("Pen");
+            return GearModels.Keep(m, "Hand Pen");
         }
 
         /// <summary>Paper that curls over as it leaves the printer. It is stretched along Z.</summary>
@@ -1081,7 +1081,7 @@ namespace Snowstar
                 }
                 last = next;
             }
-            return m.Build("Paper strip");
+            return GearModels.Keep(m, "Hand Paper strip");
         }
     }
 
@@ -1139,21 +1139,21 @@ namespace Snowstar
                 foreach (int s in new[] { -1, 1 }) m.Tube(new[] { V(s * 0.03f, 0.018f, -0.12f), V(s * 0.047f, 0.026f, -0.08f), V(s * 0.047f, 0.02f, -0.03f), V(s * 0.03f, 0.008f, -0.005f) }, 0.0055f, 0.0055f, Paint.Steel(0xC0713E), 8, 5);
                 m.Cylinder(V(0, 0.028f, -0.095f), 0.011f, 0.0095f, 0.006f, steel, 14).Ball(V(0, 0.036f, -0.095f), V(0.0085f, 0.0105f, 0.0085f), Paint.Light(0xFF5A3C, 3), 2);
             }
-            gadget.Add(m.Build("Grabber launcher " + Tier));
+            gadget.Add(GearModels.Keep(m, "Hand Grabber launcher " + Tier));
             if (Tier == 1)
             {
                 m = new MeshBuilder();
                 m.Cylinder(V(-0.024f, 0, 0), 0.018f, 0.018f, 0.048f, steel, 20, Quaternion.Euler(0, 0, -90));
                 for (int i = 0; i < 6; i++) m.Lathe(V(-0.018f + i * 0.0072f, 0, 0), new[] { P(0.017f, -0.0034f), P(0.0215f, 0), P(0.017f, 0.0034f) }, Paint.Wool(0xB98B5A).Scaled(6), 16, Quaternion.Euler(0, 0, -90));
                 foreach (int s in new[] { -1, 1 }) for (int i = 0; i < 4; i++) m.Ball(V(s * 0.0245f, 0, 0) + Quaternion.Euler(i * 90, 0, 0) * V(0, 0.011f, 0), 0.0032f, dark, 1);
-                gadget.Add(m.Build("Winch"), V(0, 0.045f, -0.045f), Gadget.Spin(Vector3.right, 620));
+                gadget.Add(GearModels.Keep(m, "Hand Winch"), V(0, 0.045f, -0.045f), Gadget.Spin(Vector3.right, 620));
             }
             if (Tier == 2)
             {
                 m = new MeshBuilder();
                 m.Lathe(default, new[] { P(0.03f, -0.004f), P(0.034f, 0), P(0.03f, 0.004f), P(0.026f, 0), P(0.03f, -0.004f) }, glow, 26, alongZ);
                 for (int i = 0; i < 3; i++) m.Ball(Quaternion.Euler(0, 0, i * 120) * V(0, 0.034f, 0), 0.0055f, gold, 2);
-                gadget.Add(m.Build("Field ring"), V(0, 0.004f, 0.012f), Gadget.Spin(Vector3.forward, 420));
+                gadget.Add(GearModels.Keep(m, "Hand Field ring"), V(0, 0.004f, 0.012f), Gadget.Spin(Vector3.forward, 420));
             }
             for (int i = 0; i < Tubes; i++)
             {
@@ -1161,7 +1161,7 @@ namespace Snowstar
                 float r = (0.0155f - i * 0.0026f) * (1 + 0.2f * Tier);
                 for (int k = 0; k < 6; k++) m.Cylinder(V(0, 0, k / 6f), r, r, 1 / 6f, Tier == 0 ? k % 2 == 0 ? red : cream : Tier == 1 ? k % 2 == 0 ? dark : Paint.Enamel(0xF0B62E) : k % 3 == 1 ? glow : white, 14, alongZ, 0);
                 m.Cylinder(V(0, 0, 0.93f), r * 1.25f, r * 1.25f, 0.07f, Tier == 2 ? gold : steel, 14, alongZ, 0.001f);
-                tubes[i] = Kit.Make("Tube", m.Build("Grabber tube " + Tier), root);
+                tubes[i] = Kit.Make("Tube", GearModels.Keep(m, "Hand Grabber tube " + Tier), root);
             }
             m = new MeshBuilder();
             if (Tier == 0) m.Ball(Vector3.zero, V(0.019f, 0.019f, 0.016f), gold, 2);
@@ -1177,7 +1177,7 @@ namespace Snowstar
                 m.Tube(new[] { V(-0.021f, 0, 0.066f), V(-0.022f, 0, 0.04f), V(0, 0, 0.018f), V(0.022f, 0, 0.04f), V(0.021f, 0, 0.066f) }, 0.0098f, 0.0098f, Paint.Enamel(0xC22F38), 12, 6);
                 foreach (int s in new[] { -1, 1 }) m.Cylinder(V(s * 0.021f, 0, 0.064f), 0.0104f, 0.0104f, 0.018f, Paint.Steel(0xE4E8EE), 14, alongZ, 0.0015f);
             }
-            head = Kit.Make("Wrist", m.Build("Grabber wrist " + Tier), root);
+            head = Kit.Make("Wrist", GearModels.Keep(m, "Hand Grabber wrist " + Tier), root);
             m = new MeshBuilder();
             if (Tier == 0)
             {
@@ -1194,7 +1194,7 @@ namespace Snowstar
                 if (Tier == 1) for (int i = 0; i < 3; i++) m.Box(V(0, 0.026f - i * 0.0085f, 0.066f + i * 0.0085f), V(0.0165f, 0.007f, 0.0085f), dark, 0.002f, Quaternion.Euler(42, 0, 0));
                 else m.Ball(V(0, 0.012f, 0.085f) * s, V(0.0105f, 0.0085f, 0.0115f), gold, 2).Ball(V(0, 0.0065f, 0.083f) * s, V(0.0075f, 0.005f, 0.0075f), glow, 2);
             }
-            Mesh jaw = m.Build("Grabber jaw " + Tier);
+            Mesh jaw = GearModels.Keep(m, "Hand Grabber jaw " + Tier);
             jaws = new Transform[3 + Tier];
             for (int i = 0; i < jaws.Length; i++) jaws[i] = Kit.Make("Jaw", jaw, head);
             root.gameObject.SetActive(false);

@@ -261,7 +261,9 @@ namespace Snowstar
             double gain = Game.ApplyOffline(away);
             // Saved at once, so the same absence is never paid twice.
             Save();
-            if (gain > 0 && away > 60) Notice("While you were out", Words.Offline(away, gain));
+            // The game was closed while the tree touched the star: the party is still to come.
+            if (Game.S.Won && !Game.S.EndingSeen) StartScene(Gnomes.Finale, FinishEnding);
+            else if (gain > 0 && away > 60) Notice("While you were out", Words.Offline(away, gain));
         }
 
         /// <summary>Starts in the first empty slot, or asks for one when all are in use.</summary>
@@ -481,10 +483,12 @@ namespace Snowstar
             Hud.Show("sheet", false);
             screen = Screen_.Dialog;
             Hud.Dialog("Proposal: strategic replanting", Words.Replant(Game),
-                ("Keep growing", "plain", CloseDialog),
+                ("Keep growing", "plain", () => { CloseDialog(); NextScene(); }),
                 ("Replant", "danger", () =>
                 {
                     CloseDialog();
+                    // What was ordered last is gone with the tree. Its showing waits for the next time.
+                    scenes.Clear();
                     Game.Replant();
                     World.Refresh();
                     World.Ball.Snap(Game.S);
@@ -502,14 +506,16 @@ namespace Snowstar
             if (screen != Screen_.Sheet || !Game.Buy(u)) return;
             Hud.Bought(u);
             int tier = Game.Tier(u);
-            if (u == Upgrade.Gnomes && !Game.S.GnomesMet) { Game.S.GnomesMet = true; scenes.Enqueue((u, 0)); }
+            if (u == Upgrade.Gnomes && !Game.S.GnomesMet) Queue(u, 0);
             // Each new look has its moment once in a career; everything else is a gesture.
-            if (tier > Game.S.TierSeen[(int)u]) { Game.S.TierSeen[(int)u] = tier; scenes.Enqueue((u, tier)); }
+            if (tier > Game.S.TierSeen[(int)u]) Queue(u, tier);
             else Player.Bought(u);
             Sound.Play("Bell", 0.35f, 1.3f);
             if (Game.S.HintsSeen == 3) Game.S.HintsSeen = 4;
             Save();
         }
+
+        void Queue(Upgrade u, int tier) { if (!scenes.Contains((u, tier))) scenes.Enqueue((u, tier)); }
 
         void ChooseOrnament(int slot)
         {
@@ -526,6 +532,10 @@ namespace Snowstar
         {
             if (scenes.Count == 0) { screen = Screen_.Playing; return; }
             (Upgrade gear, int tier) = scenes.Dequeue();
+            // It counts as seen from here on, not when it was ordered: the game may be closed in between.
+            if (gear == Upgrade.Gnomes) Game.S.GnomesMet = true;
+            Game.S.TierSeen[(int)gear] = Math.Max(Game.S.TierSeen[(int)gear], tier);
+            Save();
             if (gear == Upgrade.Gnomes) StartScene(tier, NextScene);
             else StartShowcase(gear, tier);
         }
@@ -598,6 +608,8 @@ namespace Snowstar
 
         void FinishEnding()
         {
+            Game.S.EndingSeen = true;
+            Save();
             Hud.Show("hud", false);
             screen = Screen_.Dialog;
             Hud.Dialog("Target met", Words.Ending(Game),
@@ -615,6 +627,8 @@ namespace Snowstar
         {
             Keyboard keys = Keyboard.current;
             bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
+            // The key that closes the order sheet must not skip the scene that starts with it.
+            bool running = InScene;
             if (keys != null)
             {
                 bool tab = keys.tabKey.wasPressedThisFrame;
@@ -630,8 +644,8 @@ namespace Snowstar
             // The key that skips a scene must not make the player jump as well.
             bool space = keys != null && keys.spaceKey.wasPressedThisFrame;
             jumpReady = screen == Screen_.Playing;
-            if (screen == Screen_.Scene && (!Gnomes.Acting || escape || space)) FinishScene();
-            else if (screen == Screen_.Showcase && (!Player.Showing || escape || space)) FinishShowcase();
+            if (screen == Screen_.Scene && (!Gnomes.Acting || running && (escape || space))) FinishScene();
+            else if (screen == Screen_.Showcase && (!Player.Showing || running && (escape || space))) FinishShowcase();
             Icons.Show(Game);
             if (screen == Screen_.Showcase || screen == Screen_.Scene) Hud.Caption(Player.ShowTitle, Player.ShowLine);
             if (screen == Screen_.Wardrobe)
