@@ -1,0 +1,15 @@
+Copyright (c) 2026 fallendaytona. All rights reserved.
+
+You may download and play the released game for your own, non-commercial use.
+You may read the source code in this repository. No other permission is granted:
+do not copy, change, redistribute or sell the code or the game, in whole or in
+part, without written permission from the copyright holder. Rights that GitHub's
+Terms of Service give to other GitHub users are not affected.
+
+This license does not cover third-party material, which keeps its own license:
+textures (Poly Haven, CC0), sounds and voices (OpenGameArt, CC0), the Barlow
+Condensed font (SIL Open Font License 1.1, see Assets/Fonts/OFL.txt) and the
+Unity runtime in the released build (Unity's own terms). See CREDITS.md.
+
+The software is provided "as is", without warranty of any kind. The copyright
+holder is not liable for any damage that arises from its use.

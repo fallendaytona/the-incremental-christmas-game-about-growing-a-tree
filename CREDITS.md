@@ -7,7 +7,7 @@ https://polyhaven.com/textures
 snow_02, snow_floor, white_rough_plaster, weathered_planks, pine_bark, rock_wall_08, castle_brick_07, grey_roof_tiles, blue_metal_plate, wool_boucle. Packed into `Assets/Art/Textures`. The knit and the twill are drawn by `Tools/fabric.py`.
 
 ## Font: Barlow Condensed, SIL Open Font License 1.1
-Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). `Assets/Fonts`.
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). `Assets/Fonts`, license in `Assets/Fonts/OFL.txt`.
 
 ## Sounds: OpenGameArt, CC0
 https://opengameart.org

@@ -75,3 +75,7 @@ In a development build, F1 opens a menu with cheats and F2 lets you fly.
 Textures from Poly Haven, sounds from OpenGameArt (both CC0) and the font Barlow Condensed (OFL). Details are in [CREDITS.md](CREDITS.md).
 
 Merrily Incorporated does not exist. All joy reserved.
+
+## License
+
+All rights reserved: you may play the game and read the code. See [LICENSE](LICENSE). Third-party assets keep their own licenses.
