@@ -8,6 +8,14 @@ The Incremental Christmas Game About Growing A Tree is a first-person incrementa
 
 [Watch it with sound](docs/gameplay.mp4)
 
+## Install (Windows)
+
+1. Download [ChristmasTree-Windows.zip](https://github.com/fallendaytona/the-incremental-christmas-game-about-growing-a-tree/releases/latest/download/ChristmasTree-Windows.zip).
+2. Right-click the zip and choose **Extract All**.
+3. Open the extracted `ChristmasTree-Windows` folder and start `ChristmasTree.exe`.
+
+The game is not code-signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To uninstall, delete the folder.
+
 ## What you do
 
 - **Roll.** The ball grows on snow and swallows everything it is big enough for, from pine cones to churches.
@@ -45,7 +53,7 @@ There are three save slots. The game saves by itself.
 
 ## Build it
 
-There is no download yet. You need Windows and [Unity 6000.7.1f1](https://unity.com/releases/editor/archive) with Windows build support.
+To build it yourself you need Windows and [Unity 6000.7.1f1](https://unity.com/releases/editor/archive) with Windows build support.
 
 1. Clone this repository and open the folder in Unity Hub.
 2. In Unity, choose **ChristmasTree > Build for Windows**.
