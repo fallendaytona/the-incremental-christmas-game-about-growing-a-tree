@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Snowstar.Core
+namespace ChristmasTree.Core
 {
     [Serializable]
     public class OrnamentChoice
@@ -9,6 +9,10 @@ namespace Snowstar.Core
         public int A, B, C;
         public int this[int i] { get { return i == 0 ? A : i == 1 ? B : C; } }
     }
+
+    /// <summary>A snowball that was left lying while another was rolled.</summary>
+    [Serializable]
+    public class SnowBall { public float X, Z, Diameter; }
 
     /// <summary>Everything that is saved.</summary>
     [Serializable]
@@ -33,6 +37,8 @@ namespace Snowstar.Core
         /// <summary>False after a delivery, until the player rolls a new ball.</summary>
         public bool HasBall;
         public float BallDiameter = Tuning.BaseStartDiameter, BallX, BallZ = -6f;
+        /// <summary>The other balls. The fields above are the one last touched.</summary>
+        public List<SnowBall> Resting = new List<SnowBall>();
         public float PlayerX, PlayerZ = -7.4f;
 
         // Kept when replanting
@@ -84,6 +90,9 @@ namespace Snowstar.Core
             if (!(BallDiameter >= Tuning.BaseStartDiameter && BallDiameter <= max * 1.5f)) BallDiameter = Tuning.BaseStartDiameter;
             if (!(Math.Abs(BallX) < 1000f && Math.Abs(BallZ) < 1000f)) { BallX = 0f; BallZ = -6f; }
             if (!(Math.Abs(PlayerX) < 1000f && Math.Abs(PlayerZ) < 1000f)) { PlayerX = BallX; PlayerZ = BallZ; }
+            if (Resting == null) Resting = new List<SnowBall>();
+            Resting.RemoveAll(b => b == null || !(b.Diameter >= Tuning.BaseStartDiameter && b.Diameter <= max * 1.5f) || !(Math.Abs(b.X) < 1000f && Math.Abs(b.Z) < 1000f));
+            if (Resting.Count > Tuning.MaxBalls - 1) Resting.RemoveRange(Tuning.MaxBalls - 1, Resting.Count - (Tuning.MaxBalls - 1));
             return true;
         }
 

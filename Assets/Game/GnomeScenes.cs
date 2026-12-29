@@ -2,10 +2,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 using Random = UnityEngine.Random;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// What all scenes with the gnomes share: a stage, a camera, props, and a story that runs as one iterator.

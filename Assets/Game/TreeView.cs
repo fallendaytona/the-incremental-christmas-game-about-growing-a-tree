@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The star tree with its lights and ornaments, and the North Star above it.</summary>
     public class TreeView : MonoBehaviour

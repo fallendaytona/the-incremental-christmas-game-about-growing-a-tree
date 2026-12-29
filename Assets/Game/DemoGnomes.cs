@@ -3,9 +3,9 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Started with "-demo gnomes folder". Set GNOME_SCENES to a comma separated list to film only those scenes.</summary>
     public static class DemoGnomes

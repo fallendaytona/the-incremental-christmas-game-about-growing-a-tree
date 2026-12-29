@@ -2,7 +2,7 @@
 
 - Host and builder: Claude Code (Claude). Reviewer and inspector: fresh Claude sessions (Codex and Gemini not installed, so blind spots are shared).
 - Models: CLI defaults.
-- Scope: Snowstar, PLAN.md. Research: none.
+- Scope: The Incremental Christmas Game About Growing A Tree, PLAN.md. Research: none.
 - Authorization: planning and review only. Building needs the user's sign-off.
 - Limits: 5 review rounds, 2 fix rounds, 2 inspection rounds.
 
@@ -54,14 +54,14 @@ Result: ~/.council/runs/claudex-rejsj_6d/result.json
       "id": "F6",
       "severity": "medium",
       "path": "PLAN.md (Technical approach: scene, URP)",
-      "evidence": "The village is generated entirely in code with one bootstrap component. In URP builds, shaders and variants that no asset or scene references are stripped. A material created through `Shader.Find` can then work in the Editor but render magenta or be null in Snowstar.exe, and the same applies to the outline shader.",
+      "evidence": "The village is generated entirely in code with one bootstrap component. In URP builds, shaders and variants that no asset or scene references are stripped. A material created through `Shader.Find` can then work in the Editor but render magenta or be null in ChristmasTree.exe, and the same applies to the outline shader.",
       "fix": "Keep serialized material assets (lit, outline, any emissive or transparent variants) referenced by the bootstrap component or placed in Resources, and clone them at runtime. Check the built player visually early, in milestone 2."
     },
     {
       "id": "F7",
       "severity": "medium",
       "path": "PLAN.md (Verification 1 and 3)",
-      "evidence": "On Windows, PowerShell does not wait for a GUI-subsystem program such as Unity.exe when it is run directly, so the expected exit code is not reliably captured. A failed BuildPipeline build returns a BuildReport and does not throw, so with `-quit` it can exit 0. An old Build/Snowstar.exe would then satisfy the existence check.",
+      "evidence": "On Windows, PowerShell does not wait for a GUI-subsystem program such as Unity.exe when it is run directly, so the expected exit code is not reliably captured. A failed BuildPipeline build returns a BuildReport and does not throw, so with `-quit` it can exit 0. An old Build/ChristmasTree.exe would then satisfy the existence check.",
       "fix": "Run both commands with `Start-Process -Wait -PassThru` and check `.ExitCode`. Have BuildWindows call `EditorApplication.Exit(1)` unless the report result is Succeeded. Delete Build/ and test-results.xml before running, and check that the results file reports a non-zero test count."
     },
     {

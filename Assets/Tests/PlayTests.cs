@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
 /// <summary>Long random play and damaged saves: things that must hold whatever the player does.</summary>
 public class PlayTests
@@ -120,7 +120,8 @@ public class PlayTests
 
     static void PlayAtRandom(int ring, bool equipped)
     {
-        int seed = ring * 2 + (equipped ? 1 : 0), balls = 1, step = 0;
+        int seed = ring * 2 + (equipped ? 1 : 0), step = 0;
+        bool swapped = false;
         var luck = new System.Random(seed);
         Game g = Village(ring, equipped ? Tuning.RingCap[ring] * 0.6f : 0.5f, s =>
         {
@@ -131,8 +132,10 @@ public class PlayTests
             for (int i = 0; i < GameState.OrnamentCount; i++) s.Ornaments[i] = luck.Next(3);
         });
         double grown = 0;
-        g.Made += () => { balls++; Assert.AreEqual(1, balls, "second ball, step " + step); };
-        g.Deposited += v => { balls--; Assert.AreEqual(0, balls, "sold without a ball, step " + step); };
+        g.Made += () => Assert.IsTrue(g.S.HasBall, "made without a ball, step " + step);
+        g.Deposited += v => Assert.IsFalse(g.S.HasBall, "sold and still there, step " + step);
+        g.Parked += b => swapped = true;
+        g.Taken += b => swapped = true;
         g.Absorbed += i => grown += Cube(g.Props[i].Size);
         g.PropReturned += i => Assert.IsTrue(g.Props[i].X == g.Props[i].HomeX && g.Props[i].Z == g.Props[i].HomeZ, "came back somewhere else");
         var player = new Wanderer(g, seed);
@@ -143,11 +146,13 @@ public class PlayTests
             float d = s.BallDiameter, x = s.BallX, z = s.BallZ;
             double water = s.Water;
             grown = 0;
+            swapped = false;
             player.Tick();
             string at = "step " + step + ": ";
             Assert.GreaterOrEqual(s.Water, water, at + "the tree shrank");
-            Assert.AreEqual(balls == 1, s.HasBall, at + "ball count");
-            if (had && s.HasBall)
+            Assert.LessOrEqual((s.HasBall ? 1 : 0) + s.Resting.Count, Tuning.MaxBalls, at + "too many balls");
+            foreach (SnowBall b in s.Resting) Assert.IsTrue(b.Diameter > 0 && !float.IsNaN(b.X + b.Z + b.Diameter), at + "a resting ball went wrong");
+            if (had && s.HasBall && !swapped)
             {
                 double cap = g.Cap;
                 Assert.LessOrEqual(s.BallDiameter, Math.Max(d, cap) + 1e-3, at + "grew past the cap");
@@ -157,7 +162,7 @@ public class PlayTests
             }
             Assert.IsNull(Wrong(g), at);
             if (step % 50 == 0) Assert.IsNull(WrongProp(g), at);
-            if (player.Office()) balls = 0;
+            player.Office();
             Assert.IsNull(Wrong(g), at + "after the paperwork");
         }
     }
@@ -168,7 +173,7 @@ public class PlayTests
     public void MangledSavesNeverBreakTheGame()
     {
         var random = new System.Random(5);
-        string folder = Path.Combine(Path.GetTempPath(), "snowstar-mangled-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Combine(Path.GetTempPath(), "christmastree-mangled-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {

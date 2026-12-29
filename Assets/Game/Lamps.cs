@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The lamp posts along the avenues. They sway, and a big enough ball knocks them over; the company puts them back up.</summary>
     public class Lamps : MonoBehaviour
@@ -48,7 +48,7 @@ namespace Snowstar
                         t.rotation = Quaternion.LookRotation(q * Vector3.forward * -1) * Quaternion.Euler(0, t.localPosition.x * t.localPosition.z > 0 ? 60 : -60, 0);
                         t.localScale = Vector3.one * (1 + ring * 0.35f);
                         var light = Kit.Group("Lamp light", t, Effects.LampHead).gameObject.AddComponent<Light>();
-                        world.AddLight(light, new Color(1, 0.62f, 0.28f), 14 + ring * 4, 14 + ring * 10);
+                        world.AddLight(light, new Color(1, 0.62f, 0.28f), 14 + ring * 4, 14 + ring * 10, false, 0.42f * t.localScale.x);
                         var lamp = new Lamp { Post = t, View = t.GetComponent<MeshRenderer>(), Light = light, Foot = t.localPosition, Stands = t.localRotation, Size = t.localScale.x, Seed = lamps.Count * 1.7f };
                         lamp.Beam = Kit.Make("Beam", beam, t, Effects.LampHead + Vector3.down * 0.05f, Kit.Cone);
                         if (lamps.Count % 3 == 0) lamp.Sign = Kit.Make("Hanging sign", sign, t, new Vector3(0, 2.72f, -0.42f));

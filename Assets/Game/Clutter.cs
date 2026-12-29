@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Models of the small things around the tree. Same rules as in Models: they stand on the ground and fit a circle with diameter 1.</summary>
     public static class Clutter

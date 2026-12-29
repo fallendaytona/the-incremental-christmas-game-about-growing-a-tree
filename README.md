@@ -1,8 +1,8 @@
-# Snowstar
+# The Incremental Christmas Game About Growing A Tree
 
 **A heartwarming tale of quarterly growth.**
 
-Snowstar is a first-person incremental game about a snowball, a tree and a company that treats both as a target. Roll snow through a Christmas village at night, sell it to the tree, and spend the money on equipment that makes the next ball bigger. The tree starts as a twig. The North Star is 1000 metres up.
+The Incremental Christmas Game About Growing A Tree is a first-person incremental game about a snowball, a tree and a company that treats both as a target. Roll snow through a Christmas village at night, sell it to the tree, and spend the money on equipment that makes the next ball bigger. The tree starts as a twig. The North Star is 1000 metres up.
 
 ![Gameplay](docs/gameplay.gif)
 
@@ -48,8 +48,8 @@ There are three save slots. The game saves by itself.
 There is no download yet. You need Windows and [Unity 6000.7.1f1](https://unity.com/releases/editor/archive) with Windows build support.
 
 1. Clone this repository and open the folder in Unity Hub.
-2. In Unity, choose **Snowstar > Build for Windows**.
-3. Start `Build/Snowstar.exe`.
+2. In Unity, choose **ChristmasTree > Build for Windows**.
+3. Start `Build/ChristmasTree.exe`.
 
 In a development build, F1 opens a menu with cheats and F2 lets you fly.
 

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Short performances of the hands: one per upgrade, some for a good deposit and a few to pass the time.</summary>
     public enum Act { None, Boots, Tighten, Thermos, Accounting, Grabber, Snowball, Whistle, Espresso, Sticky, Extinguish, Steer, Card, Coins, Alarm, Stamp, Strike, ThumbsUp, FistPump, Clap, Brush, Guns, Kiss, Rub, Warm, Wiggle }
@@ -144,6 +144,12 @@ namespace Snowstar
                     strikes = Kit.Make("Red pen", GearModels.Keep(new MeshBuilder().Box(V(0, 0, 0), V(0.42f, 0.022f, 0.006f), Paint.Plain(Red, 0.6f), 0.002f), "Hand Red pen"), clipboard);
                     pen = Held(u, "Pen", Pen, right, new Vector3(-0.012f, -0.05f, 0.135f), Upright);
                     break;
+            }
+            foreach (Transform t in owned[i])
+            {
+                if (t == strand || t == coin) continue;
+                Glove.Touchable(t);
+                foreach (Glove hand in new[] { left, right }) if (t.parent == hand.Root) hand.Fit(t);
             }
         }
 

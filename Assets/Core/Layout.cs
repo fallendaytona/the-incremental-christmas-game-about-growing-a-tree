@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Snowstar.Core
+namespace ChristmasTree.Core
 {
     public struct Prop
     {

@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Random = UnityEngine.Random;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// The end of the season. The tree has touched the star; the crew comes to look at it, burns its targets, and says thank you

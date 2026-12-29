@@ -1,5 +1,5 @@
 {
   "name": "Game.Unity",
-  "rootNamespace": "Snowstar",
+  "rootNamespace": "ChristmasTree",
   "references": ["Game.Core", "Unity.InputSystem", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"]
 }

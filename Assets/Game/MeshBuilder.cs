@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>What a surface is made of. Every model shares one material; this is stored per vertex.</summary>
     public struct Paint : IEquatable<Paint>
     {
         // Order of the layers in the surface texture arrays.
-        const int SnowTex = 0, PackedTex = 1, PlasterTex = 2, PlankTex = 3, BarkTex = 4, StoneTex = 5, BrickTex = 6, TileTex = 7, MetalTex = 8, WoolTex = 9;
+        const int SnowTex = 0, PackedTex = 1, PlasterTex = 2, PlankTex = 3, BarkTex = 4, StoneTex = 5, BrickTex = 6, TileTex = 7, MetalTex = 8, WoolTex = 9, KnitTex = 10, TwillTex = 11;
 
         public Color32 Tint;
         /// <summary>Texture layer, how strongly it shows, and repeats per metre.</summary>
@@ -40,6 +40,10 @@ namespace Snowstar
         public static Paint Wool(int hex) { return Make(hex, WoolTex, 0.35f, 1.6f, 0.05f); }
         /// <summary>The same cloth with its full plaid pattern.</summary>
         public static Paint Plaid(int hex) { return Make(hex, WoolTex, 1, 1.6f, 0.05f); }
+        /// <summary>Rows of stitches, 4 mm wide.</summary>
+        public static Paint Knit(int hex) { return Make(hex, KnitTex, 0.85f, 15.6f, 0.05f); }
+        /// <summary>Tightly woven work cloth.</summary>
+        public static Paint Twill(int hex, float smooth = 0.2f) { return Make(hex, TwillTex, 0.6f, 9, smooth); }
         public static Paint Needles(int hex = 0x24543B) { return Make(hex, BarkTex, 0.5f, 1.5f, 0.1f); }
         /// <summary>Clean surface with a hint of grain: rubber, skin, plastic, polished wood.</summary>
         public static Paint Plain(int hex, float smooth = 0.4f) { return Make(hex, PlasterTex, 0.12f, 0.6f, smooth); }
@@ -49,6 +53,9 @@ namespace Snowstar
         /// <summary>The same surface with snow lying on top of it.</summary>
         public Paint Frosted(float amount = 1) { Paint p = this; p.Frost = amount; return p; }
         public Paint Scaled(float factor) { Paint p = this; p.Scale *= factor; return p; }
+
+        /// <summary>For things that point along Z, such as sleeves and fingers: the cloth runs that way on all sides.</summary>
+        public Paint Lengthwise() { return Scaled(-1); }
 
         public bool Equals(Paint o)
         {
@@ -82,6 +89,9 @@ namespace Snowstar
         public Matrix4x4 Transform = Matrix4x4.identity;
 
         /// <summary>Places the shapes that follow. Call without arguments to reset.</summary>
+        /// <summary>Builds everything with far fewer triangles and without rounded edges, for things that are seen from far away.</summary>
+        public bool Coarse;
+
         public MeshBuilder At(Vector3 position = default, Quaternion? rotation = null, float scale = 1)
         {
             Transform = Matrix4x4.TRS(position, rotation ?? Quaternion.identity, Vector3.one * scale);
@@ -156,7 +166,7 @@ namespace Snowstar
         {
             Quaternion q = rotation ?? Quaternion.identity;
             Vector3 h = size * 0.5f;
-            float least = Mathf.Min(h.x, h.y, h.z), b = bevel < 0 ? least * 0.22f : Mathf.Min(bevel, least);
+            float least = Mathf.Min(h.x, h.y, h.z), b = Coarse ? 0 : bevel < 0 ? least * 0.22f : Mathf.Min(bevel, least);
             Vector3 core = h - Vector3.one * b;
             for (int axis = 0; axis < 3; axis++)
                 for (int side = -1; side <= 1; side += 2)
@@ -198,6 +208,7 @@ namespace Snowstar
         public MeshBuilder Lathe(Vector3 foot, Vector2[] profile, Paint paint, int sides = 24, Quaternion? rotation = null)
         {
             Quaternion q = rotation ?? Quaternion.identity;
+            if (Coarse) sides = Mathf.Max(6, sides / 2);
             for (int k = 0; k < sides; k++)
             {
                 Vector3 a = Around(k, sides), b = Around(k + 1, sides);
@@ -232,6 +243,7 @@ namespace Snowstar
         public MeshBuilder Ball(Vector3 centre, Vector3 radii, Paint paint, int detail = 3, float rough = 0, float bumps = 2.5f, Quaternion? rotation = null)
         {
             Quaternion q = rotation ?? Quaternion.identity;
+            if (Coarse) detail = Mathf.Max(Mathf.Min(detail, 1), detail - 1);
             float t = (1 + Mathf.Sqrt(5)) / 2;
             Vector3[] v =
             {
@@ -282,6 +294,7 @@ namespace Snowstar
         /// <summary>Round tube through the given points with round ends. The radius runs from the first to the last value.</summary>
         public MeshBuilder Tube(Vector3[] points, float from, float to, Paint paint, int sides = 10, int steps = 6)
         {
+            if (Coarse) { sides = Mathf.Max(4, sides / 2); steps = Mathf.Max(1, steps / 2); }
             var path = new List<Vector3>();
             for (int i = 0; i < points.Length - 1; i++)
                 for (int k = 0; k < steps; k++)
@@ -347,6 +360,110 @@ namespace Snowstar
 
             Vector2 Inset(Vector2 p) { return p - (p - middle).normalized * bevel; }
             Vector3 P(Vector2 p, float z) { return centre + q * new Vector3(p.x, p.y, z); }
+        }
+
+        /// <summary>A round thing along Z with any radius at any place: angle in degrees (0 is up, 90 is -X), share of the length from 0 to 1. Every facet can have its own paint, by its column and row.</summary>
+        public MeshBuilder Cloth(float from, float to, Func<float, float, float> radius, Func<int, int, Paint> paint, int sides, int rows)
+        {
+            var points = new Vector3[rows + 1, sides];
+            for (int i = 0; i <= rows; i++)
+                for (int k = 0; k < sides; k++)
+                {
+                    float a = k * 360f / sides, r = radius(a, i / (float)rows);
+                    points[i, k] = new Vector3(-Mathf.Sin(a * Mathf.Deg2Rad) * r, Mathf.Cos(a * Mathf.Deg2Rad) * r, Mathf.Lerp(from, to, i / (float)rows));
+                }
+            Vector3 low = new Vector3(0, 0, from), high = new Vector3(0, 0, to);
+            for (int k = 0; k < sides; k++)
+            {
+                int n = (k + 1) % sides;
+                for (int i = 0; i < rows; i++) Quad(points[i, k], points[i, n], points[i + 1, n], points[i + 1, k], paint(k, i));
+                Triangle(low, points[0, n], points[0, k], paint(k, 0));
+                Triangle(high, points[rows, k], points[rows, n], paint(k, rows - 1));
+            }
+            return Smooth();
+        }
+
+        /// <summary>
+        /// The surface of anything that can be said as a distance: below 0 is inside. Parts that are joined softly flow into each other, which no other solid here can do.
+        /// The shape has to fit into the box from low to high. Works like surface nets: one corner in each cell that the surface passes, one facet for each edge that it cuts.
+        /// </summary>
+        public MeshBuilder Sculpt(Vector3 low, Vector3 high, float cell, Func<Vector3, float> shape, Func<Vector3, Paint> paint)
+        {
+            // Faces in the outermost cells are not made. A margin keeps a shape that nearly fills its box closed there.
+            low -= Vector3.one * (cell * 2);
+            high += Vector3.one * cell;
+            int nx = Mathf.CeilToInt((high.x - low.x) / cell) + 1, ny = Mathf.CeilToInt((high.y - low.y) / cell) + 1, nz = Mathf.CeilToInt((high.z - low.z) / cell) + 1;
+            var d = new float[nx * ny * nz];
+            // Most of the box is far from the surface. There, one value does for a whole block.
+            const int block = 4;
+            for (int bz = 0; bz < nz; bz += block) for (int by = 0; by < ny; by += block) for (int bx = 0; bx < nx; bx += block)
+            {
+                float middle = shape(low + new Vector3(bx + 1.5f, by + 1.5f, bz + 1.5f) * cell);
+                bool far = Mathf.Abs(middle) > cell * block * 1.6f;
+                for (int z = bz; z < Mathf.Min(bz + block, nz); z++) for (int y = by; y < Mathf.Min(by + block, ny); y++) for (int x = bx; x < Mathf.Min(bx + block, nx); x++)
+                    d[x + y * nx + z * nx * ny] = far ? middle : shape(low + new Vector3(x, y, z) * cell);
+            }
+            for (int z = 0; z < nz; z++) for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++)
+                if (d[x + y * nx + z * nx * ny] < 0 && (x < 2 || y < 2 || z < 2 || x == nx - 1 || y == ny - 1 || z == nz - 1))
+                {
+                    Debug.LogError("Sculpt box too small, the mesh has a hole: " + low + " to " + high);
+                    x = nx; y = ny; z = nz;
+                }
+            int[] step = { 1, nx, nx * ny };
+            Vector3[] way = { Vector3.right, Vector3.up, Vector3.forward };
+            var spots = new Vector3[d.Length];
+            var normals = new Vector3[d.Length];
+            for (int z = 0; z < nz - 1; z++) for (int y = 0; y < ny - 1; y++) for (int x = 0; x < nx - 1; x++)
+            {
+                int at = x + y * nx + z * nx * ny, cuts = 0;
+                Vector3 sum = Vector3.zero, slope = Vector3.zero;
+                for (int axis = 0; axis < 3; axis++)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int u = (axis + 1) % 3, v = (axis + 2) % 3, a = at + (k & 1) * step[u] + (k >> 1) * step[v];
+                        float da = d[a], db = d[a + step[axis]];
+                        slope[axis] += db - da;
+                        if (da < 0 == db < 0) continue;
+                        cuts++;
+                        sum += (k & 1) * way[u] + (k >> 1) * way[v] + way[axis] * (da / (da - db));
+                    }
+                if (cuts == 0) continue;
+                Vector3 p = low + (new Vector3(x, y, z) + sum / cuts) * cell;
+                normals[at] = Unit(slope);
+                // Cells cut corners; a small step along the slope puts the point back onto the surface.
+                spots[at] = p - normals[at] * Mathf.Clamp(shape(p), -cell, cell) * 0.8f;
+            }
+            for (int z = 1; z < nz - 1; z++) for (int y = 1; y < ny - 1; y++) for (int x = 1; x < nx - 1; x++)
+            {
+                int at = x + y * nx + z * nx * ny;
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    bool inside = d[at] < 0;
+                    if (inside == d[at + step[axis]] < 0) continue;
+                    int u = step[(axis + 1) % 3], v = step[(axis + 2) % 3], a = at - u - v, b = at - v, c = at, e = at - u;
+                    if (!inside) (b, e) = (e, b);
+                    Paint one = paint((spots[a] + spots[b] + spots[c] + spots[e]) * 0.25f);
+                    Triangle(spots[a], spots[b], spots[c], normals[a], normals[b], normals[c], one);
+                    Triangle(spots[a], spots[c], spots[e], normals[a], normals[c], normals[e], one);
+                }
+            }
+            shapeStart = corners.Count;
+            return this;
+        }
+
+        /// <summary>A strand of fur or a loose thread end: three thin faces, lit like the surface it grows on.</summary>
+        public MeshBuilder Tuft(Vector3 root, Vector3 tip, float wide, Paint paint)
+        {
+            Vector3 way = (tip - root).normalized, side = Vector3.Cross(way, Mathf.Abs(way.y) < 0.9f ? Vector3.up : Vector3.right).normalized * wide;
+            Quaternion third = Quaternion.AngleAxis(120, way);
+            for (int k = 0; k < 3; k++)
+            {
+                Vector3 next = third * side;
+                Triangle(root + side, root + next, tip, (way + side / wide * 0.6f).normalized, (way + next / wide * 0.6f).normalized, way, paint);
+                side = next;
+            }
+            shapeStart = corners.Count;
+            return this;
         }
 
         // ---- Result ----

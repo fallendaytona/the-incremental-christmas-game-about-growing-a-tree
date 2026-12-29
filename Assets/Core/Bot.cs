@@ -1,6 +1,6 @@
 using System;
 
-namespace Snowstar.Core
+namespace ChristmasTree.Core
 {
     /// <summary>A simple greedy player. The pacing tests use it to check that the game can be finished in time.</summary>
     public class Bot

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The ice walls around the closed areas. When an area opens, its wall cracks, trembles and comes down in a wave that runs both ways from the player.</summary>
     public class IceWalls : MonoBehaviour

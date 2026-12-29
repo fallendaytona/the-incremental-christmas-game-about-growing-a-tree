@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The snowball: it rolls, wobbles and bursts, carries the things stuck in it and presses a track into the snow.</summary>
     public class BallView : MonoBehaviour
@@ -25,6 +25,10 @@ namespace Snowstar
             public Spring Pop, Sink;
         }
 
+        /// <summary>What a ball looks like beyond its size: how it lies and what sticks in it.</summary>
+        struct Thing { public Mesh Mesh; public Vector3 Way; public Quaternion Turn; public float Size, Tall, Foot; public bool Pressed; }
+        class Resting { public Transform Root; public Quaternion Roll; public readonly List<Thing> Things = new List<Thing>(); }
+
         /// <summary>A lump of snow that is swept up from the ground into the new ball.</summary>
         struct Clod { public Vector3 From; public float Age, Time, Size, Bend; }
 
@@ -35,6 +39,9 @@ namespace Snowstar
         // Body squashes, level undoes its turn, roller rolls.
         Transform body, level, roller, skin;
         Material snow;
+        Mesh lumps;
+        readonly Dictionary<SnowBall, Resting> resting = new Dictionary<SnowBall, Resting>();
+        readonly List<SnowBall> gone = new List<SnowBall>();
         Track track;
         readonly Stuck[] stuck = new Stuck[MaxStuck];
         int next;
@@ -57,7 +64,7 @@ namespace Snowstar
             level = Kit.Group("Level", body);
             roller = Kit.Group("Roll", level);
             snow = new Material(Kit.Surface);
-            Mesh lumps = Lumps();
+            lumps = Lumps();
             skin = Kit.Make("Snow", lumps, roller, default, snow);
             skin.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             for (int i = 0; i < MaxStuck; i++)
@@ -102,8 +109,109 @@ namespace Snowstar
             return mesh;
         }
 
-        /// <summary>The ball reads heat and charging from the current game.</summary>
-        public void Watch(Game g) { game = g; }
+        /// <summary>The ball reads heat and charging from the current game, and follows which of the balls is in play.</summary>
+        public void Watch(Game g)
+        {
+            game = g;
+            foreach (Resting r in resting.Values) Destroy(r.Root.gameObject);
+            resting.Clear();
+            g.Parked += Leave;
+            g.Taken += TakeUp;
+        }
+
+        // ---- Balls left lying ----
+
+        /// <summary>The ball in play stays where it is, with everything in it.</summary>
+        void Leave(SnowBall b)
+        {
+            var r = new Resting { Roll = roller.localRotation };
+            foreach (Stuck s in stuck) if (s.Used) r.Things.Add(new Thing { Mesh = s.Shape.sharedMesh, Way = s.Way, Turn = s.Turn, Size = s.Size, Tall = s.Tall, Foot = s.Foot, Pressed = s.Pressed });
+            resting[b] = r;
+            Lay(b, r);
+            Clear();
+            had = false;
+            making = 0;
+            body.gameObject.SetActive(false);
+        }
+
+        /// <summary>Builds the still picture of a resting ball.</summary>
+        void Lay(SnowBall b, Resting r)
+        {
+            r.Root = Kit.Group("Resting ball", transform.parent);
+            Transform ball = Kit.Group("Roll", r.Root);
+            ball.localRotation = r.Roll;
+            Transform snowball = Kit.Make("Snow", lumps, ball, default, new Material(Kit.Surface));
+            snowball.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            foreach (Thing t in r.Things)
+            {
+                Transform thing = Kit.Make("Stuck", t.Mesh, ball);
+                // The group is scaled to the size of the ball, so what is in it is given as a share of that.
+                thing.localPosition = t.Way * (t.Foot / b.Diameter);
+                thing.localRotation = t.Turn;
+                thing.localScale = Vector3.one * (t.Size / b.Diameter);
+            }
+            r.Root.localPosition = new Vector3(b.X, b.Diameter * 0.5f, b.Z);
+            r.Root.localScale = Vector3.one * b.Diameter;
+        }
+
+        /// <summary>Takes a resting ball into play again, as it was left.</summary>
+        void TakeUp(SnowBall b)
+        {
+            if (sale >= 0) Burst();
+            Resting r;
+            if (!resting.TryGetValue(b, out r)) r = new Resting { Roll = Random.rotationUniform };
+            else { resting.Remove(b); Destroy(r.Root.gameObject); }
+            Clear();
+            had = true;
+            making = 0;
+            diameter = b.Diameter;
+            transform.position = last = new Vector3(b.X, diameter * 0.5f, b.Z);
+            roller.localRotation = r.Roll;
+            wet = charge = 0;
+            tall = along = tilt = new Spring();
+            pop = new Spring { Value = 1 };
+            track.Clear();
+            body.gameObject.SetActive(true);
+            next = 0;
+            // Melted since it was left: what sticks out comes along.
+            float shrunk = diameter * 0.5f;
+            foreach (Thing t in r.Things)
+            {
+                Stuck s = stuck[next];
+                next = (next + 1) % MaxStuck;
+                s.Used = true; s.Pressed = t.Pressed; s.Duck = 0;
+                s.Way = t.Way; s.Turn = t.Turn; s.Size = t.Size; s.Tall = t.Tall; s.Foot = Mathf.Min(t.Foot, shrunk);
+                s.Pop = new Spring { Value = 1 };
+                s.Sink = new Spring { Value = t.Pressed ? 1 : 0 };
+                s.Shape.sharedMesh = t.Mesh;
+                s.Thing.gameObject.SetActive(true);
+                Show(s, 0);
+            }
+            Place(Vector3.zero);
+        }
+
+        /// <summary>Keeps the resting balls as the rules have them: they melt, and after loading or replanting they come and go.</summary>
+        void KeepResting()
+        {
+            if (game == null) return;
+            foreach (SnowBall b in game.S.Resting)
+            {
+                Resting r;
+                if (!resting.TryGetValue(b, out r))
+                {
+                    var luck = new System.Random(Mathf.RoundToInt(b.X * 13 + b.Z * 7));
+                    resting[b] = r = new Resting { Roll = Quaternion.Euler(luck.Next(360), luck.Next(360), luck.Next(360)) };
+                    Lay(b, r);
+                }
+                // Snow and contents shrink together while it lies there.
+                r.Root.localPosition = new Vector3(b.X, b.Diameter * 0.5f, b.Z);
+                r.Root.localScale = Vector3.one * b.Diameter;
+            }
+            if (resting.Count == game.S.Resting.Count) return;
+            gone.Clear();
+            foreach (SnowBall b in resting.Keys) if (!game.S.Resting.Contains(b)) gone.Add(b);
+            foreach (SnowBall b in gone) { Destroy(resting[b].Root.gameObject); resting.Remove(b); }
+        }
 
         /// <summary>Jumps to the state of a new or loaded game.</summary>
         public void Snap(GameState s)
@@ -351,6 +459,7 @@ namespace Snowstar
         public void Tick(Frame f)
         {
             float dt = f.Dt;
+            KeepResting();
             if (!f.HasBall)
             {
                 if (dt > 0)

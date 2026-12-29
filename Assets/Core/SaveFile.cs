@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using UnityEngine;
 
-namespace Snowstar.Core
+namespace ChristmasTree.Core
 {
     public enum LoadResult { None, Loaded, FromBackup, Damaged }
 

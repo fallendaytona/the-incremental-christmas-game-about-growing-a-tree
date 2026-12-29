@@ -1,8 +1,8 @@
 using System;
 using System.Globalization;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Every joke in the game, next to the plain facts it must not hide.</summary>
     public static class Words
@@ -80,6 +80,94 @@ namespace Snowstar
             "The tree is now visible from the competition. They have announced a bigger one, due next year.",
             "The forecast says the star is within reach. The forecast is a drawing of the star with an arrow.",
             "Almost there. Leadership is already standing where the photo will be taken.",
+        };
+
+        /// <summary>The roll after the finale. "# " is large print, "## " a heading, "- " small print, the rest a line of its own.</summary>
+        public static readonly string[] Credits =
+        {
+            "# THE INCREMENTAL CHRISTMAS GAME ABOUT GROWING A TREE",
+            "A Merrily Incorporated production",
+            "No trees were consulted.",
+            "## Executive Producer",
+            "The Board",
+            "Unavailable for comment. Available for the bonus.",
+            "## Head of Snowball Operations",
+            "You",
+            "Rolled snow about for hours and called it a career.",
+            "## Code, Models, Music, Icons and Excuses",
+            "Claude, an AI",
+            "Turned your hands the wrong way round in the mirror.",
+            "Made boxing gloves with holes in the palms.",
+            "Built fireplaces you could walk straight through.",
+            "Staged a gnome drama while your camera looked elsewhere.",
+            "Fixed all of the above and expected praise.",
+            "Has never felt cold and lists this as a qualification.",
+            "Describes the frame rate as \"unclear\".",
+            "## Quality Assurance",
+            "A robot that plays the whole game without enjoying it",
+            "Once finished 36 seconds under two hours.",
+            "Everybody's sales were cut by 2% to fix this.",
+            "## Playtesting",
+            "The client",
+            "Found the bugs. Wrote them down. Was not paid.",
+            "Is being thanked here, which is cheaper.",
+            "## The Gnomes",
+            "{gnomes}",
+            "## Gnome Welfare",
+            "No gnomes were harmed in the making of this game.",
+            "Correction from Legal: several gnomes were harmed.",
+            "None of them qualify.",
+            "## Special Thanks",
+            "Kevin, whose anonymous feedback was read out twice",
+            "The North Star, for holding still",
+            "The tree, Employee of the Month, every month",
+            "The snow, which melted in protest",
+            "The ladder, given instead of a raise",
+            "## Borrowed from people with real talent",
+            "- Textures: Poly Haven, CC0",
+            "- Font: Barlow Condensed, SIL Open Font License 1.1. Copyright 2017 The Barlow Project Authors",
+            "- Sounds: OpenGameArt, CC0. 100 CC0 SFX, 100 CC0 metal and wood SFX, UI SFX Set, Walking on snow (Corsica_S), a fire loop and storm Arwen",
+            "- Gnome voices: OpenGameArt, CC0. xathien, rubberduck, fvcalderan",
+            "- Tunes: Deck the Halls, Good King Wenceslas, God Rest Ye Merry Gentlemen, Jingle Bells (J. Pierpont), Shchedryk (M. Leontovych)",
+            "- None of them had any part in the jokes above.",
+            "## Coming next year",
+            "Two stars",
+            "Same budget",
+            "# Thank you for your work",
+            "It has been noted. It will not be rewarded.",
+        };
+
+        /// <summary>What each gnome did, in the order of GnomeLines.Names.</summary>
+        public static readonly string[] GnomeCredits =
+        {
+            "Union representative, union of one",
+            "Given the ladder. That was the whole promotion",
+            "Shovelled. Reshovelled. Was reviewed on it",
+            "Filed a complaint about the length of these credits",
+            "Said nothing all year. Now in management",
+            "Was kicked. Is counting",
+            "Trust fall, catching department (absent)",
+            "Trust fall, falling department",
+            "Organised the strike. Settled for soup",
+            "Reached for the star from the bottom of the stack",
+            "Soup",
+            "Lit the fires you kept putting out",
+            "Lit the fires you did not put out",
+            "Golden helmet. No friends",
+            "Stood exactly where your snowball was going",
+            "Knitted something. Will not be taking questions",
+            "Emotional support, unlicensed",
+            "Moustache consultant",
+            "Swore fluently. Was not subtitled",
+            "Has worked here since before the tree. Still on probation",
+            "Professional idler. Exceeded all targets",
+            "Dennis",
+            "Refused to be in the group photo. Is in the group photo",
+            "Dancer. Nobody asked for dancers",
+            "Ninja. You have not seen this one",
+            "Helium. Do not ask",
+            "Cried at the finale. Billed it as overtime",
+            "Hired last. Will be let go first",
         };
 
         public static readonly string[] Bulletins =
@@ -187,13 +275,13 @@ namespace Snowstar
 
         public static readonly string[] Hints =
         {
-            "Hold the right mouse button on the snow to roll a snowball. WASD walks, Shift runs, Space jumps.",
-            "Keep holding and press W to push. A and D steer. It grows as it rolls, and outlined things stick to it.",
+            "Hold {grip} on the snow to roll a snowball. {move} walks, {run} runs, {jump} jumps.",
+            "Keep holding and press {forward} to push. {left} and {right} steer. It grows as it rolls, and outlined things stick to it.",
             "Snow melts, so sell it. Push the ball into the stone basin under the tree.",
-            "The tree grew, and you earned Jollars. Press Tab to order equipment.",
-            "The sold ball is gone. Hold the right mouse button on any snow to roll the next one. The left button kicks.",
-            "Too big for now. The tag shows the ball size you need. Hold Shift to charge: it takes slightly bigger things.",
-            "You can replant now, on the order sheet (Tab). You lose this tree and get Seeds for it: each one makes every sale pay 25% more, for ever.",
+            "The tree grew, and you earned Jollars. Press {order} to order equipment.",
+            "The sold ball is gone. Hold {grip} on any snow to roll the next one. {Kick} kicks.",
+            "Too big for now. The tag shows the ball size you need. Hold {run} to charge: it takes slightly bigger things.",
+            "You can replant now, on the order sheet ({order}). You lose this tree and get Seeds for it: each one makes every sale pay 25% more, for ever.",
         };
 
         public const string HeatHint = "Fire! It melts the ball fast. Rolling into it puts it out, but costs up to a third of your snow.";

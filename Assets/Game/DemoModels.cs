@@ -1,9 +1,9 @@
 #if DEVELOPMENT_BUILD || UNITY_EDITOR || SNOW_FILM
 using System.Collections;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Started with "-demo models folder": one picture of every kind of prop, from close by.</summary>
     public static class DemoModels

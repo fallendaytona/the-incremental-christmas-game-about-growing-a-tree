@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>One piece of equipment with its moving parts.</summary>
     public class Gadget
@@ -176,7 +176,7 @@ namespace Snowstar
             return Once(name, m =>
             {
                 m.Lathe(default, new[] { P(0, 0), P(r * 0.8f, 0), P(r, length * 0.18f), P(r * 0.72f, length * 0.5f), P(r * 0.25f, length * 0.85f), P(0, length) }, Paint.Light(colour, 3.2f), 14);
-                m.Lathe(V(0, -0.002f, 0), new[] { P(0, 0), P(r * 1.02f, 0), P(r * 0.7f, -length * 0.03f), P(0, -length * 0.06f) }, Paint.Light(core, 5), 14);
+                m.Lathe(V(0, -0.002f, 0), new[] { P(0, -length * 0.06f), P(r * 0.7f, -length * 0.03f), P(r * 1.02f, 0), P(0, 0) }, Paint.Light(core, 5), 14);
             });
         }
 
@@ -204,7 +204,7 @@ namespace Snowstar
                 g.Add(Once("Boot 1", m =>
                 {
                     // Between the sole and the plate it lands on sit the springs.
-                    Upper(m, 0.052f, Paint.Plain(Teal, 0.5f), steel, Paint.Wool(Cream), Paint.Plain(Orange, 0.4f));
+                    Upper(m, 0.052f, Paint.Plain(Teal, 0.5f), steel, Paint.Plain(0xEFE6D2, 0.1f), Paint.Twill(Orange));
                     foreach (float y in new[] { 0f, 0.1f }) m.Cylinder(V(0, 0.03f + y, -0.01f), 0.0755f, 0.0755f, 0.022f, Paint.Plain(0x7A4A2B, 0.4f), 22, null, 0.004f);
                     foreach (float y in new[] { 0.041f, 0.141f }) m.Box(V(0, y, 0.066f), V(0.034f, 0.03f, 0.012f), gold, 0.004f).Box(V(0, y, 0.072f), V(0.02f, 0.016f, 0.008f), dark, 0.002f);
                 }));
@@ -221,13 +221,13 @@ namespace Snowstar
             {
                 g.Add(Once("Boot 2", m =>
                 {
-                    Upper(m, 0.012f, Paint.Enamel(Orange), Paint.Enamel(Cream), Paint.Wool(0x4A2B1A), Paint.Steel());
+                    Upper(m, 0.012f, Paint.Enamel(Orange), Paint.Enamel(Cream), Paint.Plain(0x5A3622, 0.1f), Paint.Steel());
                     m.Box(V(0, -0.088f, 0.06f), V(0.13f, 0.04f, 0.29f), dark, 0.016f);
                     for (int i = 0; i < 5; i++) m.Box(V(0, -0.106f, -0.05f + i * 0.055f), V(0.124f, 0.02f, 0.034f), dark, 0.006f);
                     foreach (int s in Sides)
                     {
                         // A nozzle on each side of the heel, fed by a tank behind the ankle.
-                        m.Lathe(V(s * 0.092f, 0.055f, -0.055f), new[] { P(0, 0), P(0.02f, -0.004f), P(0.024f, -0.03f), P(0.017f, -0.052f), P(0.034f, -0.105f), P(0.029f, -0.103f), P(0.012f, -0.055f), P(0, -0.055f) }, steel, 20);
+                        m.Lathe(V(s * 0.092f, 0.055f, -0.055f), new[] { P(0, -0.055f), P(0.012f, -0.055f), P(0.029f, -0.103f), P(0.034f, -0.105f), P(0.017f, -0.052f), P(0.024f, -0.03f), P(0.02f, -0.004f), P(0, 0) }, steel, 20);
                         m.Lathe(V(s * 0.092f, 0.055f, -0.055f), new[] { P(0.0245f, -0.03f), P(0.0265f, -0.026f), P(0.0265f, -0.018f), P(0.0235f, -0.014f) }, gold, 20);
                         m.Tube(new[] { V(s * 0.092f, 0.055f, -0.055f), V(s * 0.088f, 0.085f, -0.06f), V(s * 0.05f, 0.095f, -0.092f) }, 0.0085f, 0.0085f, Paint.Steel(Copper), 8, 4);
                         // Fins.
@@ -244,7 +244,7 @@ namespace Snowstar
             g.Add(Once("Boot 3", m =>
             {
                 Paint white = Paint.Enamel(White);
-                Upper(m, 0.02f, white, gold, Paint.Wool(0xC9D3E8), gold);
+                Upper(m, 0.02f, white, gold, Paint.Plain(0xC9D3E8, 0.1f), gold);
                 m.Box(V(0, -0.086f, 0.055f), V(0.146f, 0.05f, 0.31f), white, 0.02f);
                 m.Box(V(0, -0.082f, 0.055f), V(0.151f, 0.013f, 0.315f), Paint.Light(0x5FE0FF, 2.4f), 0.005f);
                 for (int i = 0; i < 5; i++) m.Box(V(0, -0.108f, -0.06f + i * 0.058f), V(0.134f, 0.018f, 0.036f), dark, 0.006f);
@@ -284,16 +284,8 @@ namespace Snowstar
         static void Upper(MeshBuilder m, float raise, Paint leather, Paint toe, Paint fur, Paint lace)
         {
             m.At(V(0, raise, 0));
-            m.Lathe(V(0, -0.06f, -0.01f), new[] { P(0.03f, 0), P(0.062f, 0.02f), P(0.064f, 0.08f), P(0.07f, 0.16f), P(0.066f, 0.175f), P(0.05f, 0.17f) }, leather, 22);
-            m.Ball(V(0, -0.045f, 0.08f), V(0.056f, 0.046f, 0.105f), leather, 3);
-            m.Ball(V(0, -0.05f, 0.135f), V(0.059f, 0.047f, 0.064f), toe, 3);
-            m.Lathe(V(0, 0.085f, -0.01f), new[] { P(0.055f, 0), P(0.083f, 0.008f), P(0.09f, 0.028f), P(0.082f, 0.05f), P(0.055f, 0.055f) }, fur.Scaled(4), 22);
+            Clothes.Uppers(m, leather, toe, fur, lace);
             m.Box(V(0, -0.084f, 0.06f), V(0.12f, 0.024f, 0.277f), Paint.Plain(Dark, 0.45f), 0.011f);
-            for (int i = 0; i < 3; i++)
-            {
-                float y = 0.03f - i * 0.022f, z = 0.07f + i * 0.02f;
-                m.Tube(new[] { V(-0.026f, y, z - 0.008f), V(0, y + 0.01f, z + 0.005f), V(0.026f, y, z - 0.008f) }, 0.0044f, 0.0044f, lace, 6, 3);
-            }
             m.At();
         }
 
@@ -323,7 +315,7 @@ namespace Snowstar
                 Paint strap = tier == 1 ? Paint.Plain(0x6A4630, 0.4f) : tier == 4 ? Paint.Enamel(White) : dark;
                 // One strap across the hand and one around the wrist, with buckles and a loose end.
                 m.Box(V(0, 0, 0.066f), V(0.112f, 0.058f, 0.02f), strap, 0.009f);
-                m.Lathe(V(0, 0, -0.012f), new[] { P(0.046f, 0), P(0.053f, 0.002f), P(0.053f, 0.022f), P(0.046f, 0.024f) }, strap, 26, R(90, 0, 0));
+                m.Lathe(V(0, 0, -0.012f), new[] { P(0.046f, 0), P(0.053f, 0.002f), P(0.053f, 0.022f), P(0.046f, 0.024f), P(0.046f, 0) }, strap, 26, R(90, 0, 0));
                 m.Box(V(0.022f, 0.031f, 0.066f), V(0.026f, 0.006f, 0.027f), gold, 0.0025f).Box(V(0.022f, 0.0335f, 0.066f), V(0.014f, 0.005f, 0.015f), strap, 0.001f);
                 m.Box(V(-0.012f, 0.054f, 0), V(0.024f, 0.006f, 0.03f), gold, 0.0025f).Box(V(-0.012f, 0.0565f, 0), V(0.013f, 0.005f, 0.018f), strap, 0.001f);
                 m.Tube(new[] { V(-0.002f, 0.0545f, 0), V(0.02f, 0.058f, 0.003f), V(0.034f, 0.066f, 0.007f) }, 0.0055f, 0.004f, strap, 6, 4);
@@ -896,11 +888,11 @@ namespace Snowstar
                         float y = k * 0.4f, s = 1 - k * 0.12f;
                         Paint shell = k == 0 ? red : china;
                         m.Lathe(V(0, y, 0), new[] { P(0, 0), P(0.13f * s, 0), P(0.15f * s, 0.02f), P(0.22f * s, 0.12f), P(0.27f * s, 0.3f), P(0.285f * s, 0.4f), P(0.275f * s, 0.41f), P(0.26f * s, 0.39f), P(0.24f * s, 0.3f), P(0, 0.3f) }, shell, 40);
-                        m.Lathe(V(0, y + 0.18f, 0), new[] { P(0.244f * s, 0), P(0.268f * s, 0.07f), P(0.271f * s, 0.075f), P(0.247f * s, 0.005f) }, k == 0 ? china : red, 40);
+                        m.Lathe(V(0, y + 0.18f, 0), new[] { P(0.247f * s, 0.005f), P(0.271f * s, 0.075f), P(0.268f * s, 0.07f), P(0.244f * s, 0) }, k == 0 ? china : red, 40);
                         m.Tube(new[] { V(0.25f * s, y + 0.34f, 0), V(0.42f * s, y + 0.34f, 0), V(0.42f * s, y + 0.15f, 0), V(0.21f * s, y + 0.13f, 0) }, 0.034f, 0.03f, shell, 12, 6);
                         m.Cylinder(V(0, y + 0.33f, 0), 0.244f * s, 0.25f * s, 0.05f, coffee, 40, null, 0);
                     }
-                    m.Lathe(V(0, 0.781f, 0), new[] { P(0.15f, 0), P(0.215f, 0.002f) }, Paint.Plain(0xB57A3E, 0.5f), 40);
+                    m.Lathe(V(0, 0.781f, 0), new[] { P(0.215f, 0.002f), P(0.15f, 0) }, Paint.Plain(0xB57A3E, 0.5f), 40);
                     // A spring straw reaches the lower floor.
                     m.Tube(new[] { V(-0.08f, 0.72f, 0.03f), V(-0.12f, 1.02f, 0.03f), V(-0.16f, 1.12f, 0.02f), V(-0.29f, 1.18f, 0) }, 0.021f, 0.021f, Paint.Plain(Teal, 0.6f), 10, 5);
                     for (int i = 0; i < 4; i++) m.Lathe(V(-0.125f - i * 0.005f, 1.02f + i * 0.02f, 0.03f), new[] { P(0.02f, 0), P(0.03f, 0.007f), P(0.02f, 0.014f) }, Paint.Plain(Orange, 0.6f), 12);
@@ -914,7 +906,7 @@ namespace Snowstar
                 m.Lathe(V(0, 0.11f, 0), new[] { P(0.24f, 0), P(0.255f, 0.02f), P(0.255f, 0.5f), P(0.24f, 0.53f) }, copper, 40);
                 foreach (float y in new[] { 0.16f, 0.58f }) { m.Cylinder(V(0, y, 0), 0.265f, 0.265f, 0.045f, gold, 40, null, 0.012f); Rivets(m, V(0, y + 0.022f, 0), 0.266f, 18, 0.011f, gold); }
                 m.Lathe(V(0, 0.63f, 0), new[] { P(0.25f, 0), P(0.275f, 0.01f), P(0.285f, 0.08f), P(0.27f, 0.09f), P(0.24f, 0.05f), P(0, 0.05f) }, gold, 40);
-                m.Cylinder(V(0, 0.665f, 0), 0.245f, 0.25f, 0.03f, coffee, 40, null, 0).Lathe(V(0, 0.696f, 0), new[] { P(0.17f, 0), P(0.247f, 0.002f) }, Paint.Plain(0xB57A3E, 0.5f), 40);
+                m.Cylinder(V(0, 0.665f, 0), 0.245f, 0.25f, 0.03f, coffee, 40, null, 0).Lathe(V(0, 0.696f, 0), new[] { P(0.247f, 0.002f), P(0.17f, 0) }, Paint.Plain(0xB57A3E, 0.5f), 40);
                 m.Tube(new[] { V(0.24f, 0.6f, 0), V(0.46f, 0.62f, 0), V(0.47f, 0.24f, 0), V(0.24f, 0.2f, 0) }, 0.045f, 0.045f, Paint.Plain(0x4A2B1A, 0.6f), 14, 7);
                 // The brewing dome behind it, with an eagle that has had five.
                 m.Lathe(V(-0.02f, 0.62f, 0.2f), new[] { P(0.13f, -0.35f), P(0.14f, 0.1f), P(0.15f, 0.36f), P(0.12f, 0.47f), P(0.05f, 0.52f), P(0, 0.53f) }, copper, 34);
@@ -1025,7 +1017,7 @@ namespace Snowstar
                 Gauge(m, V(0, 0.86f, -0.06f), 0.062f, gold);
                 m.Tube(new[] { V(0.02f, 0.93f, 0), V(-0.12f, 0.96f, 0), V(-0.24f, 0.93f, 0) }, 0.022f, 0.018f, black, 10).Tube(new[] { V(0.02f, 0.96f, 0), V(-0.11f, 1.05f, 0), V(-0.23f, 1.05f, 0) }, 0.022f, 0.018f, red, 10);
                 m.Tube(new[] { V(0.05f, 0.9f, 0), V(0.3f, 0.97f, 0), V(0.4f, 0.8f, 0), V(0.4f, 0.5f, -0.02f), V(0.37f, 0.36f, -0.03f) }, 0.027f, 0.027f, black, 11, 6);
-                m.Lathe(V(0.37f, 0.36f, -0.03f), new[] { P(0.03f, 0), P(0.045f, -0.05f), P(0.1f, -0.25f), P(0.08f, -0.24f) }, tier == 1 ? black : gold, 22);
+                m.Lathe(V(0.37f, 0.36f, -0.03f), new[] { P(0.08f, -0.24f), P(0.1f, -0.25f), P(0.045f, -0.05f), P(0.03f, 0), P(0.02f, -0.05f), P(0.08f, -0.24f) }, tier == 1 ? black : gold, 22);
                 if (tier == 1)
                 {
                     // Instructions: a flame, crossed out. That is all of them.
@@ -1220,7 +1212,7 @@ namespace Snowstar
             g.Add(Once("Clock 1", m =>
             {
                 m.Lathe(V(0, 0.48f, 0.14f), new[] { P(0, 0), P(0.32f, 0), P(0.38f, 0.04f), P(0.38f, 0.24f), P(0.35f, 0.27f), P(0.33f, 0.24f) }, red, 46, Front);
-                m.Lathe(V(0, 0.48f, -0.06f), new[] { P(0.33f, 0.04f), P(0.372f, 0.05f), P(0.392f, 0.03f), P(0.392f, 0) }, gold, 46, Front);
+                m.Lathe(V(0, 0.48f, -0.06f), new[] { P(0.392f, 0), P(0.392f, 0.03f), P(0.372f, 0.05f), P(0.33f, 0.04f) }, gold, 46, Front);
                 m.Cylinder(V(0, 0.48f, -0.06f), 0.335f, 0.335f, 0.03f, Paint.Light(0xF7F4EA, 0.45f), 46, Front);
                 for (int i = 0; i < 12; i++) m.Box(V(0, 0.48f, -0.093f) + R(0, 0, i * 30) * V(0, 0.285f, 0), V(0.02f, i % 3 == 0 ? 0.06f : 0.035f, 0.006f), ink, 0.001f, R(0, 0, i * 30));
                 // A window into the machinery, and a countdown that has already ended.
@@ -1232,7 +1224,7 @@ namespace Snowstar
                     m.Ball(V(s * 0.25f, 0.84f, 0.02f), V(0.16f, 0.12f, 0.16f), gold, 3, 0, 1, R(0, 0, s * -30));
                     // Rockets, so that it is on time everywhere at once.
                     m.Lathe(V(s * 0.46f, 0.36f, 0.04f), new[] { P(0, -0.02f), P(0.03f, -0.015f), P(0.05f, 0.02f), P(0.062f, 0.1f), P(0.062f, 0.26f), P(0.045f, 0.36f), P(0, 0.44f) }, steel, 24).Cylinder(V(s * 0.46f, 0.5f, 0.04f), 0.066f, 0.066f, 0.04f, red, 24, null, 0.006f);
-                    m.Lathe(V(s * 0.46f, 0.36f, 0.04f), new[] { P(0.03f, 0), P(0.032f, -0.02f), P(0.055f, -0.08f), P(0.045f, -0.078f), P(0.02f, -0.02f) }, gold, 20);
+                    m.Lathe(V(s * 0.46f, 0.36f, 0.04f), new[] { P(0.02f, -0.02f), P(0.045f, -0.078f), P(0.055f, -0.08f), P(0.032f, -0.02f), P(0.03f, 0) }, gold, 20);
                     m.Box(V(s * 0.4f, 0.5f, 0.04f), V(0.08f, 0.09f, 0.05f), red, 0.015f);
                     m.Tube(new[] { V(s * 0.2f, 0.18f, 0.02f), V(s * 0.3f, 0, 0.02f) }, 0.04f, 0.028f, steel, 12, 1);
                 }

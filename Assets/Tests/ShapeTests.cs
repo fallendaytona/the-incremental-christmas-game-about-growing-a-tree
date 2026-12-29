@@ -1,9 +1,24 @@
+using Object = UnityEngine.Object;
+using ChristmasTree.Core;
 using NUnit.Framework;
 using UnityEngine;
-using Snowstar;
+using ChristmasTree;
 
 public class ShapeTests
 {
+    [Test]
+    public void SculptedClothesHaveNoHoles()
+    {
+        // A shape that leaves its box logs an error, and that fails the test.
+        for (int i = 0; i < Wardrobe.Count(Look.Mittens); i++) Mittens.Get(i);
+        for (int i = 0; i < Wardrobe.Count(Look.Sleeves); i++) { Clothes.Torso(i); Clothes.Sleeve(i, false); Clothes.Sleeve(i, true); }
+        Clothes.Head();
+        Clothes.Boot(new MeshBuilder());
+        var parent = new GameObject("Legs");
+        Clothes.Leg(parent.transform);
+        Object.DestroyImmediate(parent);
+    }
+
     [Test]
     public void SolidsAreClosedAndFaceOutwards()
     {
@@ -18,6 +33,8 @@ public class ShapeTests
         Check(new MeshBuilder().Cylinder(Vector3.zero, 0.004f, 0.004f, 0.002f, p, 32), 0, 1);
         Check(new MeshBuilder().Slab(Vector3.one, Models.Star5(1, 0.5f), 1, p, 0.1f, q), 1, 1.5f);
         Check(new MeshBuilder().Slab(Vector3.one, Models.Star5(1, 0.5f), 1, p), 1.4f, 1.5f);
+        Check(new MeshBuilder().At(Vector3.one, q).Cloth(-1, 1, (a, t) => 1 + 0.1f * Mathf.Sin(a * Mathf.Deg2Rad * 3), (k, i) => p, 48, 6), 6, 6.5f);
+        Check(new MeshBuilder().At(Vector3.one, q).Sculpt(Vector3.one * -1.3f, Vector3.one * 1.3f, 0.1f, v => v.magnitude - 1, v => p), 4, 4.3f);
     }
 
     static void Check(MeshBuilder m, float least, float most)

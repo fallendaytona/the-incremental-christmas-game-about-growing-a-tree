@@ -1,4 +1,4 @@
-namespace Snowstar.Core
+namespace ChristmasTree.Core
 {
     /// <summary>What can be chosen in the wardrobe. The first two are the player's own, the rest is for the gnomes.</summary>
     public enum Look { Mittens, Sleeves, GnomeClothes, GnomeHats, GnomeBeards, GnomeVoices, GnomeAntics }

@@ -2,9 +2,9 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Pictures and a gameplay recording for the README. Started with "-demo readme folder"; SNOW_SCENES picks "pictures" or "play".</summary>
     public static class DemoReadme

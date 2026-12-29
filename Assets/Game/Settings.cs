@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The settings form: four pages of sliders and toggles that remember their values. App applies them.</summary>
     public class Settings
@@ -45,6 +45,14 @@ namespace Snowstar
 
         public int Page { get; private set; }
 
+        /// <summary>The keys of the controls page, in the order of its two columns.</summary>
+        static readonly string[] Chores = { "Walk forward; push", "Walk back", "Step left; steer", "Step right; steer", "Run; charge with the ball", "Jump", "Crouch; slide at a run", "Hold the ball, or roll one", "Kick", "Order equipment", "Company shuttle" };
+        readonly Button[] caps = new Button[Chores.Length];
+        /// <summary>The action that waits for its new key, what was pressed for it, and when the waiting began.</summary>
+        Deed? waiting;
+        int? caught;
+        int since;
+
         static string Percent(float v) { return Mathf.RoundToInt(v * 100) + "%"; }
 
         public Settings(Hud hud)
@@ -79,6 +87,22 @@ namespace Snowstar
                     if (Changed != null) Changed();
                 });
             }
+            for (int i = 0; i < Chores.Length; i++)
+            {
+                var act = (Deed)i;
+                var row = new VisualElement();
+                row.AddToClassList("row");
+                row.AddToClassList("bind-line");
+                row.Add(new Label(Chores[i]));
+                var cap = caps[i] = new Button { name = "bind-" + i };
+                cap.AddToClassList("plain");
+                hud.OnClick(cap, () => { waiting = act; caught = null; since = Time.frameCount; ShowCaps(); });
+                row.Add(cap);
+                hud.Get<VisualElement>(i < 6 ? "binds-a" : "binds-b").Add(row);
+            }
+            Binds.Changed += ShowCaps;
+            hud.Busy = () => waiting != null;
+            Binds.Load();
             for (int i = 0; i < Pages; i++) { int page = i; hud.OnClick(hud.Get<Button>("tab-" + i), () => Open(page)); }
             hud.OnClick(hud.Get<Button>("settings-reset"), () => Reset(Page));
             Open(0);
@@ -97,8 +121,44 @@ namespace Snowstar
             }
         }
 
+        void ShowCaps()
+        {
+            for (int i = 0; i < caps.Length; i++) caps[i].text = waiting == (Deed)i && caught == null ? "Press a key" : Binds.Name((Deed)i);
+        }
+
+        /// <summary>
+        /// Called every frame. True while a key is being chosen: until it has been let go and a frame more, so that the same press
+        /// does nothing else, such as clicking the button it lands on. Escape gives up.
+        /// </summary>
+        public bool Capture()
+        {
+            if (waiting == null) return false;
+            // The press that opened the question is not the answer.
+            if (Time.frameCount <= since + 1) return true;
+            if (caught != null)
+            {
+                if (Binds.Pressing(caught.Value)) since = Time.frameCount;
+                else waiting = null;
+                return true;
+            }
+            var keys = UnityEngine.InputSystem.Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) { StopCapture(); return true; }
+            caught = Binds.Pressed();
+            if (caught == null) return true;
+            since = Time.frameCount;
+            Binds.Set(waiting.Value, caught.Value);
+            return true;
+        }
+
+        public void StopCapture()
+        {
+            waiting = null;
+            ShowCaps();
+        }
+
         public void Reset(int page)
         {
+            if (page == 2) Binds.Reset();
             foreach (Line l in sliders) if (l.Page == page) hud.Get<Slider>(l.Name).value = l.Default;
             foreach (Line l in toggles) if (l.Page == page) hud.Get<Toggle>(l.Name).value = l.Default == 1;
         }

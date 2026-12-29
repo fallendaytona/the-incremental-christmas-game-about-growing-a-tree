@@ -1,8 +1,9 @@
+using UnityEngine;
 using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
 public class RulesTests
 {
@@ -327,7 +328,7 @@ public class RulesTests
 
     string folder;
 
-    [SetUp] public void MakeFolder() { folder = Path.Combine(Path.GetTempPath(), "snowstar-test-" + Guid.NewGuid()); Directory.CreateDirectory(folder); }
+    [SetUp] public void MakeFolder() { folder = Path.Combine(Path.GetTempPath(), "christmastree-test-" + Guid.NewGuid()); Directory.CreateDirectory(folder); }
     [TearDown] public void RemoveFolder() { Directory.Delete(folder, true); }
     string SavePath { get { return Path.Combine(folder, "save.json"); } }
 
@@ -404,6 +405,159 @@ public class RulesTests
             Assert.AreEqual(Tuning.JumpSpeed * Tuning.JumpSpeed / (2 * Tuning.Gravity), top, 0.03f);
             Assert.AreEqual(over, g.S.PlayerZ > -15 + half, "tier " + tier);
         }
+    }
+
+    [Test]
+    public void NobodyWalksThroughAFire()
+    {
+        Game g = NewGame();
+        // One that stands still and one that patrols, alight and doused.
+        foreach (int i in new[] { 0, 1 })
+            foreach (float out_ in new[] { 0f, 60f })
+            {
+                Brazier fire = g.Braziers[i];
+                g.Braziers[i].Out = out_;
+                g.S.PlayerX = fire.X; g.S.PlayerZ = fire.Z - 4;
+                for (int step = 0; step < 100; step++)
+                {
+                    fire = g.Braziers[i];
+                    float x = fire.X - g.S.PlayerX, z = fire.Z - g.S.PlayerZ, d = (float)Math.Sqrt(x * x + z * z);
+                    g.Drive(0.02f, 1, 0, x / d, z / d, false, false);
+                    fire = g.Braziers[i];
+                    x = fire.X - g.S.PlayerX; z = fire.Z - g.S.PlayerZ;
+                    Assert.GreaterOrEqual((float)Math.Sqrt(x * x + z * z), fire.Radius * Tuning.FireBody + Tuning.PlayerRadius - 0.01f);
+                }
+            }
+    }
+
+    static float Pace(Game g) { return (float)Math.Sqrt(g.WalkX * g.WalkX + g.WalkZ * g.WalkZ); }
+
+    /// <summary>Walks or runs south along the avenue, away from everything, for some seconds.</summary>
+    static void Go(Game g, float seconds, bool fast) { for (int i = 0; i < seconds * 50; i++) g.Drive(0.02f, 1, 0, 0, -1, false, fast); }
+
+    [Test]
+    public void AJumpCarriesALittleFaster()
+    {
+        Game g = NewGame();
+        g.S.PlayerX = 0; g.S.PlayerZ = -12;
+        Go(g, 1, false);
+        float walking = Pace(g), top = 0;
+        for (int hop = 0; hop < 3; hop++)
+        {
+            Assert.IsTrue(g.Jump());
+            while (g.Lift > 0) { Go(g, 0.02f, false); top = Math.Max(top, Pace(g)); }
+        }
+        Assert.Greater(top, walking * 1.08f);
+        Assert.LessOrEqual(top, walking * Tuning.JumpPace + 0.01f, "hopping does not add up");
+    }
+
+    [Test]
+    public void DuckingAtARunSlides()
+    {
+        Game g = NewGame();
+        g.S.PlayerX = 0; g.S.PlayerZ = -12;
+        g.Crouching = true;
+        Go(g, 1, false);
+        Assert.IsFalse(g.Sliding, "not from a creep");
+        g.Crouching = false;
+        Go(g, 1, true);
+        float running = Pace(g);
+        g.Crouching = true;
+        Go(g, 0.02f, false);
+        Assert.IsTrue(g.Sliding);
+        Assert.Greater(Pace(g), running * 1.15f);
+        Go(g, 2, false);
+        Assert.IsFalse(g.Sliding, "it runs out");
+        Assert.AreEqual(g.WalkingSpeed * Tuning.CrouchFactor, Pace(g), 0.1f);
+        g.Crouching = false;
+        Go(g, 1, true);
+        g.Crouching = true;
+        Go(g, 0.1f, false);
+        Assert.IsTrue(g.Jump());
+        Go(g, 0.1f, false);
+        Assert.IsFalse(g.Sliding, "a jump ends it");
+        Assert.Greater(Pace(g), running * 0.9f, "and keeps the speed");
+    }
+
+    /// <summary>Stands on the south avenue and holds the grip, looking south, until a ball is finished.</summary>
+    static void RollOne(Game g, float z)
+    {
+        g.S.PlayerX = 0; g.S.PlayerZ = z;
+        g.Drive(0.02f, 0, 0, 0, -1, false, false);
+        bool made = false;
+        Action done = () => made = true;
+        g.Made += done;
+        for (int i = 0; i < 100 && !made; i++) g.Drive(0.02f, 0, 0, 0, -1, true, false);
+        g.Made -= done;
+        g.Drive(0.02f, 0, 0, 0, -1, false, false);
+    }
+
+    [Test]
+    public void SeveralBallsLieAboutAndEachCanBeTakenUp()
+    {
+        Game g = NewGame(s => s.HasBall = false);
+        RollOne(g, -10);
+        g.S.BallDiameter = 1.2f;
+        float firstZ = g.S.BallZ;
+        RollOne(g, -18);
+        Assert.IsTrue(g.S.HasBall);
+        Assert.AreEqual(1, g.S.Resting.Count);
+        Assert.AreEqual(firstZ, g.S.Resting[0].Z, 0.01f);
+        Assert.Less(g.S.BallDiameter, 1, "the new one is small");
+
+        // Back to the first one: it is taken into play and the second one rests.
+        g.S.PlayerZ = firstZ + 1.4f;
+        Assert.IsTrue(g.CanPush(0, -1));
+        g.Drive(0.02f, 0, 0, 0, -1, true, false);
+        Assert.IsTrue(g.Pushing);
+        Assert.AreEqual(1.2f, g.S.BallDiameter, 0.01f);
+        Assert.AreEqual(1, g.S.Resting.Count);
+    }
+
+    [Test]
+    public void ANewBallNeedsAFreshPressAndRoom()
+    {
+        Game g = NewGame(s => s.HasBall = false);
+        RollOne(g, -10);
+        // Near the ball, or holding on since before, nothing new starts.
+        g.S.PlayerZ = -12;
+        Assert.IsFalse(g.CanMake(0, -1), "too near");
+        for (int i = 0; i < 100; i++) g.Drive(0.02f, 0, 0, 0, -1, true, false);
+        g.S.PlayerZ = -20;
+        for (int i = 0; i < 100; i++) g.Drive(0.02f, 0, 0, 0, -1, true, false);
+        Assert.IsEmpty(g.S.Resting);
+        // Given up half way, the ball in play is the old one again.
+        g.Drive(0.02f, 0, 0, 0, -1, false, false);
+        for (int i = 0; i < 10; i++) g.Drive(0.02f, 0, 0, 0, -1, true, false);
+        Assert.IsFalse(g.S.HasBall);
+        g.Drive(0.02f, 0, 0, 0, -1, false, false);
+        Assert.IsTrue(g.S.HasBall);
+        Assert.IsEmpty(g.S.Resting);
+        // Only so many.
+        for (int i = 0; i < 8; i++) RollOne(g, -16 - 4 * i);
+        Assert.AreEqual(Tuning.MaxBalls - 1, g.S.Resting.Count);
+    }
+
+    [Test]
+    public void RestingBallsAreSolidAndAreKept()
+    {
+        Game g = NewGame(s => s.HasBall = false);
+        RollOne(g, -10);
+        RollOne(g, -18);
+        SnowBall left = g.S.Resting[0];
+        g.S.PlayerZ = left.Z - 3;
+        for (int i = 0; i < 100; i++) g.Drive(0.02f, 1, 0, 0, 1, false, false);
+        Assert.LessOrEqual(g.S.PlayerZ, left.Z - left.Diameter * 0.5f - Tuning.PlayerRadius + 0.01f);
+
+        var saved = JsonUtility.FromJson<GameState>(JsonUtility.ToJson(g.S));
+        Assert.IsTrue(saved.Sanitise());
+        Assert.AreEqual(1, saved.Resting.Count);
+        Assert.AreEqual(left.Z, saved.Resting[0].Z);
+
+        float before = left.Diameter;
+        g.S.Cheer = 1e9; g.S.BestHeight = 2000;
+        Assert.IsTrue(g.Buy(Upgrade.StartSize));
+        Assert.Greater(left.Diameter, before, "a bigger starting size is snow that is kept");
     }
 
     [Test]

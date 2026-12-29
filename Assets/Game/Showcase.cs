@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// The arrival of a new look, in front of the player's own eyes: the old thing goes, something delivers the new one with a bang, it is held
     /// up and turned in good light, tried out, and celebrated. The try-out is the performance from HandProps, with the new model.
-    /// Everything is placed relative to the eyes, so it works wherever the player stands.
+    /// Everything is placed relative to the eyes, so it works wherever the player stands. Boots are different: they arrive on the feet, and fly.
     /// </summary>
     public class Showcase
     {
@@ -73,7 +73,75 @@ namespace Snowstar
         public string Title { get; private set; }
         public string Line { get; private set; }
         /// <summary>What the player wears of this upgrade right now: the old look, then nothing, then the new one.</summary>
-        public int Worn { get { return time < Toss ? Tier - 1 : time < Take + 0.1f ? 0 : Tier; } }
+        public int Worn { get { return OnFeet ? time < Swap ? Tier - 1 : Tier : time < Toss ? Tier - 1 : time < Take + 0.1f ? 0 : Tier; } }
+
+        // ---- Boots: the player looks down at them. ----
+
+        const float Swap = 0.85f, Off = 2.05f, Down = 3.6f, Up = 3.95f, Over = 4.75f;
+        /// <summary>The boots, left and right, wherever the legs put them.</summary>
+        public Transform[] Boots;
+        public bool OnFeet { get { return Showing && Gear == Upgrade.Speed; } }
+        /// <summary>Whether the eyes are on the feet.</summary>
+        public bool LooksDown { get { return Showing && OnFeet && time < Up; } }
+        /// <summary>How high the boots carry the player, in metres, and how hard they work, 0 to 1.</summary>
+        public float Lift { get; private set; }
+        public float Thrust { get; private set; }
+        /// <summary>How far the toes of each boot are turned out and up to be looked at, 0 to 1.</summary>
+        public float Toes(int side) { return !LooksDown ? 0 : side == 0 ? Hump(time, 1.05f, 1.5f) : Hump(time, 1.4f, 1.85f); }
+
+        void Fly(float dt, ref HandPose l, ref HandPose r)
+        {
+            if (At(0.5f) || At(0.68f)) props.Stomp(time < 0.6f ? 0 : 1);
+            if (At(Swap))
+            {
+                Sound.Play("Burst", 0.7f, 1.5f);
+                Sound.Play("Bell", 0.4f, 1.8f);
+                props.Jolt(0.35f);
+                foreach (Transform b in Boots)
+                {
+                    props.Steam(view.InverseTransformPoint(b.position), Vector3.zero, 14, 0.3f, 0.7f);
+                    foreach (Color c in new[] { new Color(1, 0.8f, 0.3f), new Color(1, 0.35f, 0.35f), Color.white }) confetti.Burst(6, b.position, 0.08f, Vector3.up * 1.6f, 1, 0.03f, 0.8f, c);
+                }
+            }
+            if (At(Swap + 0.12f)) Announce();
+            if (At(1.25f) || At(1.6f)) Sound.Play("Spring", 0.3f, 1.6f);
+            // Springs throw the player up twice, rockets carry them for a second.
+            bool springs = Tier == 1;
+            float air = Kit.Part(time, Off, 3), again = Kit.Part(time, 3, Down);
+            Lift = springs ? 4 * air * (1 - air) + 1.5f * again * (1 - again)
+                : Kit.Smooth(Kit.Part(time, Off, Off + 0.45f)) * (1 - Kit.In(Kit.Part(time, 3.3f, Down))) * (1 + 0.03f * Mathf.Sin(time * 9));
+            Thrust = springs ? Mathf.Max(Hump(time, Off - 0.3f, Off + 0.3f), Hump(time, 2.8f, 3.3f)) : Kit.Part(time, Off - 0.35f, Off - 0.1f) * Kit.Part(time, Down, Down - 0.15f);
+            if (time > Off && (Thrust > 0.3f && !springs || At(3) || time < Off + 0.1f) && Mathf.Floor(time * 25) != Mathf.Floor(before * 25))
+                foreach (Transform b in Boots)
+                    for (int i = 0; i < 3; i++) { Vector3 out_ = Q(0, UnityEngine.Random.Range(0, 360f), 0) * Vector3.forward; Effects.Snow.Burst(2, V(b.position.x, 0.03f, b.position.z) + out_ * 0.12f, 0.03f, out_ * 1.5f + Vector3.up * 0.3f, 0.3f, 0.07f, 0.55f, Effects.Powder(0.55f)); }
+            if (At(Off)) { Sound.Play(springs ? "Spring" : "Burst", 0.8f, springs ? 0.8f : 1); props.Jolt(0.35f); }
+            if (springs && At(3)) { Sound.Play("Spring", 0.7f, 1.1f); props.Stomp(0); }
+            if (!springs && At(2.6f)) Sound.Play("Burst", 0.3f, 1.4f);
+            if (!springs && Thrust > 0.3f && Mathf.Floor(time * 30) != Mathf.Floor(before * 30))
+                foreach (Transform b in Boots) props.Steam(view.InverseTransformPoint(b.position + Vector3.down * 0.12f), Quaternion.Inverse(view.rotation) * Vector3.down * 1.6f, Tier, 0.13f, 0.35f, Tier == 3);
+            if (At(Down)) { props.Stomp(0); props.Stomp(1); Sound.Play("Slam", 0.4f, 1.2f); }
+
+            // Arms out to the sides, rowing for balance while there is no ground.
+            float high = Mathf.Clamp01(Lift * 3), row = time * 9;
+            for (int side = 0; side < 2; side++)
+            {
+                float turn = row + side * 2.1f;
+                var p = new HandPose(V(0.37f + 0.03f * high, -0.17f + 0.03f * Mathf.Sin(turn) * high, 0.43f + 0.03f * Mathf.Cos(turn) * high), Q(-8 + 14 * Mathf.Sin(turn) * high, 28, 4), 0.3f - 0.22f * high, 0, -1, 0.4f + high);
+                if (side == 0) l = p.Mirror(); else r = p;
+            }
+            if (time < Up) return;
+            if (At(Up)) props.Start(Finishes[Tier % 4]);
+            props.Offset = V(0, 0.07f, -0.03f);
+            props.Tick(dt * props.Length / (Over - Up), ref l, ref r);
+            props.Offset = Vector3.zero;
+            if (time >= Over) Showing = false;
+        }
+
+        void Announce()
+        {
+            Title = Words.Upgrades[(int)Gear, 0] + " " + Numerals[Mathf.Min(Tier, Numerals.Length - 1)] + ": " + News[(int)Gear][Tier * 2 - 2];
+            Line = News[(int)Gear][Tier * 2 - 1];
+        }
 
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
         static Vector2 P(float r, float y) { return new Vector2(r, y); }
@@ -122,6 +190,7 @@ namespace Snowstar
             time = before = returned = 0;
             returning = false;
             sink = pop = new Spring();
+            if (OnFeet) return;
             old = Stand(Tier - 1, 0.22f);
             fresh = Stand(Tier, 0.3f);
             fresh.Gadget.Root.gameObject.SetActive(false);
@@ -131,6 +200,7 @@ namespace Snowstar
         /// <summary>Leaves nothing behind, at any moment.</summary>
         public void End()
         {
+            Lift = Thrust = 0;
             if (!Showing && old.Gadget == null) return;
             Showing = false;
             Title = Line = "";
@@ -161,6 +231,7 @@ namespace Snowstar
                     any = true;
                 }
             }
+            Glove.Touchable(g.Root);
             float scale = Mathf.Min(size / box.size.y, size * 1.25f / box.size.x);
             return new Piece { Gadget = g, Middle = box.center, Scale = scale, Half = box.extents.y * scale };
         }
@@ -184,6 +255,7 @@ namespace Snowstar
         {
             before = time;
             time += dt;
+            if (OnFeet) { Fly(dt, ref l, ref r); return; }
             bright = Mathf.MoveTowards(bright, 1, dt * 4);
             float end = Take + TryFor + Cheer;
             Shine(Kit.Smooth(bright) * Kit.Smooth((end - time) / 0.3f));
@@ -191,11 +263,7 @@ namespace Snowstar
             pop.To(1, 4.2f, 0.42f, dt);
             Discard(dt);
             if (time < Take + 0.18f) Deliver(dt);
-            if (At(Land - 0.1f))
-            {
-                Title = Words.Upgrades[(int)Gear, 0] + " " + Numerals[Mathf.Min(Tier, Numerals.Length - 1)] + ": " + News[(int)Gear][Tier * 2 - 2];
-                Line = News[(int)Gear][Tier * 2 - 1];
-            }
+            if (At(Land - 0.1f)) Announce();
             if (time < Take)
             {
                 HandPose a, b;
@@ -428,9 +496,9 @@ namespace Snowstar
                 grown = Mathf.Lerp(grown, size, share);
                 return;
             }
-            Vector3 place = to != null ? V(0, -0.85f, 0.5f) : Gear == Upgrade.Speed ? V(0, -0.85f, 0.45f) : Gear == Upgrade.Magnet ? right.At + right.Turn * V(0, 0.06f, 0) : (left.At + right.At) / 2 + V(0, 0, 0.05f);
+            Vector3 place = to != null ? V(0, -0.85f, 0.5f) : Gear == Upgrade.Magnet ? right.At + right.Turn * V(0, 0.06f, 0) : (left.At + right.At) / 2 + V(0, 0, 0.05f);
             at = Vector3.Lerp(at, place, share);
-            grown *= Mathf.Lerp(1, Gear == Upgrade.Speed || to != null ? 0.9f : 0.45f, share);
+            grown *= Mathf.Lerp(1, to != null ? 0.9f : 0.45f, share);
         }
 
         void Shower(Vector3 at, int count, float force, Color colour)
@@ -474,8 +542,7 @@ namespace Snowstar
         {
             float tried = time - Take;
             Act act = Act.Boots + (int)Gear;
-            if (before < Take) { props.Start(act, Skip[(int)Gear]); if (Gear == Upgrade.Speed) Sound.Play("Thud", 0.6f, 1); if (Gear == Upgrade.Density) Sound.Play("Switch", 0.8f, 0.8f); }
-            if (Gear == Upgrade.Speed && At(Take + 0.16f)) { props.Jolt(0.3f); Sound.Play("Thud", 0.6f, 1.2f); }
+            if (before < Take) { props.Start(act, Skip[(int)Gear]); if (Gear == Upgrade.Density) Sound.Play("Switch", 0.8f, 0.8f); }
             if (Gear == Upgrade.Density && At(Take + 0.12f)) { Sound.Play("Metal", 0.6f, 1.2f); left.Press(8); right.Press(8); props.Sparks(V(0, -0.15f, 0.46f), 8, 0.6f, new Color(1, 0.8f, 0.4f)); }
             if (tried >= 0.18f) { old.Gadget.Root.gameObject.SetActive(returning && old.Gadget.Root.gameObject.activeSelf); fresh.Gadget.Root.gameObject.SetActive(false); }
             float rate = Mathf.Max(1, (props.Length - 0.2f - Skip[(int)Gear]) / TryFor);

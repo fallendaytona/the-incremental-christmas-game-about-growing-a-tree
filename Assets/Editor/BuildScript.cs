@@ -4,14 +4,14 @@ using UnityEngine;
 
 public static class BuildScript
 {
-    [MenuItem("Snowstar/Build for Windows")]
-    public static void BuildWindows() { Build("Build/Snowstar.exe", BuildOptions.None); }
+    [MenuItem("ChristmasTree/Build for Windows")]
+    public static void BuildWindows() { Build("Build/ChristmasTree.exe", BuildOptions.None); }
 
     /// <summary>Has the debug keys and the screenshot tour.</summary>
-    public static void BuildDevelopment() { BuildForTests("Build/Dev/Snowstar.exe", BuildOptions.Development); }
+    public static void BuildDevelopment() { BuildForTests("Build/Dev/ChristmasTree.exe", BuildOptions.Development); }
 
     /// <summary>For pictures and videos: the tools of the development build, without the words "Development Build" in the corner.</summary>
-    public static void BuildFilm() { BuildForTests("Build/Film/Snowstar.exe", BuildOptions.None, "SNOW_FILM"); }
+    public static void BuildFilm() { BuildForTests("Build/Film/ChristmasTree.exe", BuildOptions.None, "SNOW_FILM"); }
 
     static void BuildForTests(string path, BuildOptions options, params string[] defines)
     {

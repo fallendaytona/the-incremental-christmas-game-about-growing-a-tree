@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Models that only appear in the scenes with the gnomes. Each is built when its scene is shown for the first time.</summary>
     public static class GnomeStageProps
@@ -155,7 +155,7 @@ namespace Snowstar
                         Quaternion q = R(0, i * 40 + row * 20, 0);
                         float y = 0.17f + row * 0.26f;
                         m.Ball(q * V(0, y, 0.297f), V(0.036f, 0.036f, 0.012f), Paint.Light(0xFF6A1C, 3.2f), 2, 0, 1, q);
-                        m.Lathe(q * V(0, y, 0.299f), new[] { P(0.034f, 0), P(0.044f, 0.006f), P(0.046f, 0) }, dark, 12, q * R(90, 0, 0));
+                        m.Lathe(q * V(0, y, 0.299f), new[] { P(0.046f, 0), P(0.044f, 0.006f), P(0.034f, 0) }, dark, 12, q * R(90, 0, 0));
                     }
                 var random = new System.Random(5);
                 for (int i = 0; i < 13; i++) { float a = i * 2.4f, r = 0.24f * Mathf.Sqrt(i / 13f); m.Ball(V(Mathf.Cos(a) * r, 0.69f + 0.05f * (float)random.NextDouble(), Mathf.Sin(a) * r), V(0.075f, 0.055f, 0.065f), Paint.Light(i % 3 == 0 ? 0xC23A0C : 0xFF6A1F, i % 3 == 0 ? 1.5f : 3.5f), 1, 0.2f); }

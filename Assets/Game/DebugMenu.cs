@@ -3,9 +3,9 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Development builds only: F1 opens a panel of cheats. Using one switches saving off until the title screen, so real saves stay clean.</summary>
     public class DebugMenu : MonoBehaviour
@@ -55,6 +55,8 @@ namespace Snowstar
             Cheat("Bulletin", () => app.Hud.Memo("Company bulletin", Words.Bulletins[UnityEngine.Random.Range(0, Words.Bulletins.Length)]));
             Cheat("Almost at the star", () => { app.Game.S.Milestones = Tuning.MilestoneHeights.Length; app.Game.S.Water = Tuning.WaterFor(999.9); });
             for (int i = 0; i < 5; i++) { int ring = i; Cheat("Area " + (ring + 1), () => { app.Begin(DebugTools.RingState(ring)); app.Rig.Cut(); }); }
+            // Last, so the numbers of the buttons above stay as they are.
+            Cheat("Credits", app.PlayCredits);
         }
 
         void Cheat(string label, Action action)

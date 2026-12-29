@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// Everything that bursts, flies or topples when something happens in the world. Also lends its snow, sparks and debris to

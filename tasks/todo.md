@@ -1,4 +1,4 @@
-# Snowstar, second change list: tasks
+# The Incremental Christmas Game About Growing A Tree, second change list: tasks
 
 Details and reasons: `tasks/plan.md`.
 
@@ -83,7 +83,7 @@ Details and reasons: `tasks/plan.md`.
   - [x] Play-through extended: every wardrobe page changes the picture, a showcase plays after level 5, every gnome scene starts and can be skipped, the finale ends in the memo
 
 - [x] Task 13: Speed (S; needs 12; me)
-  - [ ] At least 180 frames per second in all five areas at 1080p on this computer: reached in four (216 to 238), 168 in the third; start of the game under 10 seconds
+  - [ ] At least 180 frames per second in all five areas at 1080p on this computer: 226 to 240 before the lamp shadows, which cost 0.4 to 1.4 ms per frame; measure again while no other program uses the graphics card. Start of the game under 10 seconds
   - [x] The tests finish in under a minute and a half again, without testing less
   - Verify: `tour.sh rings`, start check of the release build
 

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>What gnomes say on one occasion: the voice, and the bubbles. {0} is the name of a colleague who is really there.</summary>
     public class Topic

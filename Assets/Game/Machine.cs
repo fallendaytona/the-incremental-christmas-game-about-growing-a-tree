@@ -1,7 +1,7 @@
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// The company pushing machine for balls that are taller than the player: a suitcase that unfolds into a cab on a scissor lift.

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
-using Snowstar;
+using ChristmasTree;
 
 public class GnomeTests
 {
@@ -15,6 +15,13 @@ public class GnomeTests
         foreach (string line in GnomeLines.Talks.SelectMany(t => t)) yield return (line, false);
         foreach (string line in GnomeLines.RudeTalks.SelectMany(t => t)) yield return (line, line.ToLowerInvariant().Split(' ', '.', ',', '\'').Any(w => w == "bloody" || w == "damn" || w == "shit" || w == "numbskull"));
     }
+
+        [Test]
+        public void EveryGnomeIsInTheCredits()
+        {
+            Assert.AreEqual(GnomeLines.Names.Length, Words.GnomeCredits.Length);
+            CollectionAssert.Contains(Words.Credits, "{gnomes}");
+        }
 
     [Test]
     public void EveryGnomeHasANameOfItsOwn()

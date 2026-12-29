@@ -1,5 +1,5 @@
 // Additive light: soft particles, halos and light cones. Vertex colour times tint. Fades near geometry and near the eye.
-Shader "Snowstar/Glow"
+Shader "ChristmasTree/Glow"
 {
     Properties
     {

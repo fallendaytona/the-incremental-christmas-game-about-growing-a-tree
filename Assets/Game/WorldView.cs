@@ -1,8 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using UnityEngine.Rendering.Universal;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The village itself: ground, things to absorb, signs and lights. It never changes the rules' state.</summary>
     public class WorldView : MonoBehaviour
@@ -10,13 +11,14 @@ namespace Snowstar
         /// <summary>How a prop rocks, spins and hops after a knock.</summary>
         struct Rock { public bool Active; public Spring X, Z, Spin, Hop; public float Yaw; }
 
-        class Lamp { public Light Light; public float Intensity, Reach; public bool Fire; }
+        class Lamp { public Light Light; public float Intensity, Reach; public bool Fire, Casts; }
 
         public BallView Ball { get; private set; }
 
         Game game;
         Material[] plain, outlined;
-        readonly List<Mesh> tierMeshes = new List<Mesh>();
+        readonly List<Mesh> tierMeshes = new List<Mesh>(), farMeshes = new List<Mesh>();
+        MeshFilter[] shapes;
         readonly List<Lamp> lamps = new List<Lamp>();
         MeshRenderer[] props;
         float[] pop;
@@ -53,7 +55,7 @@ namespace Snowstar
                     float size = 0.9f + ring * ring * 0.5f, r = Tuning.RingOuter[ring - 1] + size * 3;
                     AddSign(board, ring, Quaternion.Euler(0, side * 90, 0) * new Vector3(Models.Width(r, side) + size * 1.6f + 0.6f, 0, r), side * 90 + 12, size);
                 }
-            for (int tier = 0; tier < Tuning.TierNames.Length; tier++) tierMeshes.Add(Models.Prop(tier));
+            for (int tier = 0; tier < Tuning.TierNames.Length; tier++) { tierMeshes.Add(Models.Prop(tier)); farMeshes.Add(Models.Prop(tier, true)); }
             Ball = new GameObject("Snowball").AddComponent<BallView>();
             Ball.transform.SetParent(transform);
             Ball.Build();
@@ -82,15 +84,21 @@ namespace Snowstar
         /// <summary>The village copy of a prop. It is hidden while the prop is absorbed.</summary>
         public Transform PropView(int i) { return props[i].transform; }
 
-        /// <summary>Registers a light. It is only switched on while the viewer is near enough to notice it.</summary>
-        public void AddLight(Light light, Color colour, float range, float intensity, bool flickers = false)
+        /// <summary>Registers a light. It is only switched on while the viewer is near enough to notice it.
+        /// With a housing, a radius in metres around the light that does not block it, everything else casts a shadow in it.</summary>
+        public void AddLight(Light light, Color colour, float range, float intensity, bool flickers = false, float housing = 0)
         {
             light.type = LightType.Point;
             light.color = colour;
             light.range = range;
             light.intensity = intensity;
             light.shadows = LightShadows.None;
-            lamps.Add(new Lamp { Light = light, Intensity = intensity, Reach = 25 + range * 2.5f, Fire = flickers });
+            if (housing > 0)
+            {
+                light.shadowNearPlane = housing;
+                light.GetUniversalAdditionalLightData().additionalLightsShadowResolutionTier = UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
+            }
+            lamps.Add(new Lamp { Light = light, Intensity = intensity, Reach = 25 + range * 2.5f, Fire = flickers, Casts = housing > 0 });
         }
 
         /// <summary>Points the view at a new or loaded game and jumps to its state.</summary>
@@ -280,6 +288,7 @@ namespace Snowstar
         {
             Transform parent = Kit.Group("Props", transform);
             props = new MeshRenderer[game.Props.Length];
+            shapes = new MeshFilter[props.Length];
             pop = new float[props.Length];
             marked = new bool[props.Length];
             rocks = new Rock[props.Length];
@@ -291,11 +300,37 @@ namespace Snowstar
                 t.localRotation = Quaternion.Euler(0, p.Yaw, 0);
                 t.localScale = Vector3.one * p.Size;
                 props[i] = t.GetComponent<MeshRenderer>();
+                shapes[i] = t.GetComponent<MeshFilter>();
                 // Small things far away are not worth drawing.
                 var lod = t.gameObject.AddComponent<LODGroup>();
                 lod.SetLODs(new[] { new LOD(0.006f, new Renderer[] { props[i] }) });
                 lod.RecalculateBounds();
                 if (p.Tier >= 7 && p.Tier <= 9) AddLight(Kit.Group("Window light", t, new Vector3(0, 0.3f, -0.62f)).gameObject.AddComponent<Light>(), new Color(1, 0.64f, 0.32f), p.Size * 1.4f, p.Size * 0.7f);
+            }
+        }
+
+        readonly Lamp[] near = new Lamp[3];
+        readonly float[] gaps = new float[3];
+
+        /// <summary>The two nearest lamps or fires cast shadows. A shadow is gone by the time the third is as near, so none ever jumps.</summary>
+        void CastShadows(Vector3 eye)
+        {
+            for (int k = 0; k < 3; k++) { near[k] = null; gaps[k] = 45; }
+            foreach (Lamp l in lamps)
+            {
+                if (!l.Casts) continue;
+                if (l.Light.shadows != LightShadows.None) l.Light.shadowStrength = 0;
+                if (!l.Light.enabled) continue;
+                Lamp one = l;
+                float gap = Vector3.Distance(l.Light.transform.position, eye);
+                for (int k = 0; k < 3; k++) if (gap < gaps[k]) { (near[k], one) = (one, near[k]); (gaps[k], gap) = (gap, gaps[k]); if (one == null) break; }
+            }
+            for (int k = 0; k < 2; k++) if (near[k] != null) near[k].Light.shadowStrength = 0.75f * Mathf.Clamp01((gaps[2] - gaps[k]) / (gaps[2] * 0.25f));
+            foreach (Lamp l in lamps)
+            {
+                if (!l.Casts) continue;
+                LightShadows wanted = (l == near[0] || l == near[1]) && l.Light.shadowStrength > 0.01f ? LightShadows.Soft : LightShadows.None;
+                if (l.Light.shadows != wanted) l.Light.shadows = wanted;
             }
         }
 
@@ -312,6 +347,8 @@ namespace Snowstar
                 if (on) l.Light.intensity = l.Intensity * Mathf.Clamp01((reach - gap) / 15) * (l.Fire ? 0.85f + 0.3f * Mathf.PerlinNoise(t * 6, i * 7.3f) : 1);
             }
 
+            CastShadows(f.Eye);
+
             for (int i = 0; i < signs.Count; i++) { Swing(signs[i], f); Block(signs[i], i, f); }
 
             for (int i = 0; i < props.Length; i++)
@@ -326,8 +363,11 @@ namespace Snowstar
                 if ((i + Time.frameCount) % 16 == 0)
                 {
                     float gap = (new Vector3(game.Props[i].X, 0, game.Props[i].Z) - f.Eye).magnitude;
-                    var casts = gap < 20 + game.Props[i].Size * 18 ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                    var casts = gap < 28 + game.Props[i].Size * 24 ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                     if (props[i].shadowCastingMode != casts) props[i].shadowCastingMode = casts;
+                    // From this far the simpler model looks the same.
+                    Mesh shape = (gap < 6 + game.Props[i].Size * 13 ? tierMeshes : farMeshes)[game.Props[i].Tier];
+                    if (shapes[i].sharedMesh != shape) shapes[i].sharedMesh = shape;
                 }
                 bool can = f.HasBall && game.CanAbsorb(i) && (new Vector2(game.Props[i].X, game.Props[i].Z) - f.Ball).magnitude < 14 + f.Diameter * 5;
                 if (can == marked[i]) continue;

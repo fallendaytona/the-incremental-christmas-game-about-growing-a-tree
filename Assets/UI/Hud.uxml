@@ -34,17 +34,14 @@
             <ui:Label name="melting" />
         </ui:VisualElement>
         <ui:VisualElement name="keys" picking-mode="Ignore">
-            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="sheet-key" text="Order equipment" /><ui:Label text="Tab" class="cap" /></ui:VisualElement>
-            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="fast-key" /><ui:Label text="Shift" class="cap" /></ui:VisualElement>
-            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="shuttle-key" /><ui:Label text="R" class="cap" /></ui:VisualElement>
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="sheet-key" text="Order equipment" /><ui:Label name="sheet-cap" class="cap" /></ui:VisualElement>
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="fast-key" /><ui:Label name="fast-cap" class="cap" /></ui:VisualElement>
+            <ui:VisualElement class="row key-row" picking-mode="Ignore"><ui:Label name="shuttle-key" /><ui:Label name="shuttle-cap" class="cap" /></ui:VisualElement>
         </ui:VisualElement>
-        <ui:VisualElement name="marker" picking-mode="Ignore">
-            <ui:VisualElement name="marker-arrow" picking-mode="Ignore" />
-            <ui:VisualElement name="marker-ball" picking-mode="Ignore" />
-            <ui:Label name="marker-text" picking-mode="Ignore" />
-        </ui:VisualElement>
+        <ui:VisualElement name="markers" picking-mode="Ignore" class="fill" />
         <ui:VisualElement name="prompt" class="row" picking-mode="Ignore">
-            <ui:VisualElement class="mouse" picking-mode="Ignore"><ui:VisualElement class="mouse-right" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:VisualElement name="prompt-mouse" class="mouse" picking-mode="Ignore"><ui:VisualElement class="mouse-right" picking-mode="Ignore" /></ui:VisualElement>
+            <ui:Label name="prompt-cap" class="cap" />
             <ui:Label name="prompt-text" />
             <ui:VisualElement name="prompt-fill" picking-mode="Ignore" />
         </ui:VisualElement>
@@ -63,7 +60,7 @@
     <ui:VisualElement name="title" class="fill screen fade">
         <ui:VisualElement name="title-shade" picking-mode="Ignore" />
         <ui:VisualElement name="title-card" class="rise">
-            <ui:Label name="logo" text="SNOWSTAR" />
+            <ui:Label name="logo" text="THE INCREMENTAL CHRISTMAS GAME&#10;ABOUT GROWING A TREE" />
             <ui:Label name="tagline" text="A heartwarming tale of quarterly growth" />
             <ui:Button name="continue" text="Continue" class="line" />
             <ui:Button name="new" text="New game" class="line" />
@@ -152,21 +149,10 @@
                 <ui:Slider name="sensitivity" label="Mouse sensitivity" low-value="0.2" high-value="3" fill="true" />
                 <ui:Toggle name="invert" label="Invert up and down" />
                 <ui:VisualElement class="row keys">
-                    <ui:VisualElement class="keys-half">
-                        <ui:VisualElement class="row key-line"><ui:Label text="WASD" class="ink-key" /><ui:Label text="Walk; push and steer" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Right mouse" class="ink-key" /><ui:Label text="Hold the ball, or roll a new one" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Left mouse" class="ink-key" /><ui:Label text="Kick" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Shift" class="ink-key" /><ui:Label text="Run; charge with the ball" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Space" class="ink-key" /><ui:Label text="Jump" /></ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement class="keys-half">
-                        <ui:VisualElement class="row key-line"><ui:Label text="Ctrl or C" class="ink-key" /><ui:Label text="Crouch" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Tab" class="ink-key" /><ui:Label text="Order equipment" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="R" class="ink-key" /><ui:Label text="Company shuttle" /></ui:VisualElement>
-                        <ui:VisualElement class="row key-line"><ui:Label text="Esc" class="ink-key" /><ui:Label text="Unpaid break" /></ui:VisualElement>
-                    </ui:VisualElement>
+                    <ui:VisualElement name="binds-a" class="keys-half" />
+                    <ui:VisualElement name="binds-b" class="keys-half" />
                 </ui:VisualElement>
-                <ui:Label class="small-print" text="There is no key for a raise. We checked." />
+                <ui:Label class="small-print" text="Esc pauses. A second snowball: step well away from the first, then hold again. There is no key for a raise." />
             </ui:VisualElement>
             <ui:VisualElement name="page-3" class="page">
                 <ui:Slider name="fov" label="Field of view" low-value="60" high-value="100" fill="true" />
@@ -214,5 +200,9 @@
             <ui:Label name="dialog-body" class="body" />
             <ui:VisualElement name="dialog-buttons" class="row" />
         </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="credits" picking-mode="Ignore" class="fill shade fade">
+        <ui:VisualElement name="credits-roll" picking-mode="Ignore" />
+        <ui:Label name="credits-skip" text="Hold Space to hurry, Esc to skip" picking-mode="Ignore" class="quiet" />
     </ui:VisualElement>
 </ui:UXML>

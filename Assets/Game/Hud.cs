@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>All interface elements. It reads the game and reports clicks; App decides what happens.</summary>
     public class Hud
@@ -20,8 +20,9 @@ namespace Snowstar
         readonly Label cheer, income, height, goal, next, ball, payout, melting, memoTitle, memoText, hint, budget, sheetKey, fastKey, shuttleKey, percent;
         readonly VisualElement bar, stamina, prompt, promptFill;
         readonly Label promptText;
-        readonly Label orderCaption, area, markerText, wallTag, sceneTitle, sceneLine;
-        readonly VisualElement marker, markerArrow;
+        readonly Label orderCaption, area, wallTag, sceneTitle, sceneLine;
+        class Marker { public VisualElement Root, Arrow; public Label Text; }
+        readonly Marker[] markers = new Marker[Tuning.MaxBalls];
         readonly Button replant;
         readonly HashSet<string> open = new HashSet<string>();
         readonly Texture2D[] ornamentIcons;
@@ -29,7 +30,7 @@ namespace Snowstar
         readonly Label[] upgradeNames = new Label[GameState.UpgradeCount], upgradeCosts = new Label[GameState.UpgradeCount], upgradeLevels = new Label[GameState.UpgradeCount], upgradeEffects = new Label[GameState.UpgradeCount];
         readonly Label[] tags = new Label[TagCount];
         readonly Queue<KeyValuePair<string, string>> memos = new Queue<KeyValuePair<string, string>>();
-        float memoLeft;
+        float memoLeft, rolled;
         double shownCheer = -1;
 
         public Hud(VisualElement root, Texture2D[] upgradeIcons, Texture2D[] ornamentPictures)
@@ -41,14 +42,15 @@ namespace Snowstar
             memoTitle = Get<Label>("memo-title"); memoText = Get<Label>("memo-text"); hint = Get<Label>("hint");
             budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); shuttleKey = Get<Label>("shuttle-key"); percent = Get<Label>("percent");
             bar = Get<VisualElement>("bar-fill"); stamina = Get<VisualElement>("stamina"); prompt = Get<VisualElement>("prompt"); promptFill = Get<VisualElement>("prompt-fill"); promptText = Get<Label>("prompt-text"); replant = Get<Button>("replant");
+            Binds.Changed += ShowKeys;
+            ShowKeys();
             sceneTitle = Get<Label>("scene-title"); sceneLine = Get<Label>("scene-line"); orderCaption = Get<Label>("order-caption"); area = Get<Label>("area");
-            marker = Get<VisualElement>("marker"); markerArrow = Get<VisualElement>("marker-arrow"); markerText = Get<Label>("marker-text");
-            markerArrow.generateVisualContent += DrawArrow;
+            for (int i = 0; i < markers.Length; i++) markers[i] = NewMarker(Get<VisualElement>("markers"));
             wallTag = Add(Get<VisualElement>("tags"), "wall-tag", "");
             wallTag.style.display = DisplayStyle.None;
             Get<VisualElement>("title-shade").style.backgroundImage = Shade();
             OnClick(replant, () => ReplantClicked());
-            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots", "wardrobe" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
+            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots", "wardrobe", "credits" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
 
             VisualElement list = Get<VisualElement>("upgrades");
             for (int i = 0; i < upgradeButtons.Length; i++)
@@ -130,6 +132,36 @@ namespace Snowstar
         public void ClearBubbles() { foreach (Bubble b in bubbles) b.Left = 0; }
 
 
+        /// <summary>Sets the roll up below the screen.</summary>
+        public void ShowCredits()
+        {
+            VisualElement roll = Get<VisualElement>("credits-roll");
+            roll.Clear();
+            foreach (string line in Words.Credits)
+            {
+                if (line == "{gnomes}")
+                    for (int i = 0; i < GnomeLines.Names.Length; i++) Add(roll, "cast", GnomeLines.Names[i] + ": " + Words.GnomeCredits[i]);
+                else if (line.StartsWith("## ")) Add(roll, "heading", line.Substring(3));
+                else if (line.StartsWith("# ")) Add(roll, "big", line.Substring(2));
+                else if (line.StartsWith("- ")) Add(roll, "small", line.Substring(2));
+                else Add(roll, "cast", line);
+            }
+            rolled = 0;
+            roll.style.translate = new Translate(0, 0);
+            Show("credits", true);
+        }
+
+        /// <summary>Moves the roll up. True once its last line has left the screen.</summary>
+        public bool RollCredits(float dt)
+        {
+            VisualElement roll = Get<VisualElement>("credits-roll");
+            float room = roll.parent.resolvedStyle.height, length = roll.resolvedStyle.height;
+            rolled += dt * 60;
+            roll.style.translate = new Translate(0, -rolled);
+            // Not laid out yet: both are nothing, and nothing has been read.
+            return room > 0 && length > 0 && rolled > room + length;
+        }
+
         /// <summary>What the lower black bar of a scene says. Empty words fade out.</summary>
         public void Caption(string title, string line)
         {
@@ -173,10 +205,14 @@ namespace Snowstar
         }
 
         /// <summary>A button on a screen that is fading out no longer works.</summary>
+        /// <summary>True while the next press is wanted for something else: no button acts on it.</summary>
+        public Func<bool> Busy;
+
         public void OnClick(Button b, Action action)
         {
             b.clicked += () =>
             {
+                if (Busy != null && Busy()) return;
                 VisualElement e = b;
                 while (e != null && !e.ClassListContains("screen")) e = e.parent;
                 if (e == null || !open.Contains(e.name)) return;
@@ -210,7 +246,8 @@ namespace Snowstar
             ball.text = Words.Metres(g.S.BallDiameter);
             bool full = g.S.HasBall && g.S.BallDiameter >= g.Cap * 0.995f;
             if (!g.S.HasBall) ball.text = "None";
-            payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Jollars" : "hold right mouse on snow";
+            payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Jollars" : "hold " + gripName + " on snow";
+            if (g.S.Resting.Count > 0) payout.text += "\n" + g.S.Resting.Count + " more lying about";
             string warning = g.InHeat ? "Too close to a fire: melting fast" : g.InWarmth ? "Somebody is heating that cottage: melting faster" : full ? "Full size for this area" : "";
             melting.text = warning;
             melting.style.display = warning.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
@@ -299,15 +336,46 @@ namespace Snowstar
             wallTag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        /// <summary>Points to the ball while it is out of sight or far away.</summary>
+        static Marker NewMarker(VisualElement parent)
+        {
+            var m = new Marker { Root = Part(parent, "marker"), Text = new Label { pickingMode = PickingMode.Ignore } };
+            m.Arrow = Part(m.Root, "marker-arrow");
+            m.Arrow.generateVisualContent += DrawArrow;
+            Part(m.Root, "marker-ball");
+            m.Text.AddToClassList("marker-text");
+            m.Root.Add(m.Text);
+            return m;
+        }
+
+        static VisualElement Part(VisualElement parent, string css)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore };
+            e.AddToClassList(css);
+            parent.Add(e);
+            return e;
+        }
+
+        /// <summary>Points to every ball that is out of sight or far away: the one in play and those left lying.</summary>
         public void Mark(Game g, Camera camera, bool visible)
         {
-            var ballAt = new Vector3(g.S.BallX, g.S.BallDiameter * 0.5f, g.S.BallZ);
-            float away = new Vector2(g.S.BallX - g.S.PlayerX, g.S.BallZ - g.S.PlayerZ).magnitude - g.S.BallDiameter * 0.5f;
-            Vector3 seen = camera.WorldToViewportPoint(ballAt + Vector3.up * (g.S.BallDiameter * 0.5f + 0.4f));
+            GameState s = g.S;
+            // The first is the ball in play, which needs none while it is being pushed.
+            Point(markers[0], g, camera, visible && s.HasBall && !g.Pushing, s.BallX, s.BallZ, s.BallDiameter);
+            for (int i = 1; i < markers.Length; i++)
+            {
+                SnowBall b = i <= s.Resting.Count ? s.Resting[i - 1] : null;
+                if (b == null) markers[i].Root.RemoveFromClassList("on");
+                else Point(markers[i], g, camera, visible, b.X, b.Z, b.Diameter);
+            }
+        }
+
+        static void Point(Marker m, Game g, Camera camera, bool wanted, float x, float z, float diameter)
+        {
+            float away = new Vector2(x - g.S.PlayerX, z - g.S.PlayerZ).magnitude - diameter * 0.5f;
+            Vector3 seen = camera.WorldToViewportPoint(new Vector3(x, diameter + 0.4f, z));
             bool inside = seen.z > 0 && seen.x > 0.04f && seen.x < 0.96f && seen.y > 0.08f && seen.y < 0.94f;
-            bool on = visible && g.S.HasBall && !g.Pushing && (away > 12 || !inside && away > 2);
-            marker.EnableInClassList("on", on);
+            bool on = wanted && (away > 12 || !inside && away > 2);
+            m.Root.EnableInClassList("on", on);
             if (!on) return;
             Vector2 at = new Vector2(seen.x - 0.5f, 0.5f - seen.y);
             if (!inside)
@@ -316,12 +384,12 @@ namespace Snowstar
                 if (seen.z < 0) at = new Vector2(-at.x, Mathf.Abs(at.y) + 0.2f);
                 float turn = Mathf.Atan2(at.y, at.x);
                 at = new Vector2(Mathf.Cos(turn) * 0.42f, Mathf.Sin(turn) * 0.36f);
-                markerArrow.style.rotate = new Rotate(turn * Mathf.Rad2Deg);
+                m.Arrow.style.rotate = new Rotate(turn * Mathf.Rad2Deg);
             }
-            else markerArrow.style.rotate = new Rotate(90);
-            marker.style.left = Length.Percent((at.x + 0.5f) * 100);
-            marker.style.top = Length.Percent((at.y + 0.5f) * 100);
-            markerText.text = Mathf.RoundToInt(Mathf.Max(0, away)) + " m";
+            else m.Arrow.style.rotate = new Rotate(90);
+            m.Root.style.left = Length.Percent((at.x + 0.5f) * 100);
+            m.Root.style.top = Length.Percent((at.y + 0.5f) * 100);
+            m.Text.text = Mathf.RoundToInt(Mathf.Max(0, away)) + " m";
         }
 
         static void DrawArrow(MeshGenerationContext context)
@@ -362,10 +430,30 @@ namespace Snowstar
             hint.style.display = text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        string gripName;
+
+        /// <summary>The key caps on the screen show what the player has chosen.</summary>
+        void ShowKeys()
+        {
+            Get<Label>("sheet-cap").text = Binds.Name(Deed.Order);
+            Get<Label>("fast-cap").text = Binds.Name(Deed.Run);
+            Get<Label>("shuttle-cap").text = Binds.Name(Deed.Shuttle);
+            int grip = Binds.Code(Deed.Grip);
+            gripName = grip < 0 ? Binds.Name(grip).ToLowerInvariant() : Binds.Name(grip);
+            // The little picture of a mouse only fits the button it was drawn for.
+            bool drawn = grip == Binds.RightMouse;
+            Get<VisualElement>("prompt-mouse").style.display = drawn ? DisplayStyle.Flex : DisplayStyle.None;
+            Label cap = Get<Label>("prompt-cap");
+            cap.text = Binds.Name(grip);
+            cap.style.display = drawn ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
         public void Prompt(bool playing, bool pushing, bool canPush, bool hasBall, bool canMake, float making)
         {
-            prompt.EnableInClassList("on", playing && (hasBall ? canPush && !pushing : canMake || making > 0));
-            promptText.text = hasBall ? "Hold to push" : "Hold to roll a new snowball";
+            // With several balls about, both can be on offer: taking hold of one comes first.
+            bool take = canPush && !pushing && making <= 0, make = making > 0 || !hasBall && canMake;
+            prompt.EnableInClassList("on", playing && (take || make));
+            promptText.text = take ? "Hold to push" : "Hold to roll a new snowball";
             promptFill.style.width = Length.Percent(making * 100);
         }
 

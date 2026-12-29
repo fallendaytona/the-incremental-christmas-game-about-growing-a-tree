@@ -1,7 +1,7 @@
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Village models. Props stand on the ground, fit a circle with diameter 1 and are scaled to their size in metres.</summary>
     public static class Models
@@ -13,9 +13,9 @@ namespace Snowstar
         static Vector2 P(float r, float y) { return new Vector2(r, y); }
         static Quaternion R(float x, float y, float z) { return Quaternion.Euler(x, y, z); }
 
-        public static Mesh Prop(int tier)
+        public static Mesh Prop(int tier, bool coarse = false)
         {
-            var m = new MeshBuilder();
+            var m = new MeshBuilder { Coarse = coarse };
             switch (tier)
             {
                 case 0: Pebble(m); break;

@@ -1,4 +1,4 @@
-# Implementation Plan: Snowstar, second change list
+# Implementation Plan: The Incremental Christmas Game About Growing A Tree, second change list
 
 Source spec: `PLAN.md` plus your list of 17 changes. After approval this plan is saved as `tasks/plan.md`, the checklist as `tasks/todo.md`.
 

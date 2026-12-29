@@ -1,8 +1,8 @@
 using System;
 using UnityEngine;
-using static Snowstar.GnomeParts;
+using static ChristmasTree.GnomeParts;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// The wardrobe of the crew: clothes, hats and beards, each in several colours so that no two gnomes look the same.
@@ -342,7 +342,7 @@ namespace Snowstar
                     int fur = c == 0 ? 0xF6F1EA : c == 1 ? 0xF7B8CC : c == 2 ? 0xC9CCD4 : c == 3 ? 0xE2C19A : 0xD9C6F2;
                     Paint soft = Paint.Wool(fur).Scaled(4), pink = Paint.Plain(0xF28CA8, 0.3f), eye = Paint.Plain(Black, 0.9f);
                     m.Ball(V(0, 0.052f, 0.01f), V(0.082f, 0.058f, 0.1f), soft, 3, 0.05f, 6).Ball(V(0, 0.055f, -0.075f), V(0.072f, 0.056f, 0.08f), soft, 3, 0.05f, 6);
-                    m.Lathe(V(0, 0.075f, -0.078f), new[] { P(0.04f, 0), P(0.068f, 0.004f), P(0.076f, 0.03f), P(0.064f, 0.052f), P(0.04f, 0.05f) }, soft, 18);
+                    m.Lathe(V(0, 0.075f, -0.078f), new[] { P(0.04f, 0), P(0.068f, 0.004f), P(0.076f, 0.03f), P(0.064f, 0.052f), P(0.04f, 0.05f), P(0, 0.048f) }, soft, 18);
                     foreach (int x in new[] { -1, 1 })
                     {
                         m.Tube(new[] { V(x * 0.03f, 0.095f, 0.02f), V(x * 0.05f, 0.155f, -0.005f), V(x * 0.075f, 0.185f, -0.045f) }, 0.022f, 0.014f, soft, 10, 4);
@@ -528,7 +528,7 @@ namespace Snowstar
                     return Once(77, c, "Top hat", m =>
                     {
                         Paint felt = Paint.Plain(Felts[c], 0.7f);
-                        m.Lathe(Vector3.zero, new[] { P(0.12f, -0.01f), P(0.142f, 0), P(0.138f, 0.08f), P(0.142f, 0.19f), P(0.156f, 0.285f), P(0.152f, 0.298f), P(0.135f, 0.3f), P(0, 0.293f) }, felt, 30);
+                        m.Lathe(Vector3.zero, new[] { P(0, -0.008f), P(0.12f, -0.01f), P(0.142f, 0), P(0.138f, 0.08f), P(0.142f, 0.19f), P(0.156f, 0.285f), P(0.152f, 0.298f), P(0.135f, 0.3f), P(0, 0.293f) }, felt, 30);
                     });
                 default: return null;
             }

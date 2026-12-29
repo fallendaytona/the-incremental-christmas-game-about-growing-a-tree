@@ -5,27 +5,27 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
-using Snowstar;
+using ChristmasTree;
 
 /// <summary>Creates the scene and the assets that cannot be written as text. Safe to run again.</summary>
 public static class ProjectSetup
 {
     const string ScenePath = "Assets/Village.unity";
 
-    [MenuItem("Snowstar/Rebuild scene and materials")]
+    [MenuItem("ChristmasTree/Rebuild scene and materials")]
     public static void Run()
     {
-        Material surface = Material("Surface", "Snowstar/Surface");
+        Material surface = Material("Surface", "ChristmasTree/Surface");
         surface.SetTexture("_Colours", Layers("SurfaceColour", true));
         surface.SetTexture("_Normals", Layers("SurfaceNormal", false));
         surface.enableInstancing = true;
-        Material outline = Material("Outline", "Snowstar/Outline");
-        Material sky = Material("Sky", "Snowstar/Sky");
-        Material glow = Material("Glow", "Snowstar/Glow");
+        Material outline = Material("Outline", "ChristmasTree/Outline");
+        Material sky = Material("Sky", "ChristmasTree/Sky");
+        Material glow = Material("Glow", "ChristmasTree/Glow");
         glow.SetColor("_Tint", Color.white * 2);
-        Material soft = Material("Soft", "Snowstar/Glow");
+        Material soft = Material("Soft", "ChristmasTree/Glow");
         soft.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-        Material cone = Material("Cone", "Snowstar/Glow");
+        Material cone = Material("Cone", "ChristmasTree/Glow");
         cone.SetFloat("_Cone", 1);
 
         var profile = Asset<VolumeProfile>("Look");
@@ -70,7 +70,7 @@ public static class ProjectSetup
         }
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        var app = new GameObject("Snowstar").AddComponent<App>();
+        var app = new GameObject("ChristmasTree").AddComponent<App>();
         app.Surface = surface;
         app.Outline = outline;
         app.Sky = sky;
@@ -78,7 +78,7 @@ public static class ProjectSetup
         app.Soft = soft;
         app.Cone = cone;
         app.Clips = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Audio" }).Select(g => AssetDatabase.LoadAssetAtPath<AudioClip>(AssetDatabase.GUIDToAssetPath(g))).ToArray();
-        app.Ink = Material("Ink", "Snowstar/Ink");
+        app.Ink = Material("Ink", "ChristmasTree/Ink");
         app.Letters = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/BarlowCondensed-SemiBold.ttf");
         app.Look = profile;
         app.Panel = panel;
@@ -89,7 +89,7 @@ public static class ProjectSetup
         Debug.Log("Setup done");
     }
 
-    /// <summary>The sheets hold 2 x 5 layers; the order is in Paint (MeshBuilder.cs).</summary>
+    /// <summary>The sheets hold 2 x 6 layers; the order is in Paint (MeshBuilder.cs).</summary>
     static Texture Layers(string label, bool colour)
     {
         string path = "Assets/Art/Textures/" + label + ".png";
@@ -100,7 +100,7 @@ public static class ProjectSetup
             importer.ReadTextureSettings(s);
             s.textureShape = TextureImporterShape.Texture2DArray;
             s.flipbookColumns = 2;
-            s.flipbookRows = 5;
+            s.flipbookRows = 6;
             s.sRGBTexture = colour;
             s.mipmapEnabled = true;
             s.wrapMode = TextureWrapMode.Repeat;

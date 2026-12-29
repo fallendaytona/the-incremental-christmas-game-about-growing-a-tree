@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>What every view gets each frame. Dt is 0 while the game is paused.</summary>
     public struct Frame
@@ -21,7 +21,7 @@ namespace Snowstar
         public bool Playing;
         /// <summary>How high the player's boots are off the ground.</summary>
         public float Lift;
-        public bool Crouching;
+        public bool Crouching, Sliding;
 
         public Vector3 BallCentre { get { return new Vector3(Ball.x, Diameter * 0.5f, Ball.y); } }
     }

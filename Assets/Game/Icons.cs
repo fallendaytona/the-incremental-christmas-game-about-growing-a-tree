@@ -2,10 +2,10 @@ using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using Snowstar.Core;
+using ChristmasTree.Core;
 using Object = UnityEngine.Object;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Small pictures for the interface, rendered once from real models far below the village.</summary>
     public static class Icons
@@ -146,7 +146,7 @@ namespace Snowstar
             m.Cylinder(V(0, 0.83f, 0), 0.05f, 0.05f, 0.07f, steel, 16).Cylinder(V(0, 0.86f, -0.05f), 0.035f, 0.035f, 0.02f, Paint.Plain(0xF7F4EA), 16, R(-90, 0, 0));
             m.Tube(new[] { V(0.02f, 0.9f, 0), V(-0.1f, 0.94f, 0), V(-0.2f, 0.91f, 0) }, 0.02f, 0.016f, black, 8).Tube(new[] { V(0.02f, 0.93f, 0), V(-0.09f, 1.02f, 0), V(-0.19f, 1.02f, 0) }, 0.02f, 0.016f, red, 8);
             m.Tube(new[] { V(0.05f, 0.88f, 0), V(0.2f, 0.92f, 0), V(0.3f, 0.78f, 0), V(0.29f, 0.5f, -0.02f), V(0.27f, 0.34f, -0.03f) }, 0.022f, 0.022f, black, 10);
-            m.Lathe(V(0.27f, 0.34f, -0.03f), new[] { P(0.025f, 0), P(0.035f, -0.05f), P(0.07f, -0.2f), P(0.055f, -0.19f) }, black, 16);
+            m.Lathe(V(0.27f, 0.34f, -0.03f), new[] { P(0.055f, -0.19f), P(0.07f, -0.2f), P(0.035f, -0.05f), P(0.025f, 0), P(0.018f, -0.05f), P(0.055f, -0.19f) }, black, 16);
         }
 
         static void SteeringWheel(MeshBuilder m)
@@ -220,7 +220,7 @@ namespace Snowstar
                 // Nobody has ticked the last two: rest and pay.
                 if (i < 3) m.Tube(new[] { V(-0.225f, y, -0.036f), V(-0.205f, y - 0.022f, -0.036f), V(-0.16f, y + 0.04f, -0.036f) }, 0.009f, 0.009f, Paint.Plain(0xF7F4EA, 0.4f), 6, 1);
             }
-            m.Tube(new[] { V(0.36f, 0.3f, -0.03f), V(0.39f, -0.12f, -0.05f) }, 0.022f, 0.022f, Paint.Plain(0xE9A63B, 0.5f), 10, 1).Lathe(V(0.39f, -0.12f, -0.05f), new[] { P(0.022f, 0), P(0, -0.06f) }, Paint.Plain(0xE8C9A0), 10);
+            m.Tube(new[] { V(0.36f, 0.3f, -0.03f), V(0.39f, -0.12f, -0.05f) }, 0.022f, 0.022f, Paint.Plain(0xE9A63B, 0.5f), 10, 1).Lathe(V(0.39f, -0.12f, -0.05f), new[] { P(0, -0.06f), P(0.022f, 0) }, Paint.Plain(0xE8C9A0), 10);
         }
 
         static void Boots(MeshBuilder m)
@@ -332,9 +332,9 @@ namespace Snowstar
             Paint china = Paint.Plain(0xF4EFE4, 0.8f);
             m.Lathe(default, new[] { P(0, 0.01f), P(0.2f, 0), P(0.38f, 0.04f), P(0.44f, 0.075f), P(0.43f, 0.09f), P(0.24f, 0.05f), P(0, 0.04f) }, china, 40);
             m.Lathe(V(0, 0.05f, 0), new[] { P(0.13f, 0), P(0.15f, 0.02f), P(0.22f, 0.12f), P(0.27f, 0.3f), P(0.285f, 0.4f), P(0.275f, 0.41f), P(0.26f, 0.39f), P(0.24f, 0.3f) }, china, 40);
-            m.Lathe(V(0, 0.2f, 0), new[] { P(0.238f, 0), P(0.262f, 0.07f), P(0.264f, 0.075f), P(0.24f, 0.005f) }, Paint.Plain(0xB3262E, 0.7f), 40);
+            m.Lathe(V(0, 0.2f, 0), new[] { P(0.24f, 0.005f), P(0.264f, 0.075f), P(0.262f, 0.07f), P(0.238f, 0) }, Paint.Plain(0xB3262E, 0.7f), 40);
             m.Cylinder(V(0, 0.36f, 0), 0.25f, 0.255f, 0.05f, Paint.Plain(0x3A1F12, 0.85f), 40, null, 0);
-            m.Lathe(V(0, 0.411f, 0), new[] { P(0.19f, 0), P(0.254f, 0.002f) }, Paint.Plain(0xB57A3E, 0.5f), 40);
+            m.Lathe(V(0, 0.411f, 0), new[] { P(0.254f, 0.002f), P(0.19f, 0) }, Paint.Plain(0xB57A3E, 0.5f), 40);
             m.Tube(new[] { V(0.25f, 0.38f, 0), V(0.4f, 0.38f, 0), V(0.4f, 0.2f, 0), V(0.23f, 0.17f, 0) }, 0.03f, 0.026f, china, 12);
             for (int i = 0; i < 3; i++) m.Tube(new[] { V(-0.1f + i * 0.1f, 0.47f, 0), V(-0.06f + i * 0.1f, 0.6f, 0), V(-0.13f + i * 0.1f, 0.72f, 0), V(-0.08f + i * 0.1f, 0.85f - i % 2 * 0.06f, 0) }, 0.018f, 0.004f, Paint.Light(0xDDE6F2, 0.7f), 8);
             m.Tube(new[] { V(-0.36f, 0.1f, -0.2f), V(-0.12f, 0.11f, -0.32f), V(0.1f, 0.1f, -0.33f) }, 0.013f, 0.02f, Paint.Steel(0xC9CFD9), 8);

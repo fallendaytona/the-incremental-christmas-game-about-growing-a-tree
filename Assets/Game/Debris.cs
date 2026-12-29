@@ -1,8 +1,8 @@
 using UnityEngine;
 using UnityEngine.Rendering;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>What a flying piece is made of. Coal goes out and turns to dirt.</summary>
     public enum Bit { Snow, Splinter, Ice, Dirt, Needles, Block, Coal }

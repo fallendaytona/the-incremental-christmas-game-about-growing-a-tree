@@ -1,4 +1,4 @@
-Shader "Snowstar/Outline"
+Shader "ChristmasTree/Outline"
 {
     Properties { _Color ("Color", Color) = (0.86, 0.74, 0.46, 1) }
     SubShader

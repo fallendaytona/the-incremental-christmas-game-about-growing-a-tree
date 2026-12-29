@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 using Random = UnityEngine.Random;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// Seasonal gnome workers. Decoration: they never block anything and never change the rules.
@@ -93,8 +93,12 @@ namespace Snowstar
 
         /// <summary>The app shows View while a scene is on, and may end it early.</summary>
         public bool Acting { get { return scene.On; } }
+        /// <summary>Whether a crate with a new gnome is on its way.</summary>
+        public bool Delivering { get { return coming.Count > 0 || crates.Exists(c => c.Busy); } }
         public Pose View { get { return scene.View; } }
         public float ViewFov { get { return scene.Fov; } }
+        /// <summary>New gnomes wait while the player is looking at something else.</summary>
+        public bool Hold;
         /// <summary>Whether the camera of that scene may shake.</summary>
         public bool Shaking = true;
 
@@ -670,7 +674,8 @@ namespace Snowstar
             if (shout) shouts--;
             int name = line.IndexOf("{0}", StringComparison.Ordinal);
             if (name >= 0) line = GnomeLines.Fill(line, about.Name);
-            quiet = 2.2f + line.Length * 0.055f;
+            // Outside of scenes they leave the player some peace.
+            quiet = (2.2f + line.Length * 0.055f) * (Acting ? 1 : 1.8f);
             // Who swears starts with that. A name comes first or last, as it does in the line.
             string said = swears ? "GnomeCurse" : who.Hoarse && (sound == "GnomeWork" || sound == "GnomeIdle") ? "GnomeGruff" : sound;
             float slow = 1 / Spoken(who.Voice);
@@ -687,6 +692,8 @@ namespace Snowstar
         void Voice(Gnome who, string sound, float wait)
         {
             if (wait > 0) later.Add(new Later { Who = who, Sound = sound, In = wait });
+            // The one on the wardrobe's stage is there to be heard: in the middle of the head and as loud as it goes.
+            else if (who.Alone) Sound.Play(Sung(sound), 1, Spoken(who.Voice), 0.05f);
             else Play(sound, MouthOf(who), 0.5f, who.Voice, 3.5f, 0.05f);
         }
 
@@ -1099,7 +1106,7 @@ namespace Snowstar
             CongaBeat += dt * 2.5f;
 
             if (Acting) scene.Tick(dt);
-            else { Staff(); Skittles(); TendFires(); PutOnShow(dt); }
+            else { if (!Hold) Staff(); Skittles(); TendFires(); PutOnShow(dt); }
             ChangeClothes(0.003f);
             Chat(dt);
             Pose(dt);

@@ -1,5 +1,5 @@
 // Letters on signs. Unity's own text shader ignores depth, so its text shows through walls.
-Shader "Snowstar/Ink"
+Shader "ChristmasTree/Ink"
 {
     Properties
     {

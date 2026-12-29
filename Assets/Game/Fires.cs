@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// The company heaters. Half of them stand and crackle, the other half patrol on wheels. Their flames reach for the ball, and
@@ -237,7 +237,7 @@ namespace Snowstar
                 h.Edge = Kit.Make("Heat border", border, transform, default, edgeLight);
                 h.Edge.localScale = Vector3.one * r;
                 h.Light = Kit.Group("Fire light", transform).gameObject.AddComponent<Light>();
-                world.AddLight(h.Light, new Color(1, 0.45f, 0.14f), r * 5, r * r * 2.5f, true);
+                world.AddLight(h.Light, new Color(1, 0.45f, 0.14f), r * 5, r * r * 2.5f, true, h.Size * 0.65f);
                 heaters[i] = h;
             }
         }

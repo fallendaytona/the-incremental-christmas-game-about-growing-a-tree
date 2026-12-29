@@ -130,7 +130,7 @@ GameObject:
   - component: {fileID: 1419166625}
   - component: {fileID: 1419166624}
   m_Layer: 0
-  m_Name: Snowstar
+  m_Name: ChristmasTree
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -147,7 +147,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c3e111ee981885a45a49511534d6cccd, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Game.Unity::Snowstar.App
+  m_EditorClassIdentifier: Game.Unity::ChristmasTree.App
   Surface: {fileID: 2100000, guid: 199d478744c8ed8468f985cde7ef790a, type: 2}
   Outline: {fileID: 2100000, guid: db0deb5f233ceac49a2e5c7398df8416, type: 2}
   Glow: {fileID: 2100000, guid: 9b34de54172385d43beb953793605a94, type: 2}

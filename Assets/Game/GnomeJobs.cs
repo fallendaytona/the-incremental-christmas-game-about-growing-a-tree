@@ -2,10 +2,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
-using Choice = Snowstar.Core.Look;
+using ChristmasTree.Core;
+using Choice = ChristmasTree.Core.Look;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     public enum GnomeJob { Roller, Sweeper, Boss, Porter, Napper, LadderFront, LadderBack, Speaker, Sceptic, Warmer }
 

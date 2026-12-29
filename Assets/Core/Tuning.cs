@@ -1,6 +1,6 @@
 using System;
 
-namespace Snowstar.Core
+namespace ChristmasTree.Core
 {
     public enum Upgrade { Speed, Density, Cold, Yield, Magnet, StartSize, Gnomes, Stamina, Rolling, FireSafety, Steering, ShuttleCard, PettyCash, JustInTime, Zoning, GnomeManagement }
 
@@ -25,11 +25,16 @@ namespace Snowstar.Core
         public const float DousedSeconds = 40f;
         /// <summary>Size of the fire bowl that the ball can hit, per unit of heat radius.</summary>
         public const float FireBowl = 0.3f;
+        /// <summary>How far the iron stand or cart under a fire reaches, as a share of the fire's radius. Nobody walks through it.</summary>
+        public const float FireBody = 0.264f;
         public const float ShuttleKeeps = 0.7f;
 
         // Making and steering
         /// <summary>Seconds of holding on to roll a new ball out of the snow.</summary>
         public const float MakeSeconds = 1.1f;
+        /// <summary>Snowballs that can lie around at once, and how far from all of them the player has to be to start another.</summary>
+        public const int MaxBalls = 5;
+        public const float NewBallGap = 3f;
         /// <summary>Degrees per second a small ball can be steered. Bigger balls turn more slowly.</summary>
         public const float TurnRate = 75f;
 
@@ -55,6 +60,10 @@ namespace Snowstar.Core
         /// <summary>Upwards speed of a jump and the pull back down. Together they clear things of about 1.2 metres.</summary>
         public const float JumpSpeed = 5f, Gravity = 12f;
         public const float CrouchFactor = 0.5f;
+        /// <summary>How much faster the legs carry while they are in the air.</summary>
+        public const float JumpPace = 1.15f;
+        /// <summary>A slide: it needs this much more than walking speed, pushes off a little, loses speed at this rate and takes a breather.</summary>
+        public const float SlideFrom = 1.2f, SlideBoost = 1.25f, SlideDrag = 1f, SlideAgain = 1.2f;
         /// <summary>The boots have to be this share of a thing's size off the ground to pass over it.</summary>
         public const float JumpClears = 0.8f;
 
@@ -65,7 +74,7 @@ namespace Snowstar.Core
         public const float StaminaRefill = 0.6f;
 
         // Tree and basin
-        public const double CheerPerCubicMetre = 10;
+        public const double CheerPerCubicMetre = 9.8;
         public const float TrunkRadius = 2.2f;
         public const float BasinRadius = 3.5f;
         /// <summary>How far a ball reaches over the rim, where it is sold. One without any value stays there.</summary>

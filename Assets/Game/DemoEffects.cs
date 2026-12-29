@@ -4,18 +4,18 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
-    /// <summary>Started with "-demo effects folder". SNOWSTAR_SCENES picks scenes by name, separated by commas.</summary>
+    /// <summary>Started with "-demo effects folder". CHRISTMASTREE_SCENES picks scenes by name, separated by commas.</summary>
     public static class DemoEffects
     {
         static Camera second;
 
         public static IEnumerator Run(DebugTools t)
         {
-            string only = Environment.GetEnvironmentVariable("SNOWSTAR_SCENES") ?? "";
+            string only = Environment.GetEnvironmentVariable("CHRISTMASTREE_SCENES") ?? "";
             (string, Func<DebugTools, IEnumerator>)[] scenes =
             {
                 ("small", Small), ("large", Large), ("blocked", Blocked), ("gift", Gift), ("giftbig", GiftBig), ("wall", Wall), ("ornament", Ornament),

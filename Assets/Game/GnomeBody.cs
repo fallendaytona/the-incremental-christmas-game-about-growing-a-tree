@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// A stiff body made of a few points that falls, bounces, slides and comes to rest on the snow.
@@ -1054,7 +1054,7 @@ namespace Snowstar
         internal static void DrawShell(MeshBuilder m, int colour)
         {
             Paint shell = Paint.Plain(colour, 0.75f);
-            m.Lathe(Vector3.zero, new[] { P(0.13f, -0.012f), P(0.176f, -0.016f), P(0.182f, -0.008f), P(0.158f, 0.004f), P(0.156f, 0.04f), P(0.14f, 0.085f), P(0.105f, 0.12f), P(0.055f, 0.138f), P(0, 0.142f) }, shell, 28);
+            m.Lathe(Vector3.zero, new[] { P(0, -0.004f), P(0.13f, -0.012f), P(0.176f, -0.016f), P(0.182f, -0.008f), P(0.158f, 0.004f), P(0.156f, 0.04f), P(0.14f, 0.085f), P(0.105f, 0.12f), P(0.055f, 0.138f), P(0, 0.142f) }, shell, 28);
             m.Ball(V(0, -0.01f, 0.125f), V(0.115f, 0.012f, 0.085f), shell, 2);
             foreach (int x in new[] { -1, 0, 1 })
                 m.Tube(new[] { V(x * 0.045f, 0.03f, 0.152f), V(x * 0.042f, 0.105f, 0.095f), V(x * 0.04f, 0.14f, 0), V(x * 0.042f, 0.105f, -0.095f), V(x * 0.045f, 0.03f, -0.152f) }, 0.012f, 0.012f, shell, 8, 4);

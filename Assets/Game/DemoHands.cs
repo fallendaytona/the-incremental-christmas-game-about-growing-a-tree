@@ -2,9 +2,9 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>Started with "-demo hands folder". Add "-part name", or name it in SNOW_SCENES, to film only one of the scenes; the others play only that way.</summary>
     public static class DemoHands
@@ -27,7 +27,7 @@ namespace Snowstar
             if (part == "cab") yield return Cab(t);
             if (part == "kick") yield return Kick(t);
             if (part == "gear") yield return Gear(t);
-            if (part == "clothes") yield return Line(t, "clothes", Cupboard, 28);
+            if (part == "clothes") { yield return Line(t, "clothes", Cupboard, 28); yield return Line(t, "coats", Coats, 28); }
             if (part == "moves") yield return Moves(t);
             if (part == "steer") yield return Steer(t);
             if (part == "wardrobe") yield return Dressed(t);
@@ -79,6 +79,26 @@ namespace Snowstar
                     place.localScale = Vector3.one * 1.9f;
                     place.localRotation = Quaternion.Euler(0, 90, 0);
                 }
+        }
+
+        /// <summary>All coats, and trousers and boots of every tier.</summary>
+        static void Coats(Transform studio)
+        {
+            for (int i = 0; i < Wardrobe.Count(Core.Look.Sleeves); i++)
+            {
+                Transform coat = Kit.Make("Coat", Clothes.Torso(i), studio, new Vector3((i - 2.5f) * 1.25f, 0.6f, 0));
+                coat.localScale = Vector3.one * 2.3f;
+                coat.localRotation = Quaternion.Euler(-14, 205, 0);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                Transform place = Kit.Group("Place", studio, new Vector3((i - 1.5f) * 1.9f, -1.35f, 0));
+                place.localScale = Vector3.one * 2.3f;
+                place.localRotation = Quaternion.Euler(-12, 130 + i * 25, 0);
+                Gadget boot = GearModels.Boot(i, 1, place);
+                for (int k = 0; k < 20; k++) boot.Tick(1 / 30f);
+                Clothes.Leg(place).Reach(new Vector3(0, 0.78f, -0.15f), new Vector3(0, 0.06f, -0.01f), Vector3.forward);
+            }
         }
 
         static IEnumerator Line(DebugTools t, string name, Action<Transform> fill, float fov)

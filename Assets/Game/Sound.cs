@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// Plays recorded sounds by name, picking a random take. The names are the files in Assets/Audio without their number:
@@ -77,10 +77,10 @@ namespace Snowstar
         }
 
         /// <summary>Loops that follow the ball and the height of the ears.</summary>
-        public void Tick(float speedShare, float diameter, float earHeight, bool title)
+        public void Tick(float speedShare, float diameter, float earHeight, bool title, bool hush = false)
         {
             float dt = Time.unscaledDeltaTime;
-            PlayMusic(title, dt);
+            PlayMusic(title, hush, dt);
             rolling.volume = Mathf.MoveTowards(rolling.volume, speedShare * 0.5f * volume, dt * 1.2f);
             rolling.pitch = Mathf.Clamp(1.25f / Mathf.Pow(Mathf.Max(diameter, 0.4f), 0.22f), 0.5f, 1.4f);
             wind.volume = Mathf.MoveTowards(wind.volume, (0.16f + Mathf.Clamp01(earHeight / 40) * 0.4f) * volume, dt);
@@ -157,7 +157,8 @@ namespace Snowstar
         // ---- Music ----
 
         /// <summary>The title has its own tune. While working, the others take turns in a shuffled order, with a breather in between.</summary>
-        void PlayMusic(bool title, float dt)
+        /// <summary>Hush turns the music down so that a voice can be judged.</summary>
+        void PlayMusic(bool title, bool hush, float dt)
         {
             if (title != atTitle)
             {
@@ -167,7 +168,7 @@ namespace Snowstar
             trackLeft -= dt;
             if (trackLeft < -silence) Next();
             for (int i = 0; i < decks.Length; i++)
-                decks[i].volume = Mathf.MoveTowards(decks[i].volume, i == deck && trackLeft > 0 ? musicVolume : 0, dt * Mathf.Max(0.05f, musicVolume) / 3);
+                decks[i].volume = Mathf.MoveTowards(decks[i].volume, i == deck && trackLeft > 0 ? musicVolume * (hush ? 0.3f : 1) : 0, dt * Mathf.Max(0.05f, musicVolume) / (hush ? 0.7f : 3));
         }
 
         void Next()

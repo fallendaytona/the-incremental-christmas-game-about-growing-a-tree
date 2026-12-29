@@ -1,4 +1,4 @@
-Shader "Snowstar/Sky"
+Shader "ChristmasTree/Sky"
 {
     SubShader
     {

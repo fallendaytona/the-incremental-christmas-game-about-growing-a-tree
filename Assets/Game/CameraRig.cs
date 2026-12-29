@@ -1,9 +1,9 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The camera: the player's eyes during play, slow flights for the title and the ending. Also the snowfall around it.</summary>
     public class CameraRig : MonoBehaviour
@@ -20,7 +20,7 @@ namespace Snowstar
 
         const float EaseSeconds = 1.6f;
 
-        float shotTime;
+        float shotTime, shadowReach;
         Shot lastMode;
         Vector3 fromPosition;
         Quaternion fromRotation;
@@ -92,7 +92,8 @@ namespace Snowstar
                 fromPosition = transform.position;
                 fromRotation = transform.rotation;
             }
-            shotTime += Time.unscaledDeltaTime;
+            // A film is taken slower than it plays, so there the frames are the clock.
+            shotTime += Time.captureFramerate > 0 ? Time.deltaTime : Time.unscaledDeltaTime;
             Vector3 position;
             Quaternion rotation;
             float fov = 55, top = tree.Top;
@@ -134,7 +135,10 @@ namespace Snowstar
             snow.transform.localScale = Vector3.one * scale;
             RenderSettings.fogDensity = Mode == Shot.Play || Mode == Shot.Scene ? 0.013f / (1 + height * 0.18f) : 0.0012f;
             var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (pipeline != null) pipeline.shadowDistance = Mode == Shot.Play ? Mathf.Clamp(45 + height * 7, 45, 420) : 160;
+            // In steps, because every change makes the edges of all shadows crawl.
+            float reach = Mode == Shot.Play || Mode == Shot.Scene ? Mathf.Clamp(45 + height * 7, 45, 420) : 160;
+            if (reach > shadowReach || reach < shadowReach * 0.6f) shadowReach = reach <= 45 ? 45 : reach * 1.2f;
+            if (pipeline != null && pipeline.shadowDistance != shadowReach) pipeline.shadowDistance = shadowReach;
         }
     }
 }

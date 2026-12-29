@@ -7,9 +7,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UIElements;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// Development builds only. For the cheat panel see DebugMenu (F1).
@@ -100,13 +100,13 @@ namespace Snowstar
             return Film(label, i => i < frames, every);
         }
 
-        /// <summary>Films as long as it goes on, at most a minute and a half.</summary>
+        /// <summary>Films as long as it goes on, at most five minutes.</summary>
         public IEnumerator Film(string label, Func<int, bool> goesOn, int every = 3)
         {
             if (Video) every = 1;
             var sound = Video ? new List<float>() : null;
             if (Video) AudioListener.volume = 1;
-            for (int i = 0; i < 2700 && goesOn(i); i++)
+            for (int i = 0; i < 9000 && goesOn(i); i++)
             {
                 if (i % every == 0) ScreenCapture.CaptureScreenshot(Path.Combine(tourFolder, label + "-" + i.ToString("0000") + ".png"));
                 yield return null;
@@ -413,6 +413,31 @@ namespace Snowstar
             yield return new WaitForSeconds(0.5f);
             Check("The sixth level is no occasion", !app.InScene);
 
+            // A big order: the first team, its fifth level and two pieces of gear. The camera is on each scene, and nothing is delivered behind its back.
+            GameState big = RingState(1);
+            big.Upgrades[(int)Upgrade.Speed] = big.Upgrades[(int)Upgrade.Rolling] = 4;
+            big.Upgrades[(int)Upgrade.Gnomes] = 0;
+            big.GnomesMet = false;
+            big.Cheer = 1e12;
+            Load(big);
+            yield return new WaitForSeconds(0.5f);
+            app.OpenSheet();
+            yield return new WaitForSeconds(0.3f);
+            Press("upgrade-" + (int)Upgrade.Speed);
+            for (int i = 0; i < 5; i++) Press("upgrade-" + (int)Upgrade.Gnomes);
+            Press("upgrade-" + (int)Upgrade.Rolling);
+            yield return Tap(Key.Escape);
+            int shows = 0, acts = 0, unseen = 0, behind = 0;
+            while (app.InScene && shows + acts < 9)
+            {
+                yield return new WaitForSeconds(1.5f);
+                if (app.Gnomes.Acting) { acts++; if ((app.Rig.transform.position - app.Gnomes.View.position).magnitude > 0.5f) unseen++; }
+                else { shows++; if (app.Gnomes.Delivering) behind++; }
+                app.SkipScene();
+                yield return null;
+            }
+            Check("A big order shows every scene on camera: " + shows + " shows, " + acts + " gnome scenes, " + unseen + " unseen, " + behind + " deliveries behind", shows == 2 && acts == 2 && unseen == 0 && behind == 0);
+
             // An order that is felled together with its tree is not shown, and not forgotten either.
             GameState felled = RingState(2);
             felled.Water = Tuning.WaterFor(50);
@@ -443,7 +468,23 @@ namespace Snowstar
             Check("The finale follows the ending", app.InScene);
             app.SkipScene();
             yield return new WaitForSeconds(1);
-            Check("The memo follows the finale", app.Hud.IsOpen("dialog"));
+            Check("The credits follow the finale", app.Hud.IsOpen("credits") && !app.Hud.IsOpen("dialog"));
+            yield return new WaitForSeconds(9);
+            yield return Shot("31-credits-start");
+            Time.timeScale = 12;
+            yield return new WaitForSeconds(18);
+            Time.timeScale = 1;
+            yield return Shot("31-credits-middle");
+            Time.timeScale = 12;
+            VisualElement roll = app.Hud.Get<VisualElement>("credits-roll");
+            for (float t = 0; t < 120 && roll.worldBound.yMax > roll.parent.worldBound.yMax - 60; t += Time.deltaTime) yield return null;
+            Time.timeScale = 1;
+            yield return Shot("31-credits-end");
+            Time.timeScale = 12;
+            for (float t = 0; t < 120 && app.Hud.IsOpen("credits"); t += Time.deltaTime) yield return null;
+            Time.timeScale = 1;
+            yield return new WaitForSeconds(0.5f);
+            Check("The roll ends by itself and the memo follows", !app.Hud.IsOpen("credits") && app.Hud.IsOpen("dialog"));
             yield return Shot("31-ending-memo");
         }
 
@@ -568,6 +609,155 @@ namespace Snowstar
             yield return new WaitForSeconds(0.1f);
             Hold(false);
             Check("The left button kicks", kicked && !app.Game.Pushing);
+
+            // A run turned into a slide.
+            app.Player.Face(180, 10);
+            Keys(Key.W, Key.LeftShift);
+            yield return new WaitForSeconds(0.8f);
+            Keys(Key.W, Key.LeftShift, Key.LeftCtrl);
+            yield return new WaitForSeconds(0.2f);
+            Check("Ducking at a run slides", app.Game.Sliding);
+            yield return Shot("04-slide");
+            Keys();
+            yield return new WaitForSeconds(1);
+
+            // Another ball, well away from the first. The kick has sold the one there was.
+            app.Player.Face(180, 30);
+            if (!s.HasBall)
+            {
+                Hold(true);
+                yield return new WaitForSeconds(1.5f);
+                Hold(false);
+                yield return new WaitForSeconds(0.5f);
+            }
+            // Backs away from it, turns round and rolls the next one.
+            Keys(Key.S, Key.LeftShift);
+            yield return new WaitForSeconds(0.9f);
+            Keys();
+            yield return new WaitForSeconds(0.5f);
+            app.Player.Face(0, 30);
+            yield return new WaitForSeconds(0.2f);
+            Hold(true);
+            yield return new WaitForSeconds(1.5f);
+            Check("A second snowball can be rolled, " + s.Resting.Count, s.HasBall && s.Resting.Count == 1);
+            Hold(false);
+            yield return new WaitForSeconds(0.5f);
+            // Far enough back to see both.
+            app.Player.Face(180, 20);
+            Keys(Key.S);
+            yield return new WaitForSeconds(0.8f);
+            Keys();
+            yield return Shot("05-two-balls");
+
+            // Balls far off on several sides, each with its marker.
+            s.Resting.Clear();
+            s.HasBall = true;
+            s.BallDiameter = 1; s.BallX = -12; s.BallZ = -34;
+            s.Resting.Add(new SnowBall { X = 14, Z = -36, Diameter = 1.4f });
+            s.Resting.Add(new SnowBall { X = 2, Z = 24, Diameter = 2 });
+            app.World.Ball.Snap(s);
+            s.PlayerX = 0; s.PlayerZ = -13;
+            app.Player.Face(180, 8);
+            yield return new WaitForSeconds(1);
+            int marked = app.Hud.Get<VisualElement>("markers").Query(className: "on").ToList().Count;
+            Check("Every snowball has its marker, " + marked, marked == 3);
+            yield return Shot("05a-markers");
+
+            app.PlayCredits();
+            yield return new WaitForSeconds(1);
+            Check("The credits can be played from the debug menu", app.Hud.IsOpen("credits"));
+            VisualElement roll = app.Hud.Get<VisualElement>("credits-roll");
+            float from = roll.style.translate.value.y.value;
+            yield return new WaitForSeconds(1);
+            float slow = from - roll.style.translate.value.y.value;
+            Keys(Key.Space);
+            yield return null;
+            from = roll.style.translate.value.y.value;
+            yield return new WaitForSeconds(1);
+            float fast = from - roll.style.translate.value.y.value;
+            Keys();
+            Check("Holding Space hurries the credits, " + slow + " then " + fast, fast > slow * 3 && app.Hud.IsOpen("credits"));
+            yield return Tap(Key.Escape);
+            yield return new WaitForSeconds(0.5f);
+            Check("Escape ends the credits and nothing else", !app.Hud.IsOpen("credits") && !app.Hud.IsOpen("pause") && app.Hud.IsOpen("hud") && app.Game.Lift == 0);
+
+            // Two balls set out on the avenue, the first with something in it, then each taken up and sold.
+            Binds.Reset();
+            s.Resting.Clear();
+            s.HasBall = true;
+            s.BallDiameter = 1; s.BallX = 0; s.BallZ = -19;
+            s.PlayerX = 0; s.PlayerZ = -13;
+            app.World.Ball.Snap(s);
+            app.World.Ball.Stick(new MeshBuilder().Box(Vector3.up * 0.5f, new Vector3(0.4f, 1, 0.4f), Paint.Plain(0xC22F38, 0.5f), 0.05f).Build("Stuck in it"), 0.5f, new Vector3(0, 0.7f, 0.7f).normalized, Quaternion.Euler(45, 0, 0));
+            app.Player.Face(180, 30);
+            yield return new WaitForSeconds(1);
+            Hold(true);
+            yield return new WaitForSeconds(1.6f);
+            Hold(false);
+            Check("The first stays behind, " + s.Resting.Count, s.HasBall && s.Resting.Count == 1);
+            s.PlayerZ = -10;
+            app.Player.Face(180, 18);
+            yield return Shot("05b-both");
+            s.PlayerZ = -17.4f;
+            app.Player.Face(180, 30);
+            yield return new WaitForSeconds(1);
+            Vector3 eye = app.Player.Eye;
+            float jump = 0;
+            Hold(true);
+            for (float t = 0; t < 1; t += Time.deltaTime) { yield return null; jump = Mathf.Max(jump, (app.Player.Eye - eye).magnitude); eye = app.Player.Eye; }
+            Check("Taking up the other one moves the view no further than " + jump, app.Game.Pushing && s.Resting.Count == 1 && jump < 0.5f);
+            yield return Shot("05c-taken");
+            Hold(false);
+            for (int sale = 0; sale < 2; sale++)
+            {
+                if (sale == 1)
+                {
+                    SnowBall other = s.Resting[0];
+                    s.PlayerX = other.X; s.PlayerZ = other.Z + 1.6f;
+                    app.Player.Face(180, 30);
+                    yield return new WaitForSeconds(0.8f);
+                    Hold(true);
+                    yield return new WaitForSeconds(0.3f);
+                    Hold(false);
+                    Check("And the one left after a sale, " + s.Resting.Count, s.HasBall && s.Resting.Count == 0);
+                }
+                yield return Tap(Key.R);
+                yield return new WaitForSeconds(0.5f);
+                Hold(true);
+                Keys(Key.W);
+                for (float t = 0; t < 5 && s.HasBall; t += Time.deltaTime) yield return null;
+                Keys();
+                Hold(false);
+                Check("Ball " + (sale + 1) + " is sold", !s.HasBall);
+                yield return new WaitForSeconds(1.5f);
+            }
+
+            // Another key for jumping, chosen in the settings.
+            yield return Tap(Key.Escape);
+            Press("pause-settings");
+            Press("tab-2");
+            yield return null;
+            yield return Shot("06-controls");
+            Press("bind-5");
+            yield return new WaitForSeconds(0.2f);
+            yield return Tap(Key.G);
+            Check("A new key is taken, " + Binds.Name(Deed.Jump), Binds.Name(Deed.Jump) == "G" && app.Hud.Get<Button>("bind-5").text == "G" && app.Hud.IsOpen("settings"));
+            Press("bind-5");
+            yield return new WaitForSeconds(0.2f);
+            yield return Tap(Key.Escape);
+            Check("Escape gives up choosing", Binds.Name(Deed.Jump) == "G" && app.Hud.IsOpen("settings"));
+            Press("settings-close");
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.G);
+            Check("The new key jumps", app.Game.Lift > 0);
+            yield return new WaitForSeconds(1);
+            Binds.Set(Deed.Grip, (int)Key.E);
+            Keys(Key.E);
+            yield return new WaitForSeconds(0.1f);
+            Keys();
+            yield return Shot("07-rebound");
+            Binds.Reset();
+            Check("Reset gives the old keys back", Binds.Name(Deed.Jump) == "Space" && Binds.Code(Deed.Grip) == Binds.RightMouse);
             Check("A save was written", File.Exists(Path.Combine(tourFolder, "save", "save.json")));
             s.Cheer = 0;
         }

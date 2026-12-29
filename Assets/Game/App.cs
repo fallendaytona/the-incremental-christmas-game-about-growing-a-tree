@@ -4,9 +4,9 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
-using Snowstar.Core;
+using ChristmasTree.Core;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>The only component in the scene. Builds everything, runs the game loop and handles the screens.</summary>
     public class App : MonoBehaviour
@@ -22,7 +22,7 @@ namespace Snowstar
         public VisualTreeAsset Layout;
         public UnityEngine.Rendering.VolumeProfile Look;
 
-        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene, Showcase, Wardrobe }
+        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene, Showcase, Wardrobe, Credits }
 
         public Game Game { get; private set; }
         public Hud Hud { get; private set; }
@@ -222,7 +222,7 @@ namespace Snowstar
             var pipeline = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
             pipeline.msaaSampleCount = 1 << quality;
             pipeline.renderScale = quality == 0 ? 0.75f : 1;
-            pipeline.mainLightShadowmapResolution = quality == 0 ? 1024 : 2048;
+            pipeline.mainLightShadowmapResolution = 1024 << Mathf.Min(quality, 2);
         }
 
         void Click(string button, Action action) { Hud.OnClick(Hud.Get<Button>(button), action); }
@@ -246,6 +246,8 @@ namespace Snowstar
             scenes.Clear();
             Game.Blocked += _ => blockedCount++;
             Game.Made += Settle;
+            // Another ball is in play all at once: nothing to interpolate from.
+            Game.Taken += _ => Settle();
             Game.Deposited += _ => { Settle(); Save(); };
             Game.MilestoneReached += m => Hud.Memo("Memo: " + Words.Metres(Tuning.MilestoneHeights[m]) + " reached", Words.Memo(m));
             Game.Won += () => Sound.Play("Fanfare", 0.9f);
@@ -262,7 +264,7 @@ namespace Snowstar
             // Saved at once, so the same absence is never paid twice.
             Save();
             // The game was closed while the tree touched the star: the party is still to come.
-            if (Game.S.Won && !Game.S.EndingSeen) StartScene(Gnomes.Finale, FinishEnding);
+            if (Game.S.Won && !Game.S.EndingSeen) StartFinale();
             else if (gain > 0 && away > 60) Notice("While you were out", Words.Offline(away, gain));
         }
 
@@ -442,10 +444,10 @@ namespace Snowstar
             Hud.Focus(wardrobeBack == Screen_.Pause ? "pause-wardrobe" : "sheet-wardrobe");
         }
 
-        void Wear(Snowstar.Core.Look look, int choice)
+        void Wear(ChristmasTree.Core.Look look, int choice)
         {
             if (screen != Screen_.Wardrobe || !Game.Wear(look, choice)) return;
-            if (look <= Snowstar.Core.Look.Sleeves) Player.Dress();
+            if (look <= ChristmasTree.Core.Look.Sleeves) Player.Dress();
             else Gnomes.Dress();
             Hud.ShowWardrobe(Game);
         }
@@ -459,6 +461,7 @@ namespace Snowstar
         public void ShowSettings(bool open)
         {
             settingsOpen = open;
+            if (!open) Settings.StopCapture();
             Hud.Show("settings", open);
             if (open) Hud.Focus("tab-" + Settings.Page);
             else { PlayerPrefs.Save(); Hud.Focus(screen == Screen_.Title ? "title-settings" : "pause-settings"); }
@@ -577,7 +580,7 @@ namespace Snowstar
         public void PlayScene(int number) { if (screen == Screen_.Playing) StartScene(number, NextScene); }
         public void PlayShowcase(Upgrade gear, int tier) { if (screen == Screen_.Playing) StartShowcase(gear, tier); }
         public bool InScene { get { return screen == Screen_.Scene || screen == Screen_.Showcase; } }
-        public void SkipScene() { if (screen == Screen_.Scene) FinishScene(); else if (screen == Screen_.Showcase) FinishShowcase(); }
+        public void SkipScene() { if (screen == Screen_.Scene) FinishScene(); else if (screen == Screen_.Showcase) FinishShowcase(); else if (screen == Screen_.Credits) FinishCredits(); }
 
         void FinishScene()
         {
@@ -606,6 +609,35 @@ namespace Snowstar
             Save();
         }
 
+        Action creditsDone;
+
+        void StartFinale() { StartScene(Gnomes.Finale, () => StartCredits(FinishEnding)); }
+
+        /// <summary>The names roll over a slow flight around the tree.</summary>
+        void StartCredits(Action then)
+        {
+            creditsDone = then;
+            Hud.Show("hud", false);
+            HideTags();
+            Hud.ClearBubbles();
+            Rig.Mode = CameraRig.Shot.Ending;
+            Rig.Cut();
+            Hud.ShowCredits();
+            screen = Screen_.Credits;
+        }
+
+        void FinishCredits()
+        {
+            Hud.Show("credits", false);
+            Hud.Show("hud", true);
+            Rig.Mode = CameraRig.Shot.Play;
+            Rig.Cut();
+            creditsDone();
+        }
+
+        /// <summary>For the development tools.</summary>
+        public void PlayCredits() { if (screen == Screen_.Playing) StartCredits(() => screen = Screen_.Playing); }
+
         void FinishEnding()
         {
             Game.S.EndingSeen = true;
@@ -628,10 +660,12 @@ namespace Snowstar
             Keyboard keys = Keyboard.current;
             bool escape = keys != null && keys.escapeKey.wasPressedThisFrame;
             // The key that closes the order sheet must not skip the scene that starts with it.
-            bool running = InScene;
+            bool running = InScene, rolling = screen == Screen_.Credits;
+            // While a key is being chosen, whatever is pressed is the choice and nothing else.
+            if (Settings.Capture()) { keys = null; escape = false; }
             if (keys != null)
             {
-                bool tab = keys.tabKey.wasPressedThisFrame;
+                bool tab = Binds.Down(Deed.Order);
                 if (escape && settingsOpen) ShowSettings(false);
                 else if (escape && slotsOpen && screen == Screen_.Title) CloseSlots();
                 else if (screen == Screen_.Sheet && (escape || tab)) CloseSheet();
@@ -646,11 +680,13 @@ namespace Snowstar
             jumpReady = screen == Screen_.Playing;
             if (screen == Screen_.Scene && (!Gnomes.Acting || running && (escape || space))) FinishScene();
             else if (screen == Screen_.Showcase && (!Player.Showing || running && (escape || space))) FinishShowcase();
+            // Space only hurries the roll; the names get their time unless Escape takes it from them.
+            else if (screen == Screen_.Credits && (Hud.RollCredits(Time.deltaTime * (keys != null && keys.spaceKey.isPressed ? 5 : 1)) || rolling && escape)) FinishCredits();
             Icons.Show(Game);
             if (screen == Screen_.Showcase || screen == Screen_.Scene) Hud.Caption(Player.ShowTitle, Player.ShowLine);
             if (screen == Screen_.Wardrobe)
             {
-                bool own = Hud.Fitting <= Snowstar.Core.Look.Sleeves;
+                bool own = Hud.Fitting <= ChristmasTree.Core.Look.Sleeves;
                 Player.Model(own);
                 Gnomes.Model(!own);
             }
@@ -665,12 +701,12 @@ namespace Snowstar
             AudioListener.pause = !Application.isFocused && !Settings.On("background");
 
             bool playing = screen == Screen_.Playing;
-            bool holdPointer = (playing || screen == Screen_.Showcase || screen == Screen_.Scene) && Application.isFocused && !FreePointer && !ReleasePointer;
+            bool holdPointer = (playing || screen == Screen_.Showcase || screen == Screen_.Scene || screen == Screen_.Credits) && Application.isFocused && !FreePointer && !ReleasePointer;
             UnityEngine.Cursor.lockState = holdPointer ? CursorLockMode.Locked : CursorLockMode.None;
             UnityEngine.Cursor.visible = !holdPointer;
             if (playing)
             {
-                Intent want = Autopilot != null ? Autopilot() : ReadInput(keys);
+                Intent want = Autopilot != null ? Autopilot() : ReadInput();
                 float yaw = Player.Yaw * Mathf.Deg2Rad;
                 bool wonBefore = Game.S.Won;
                 if (want.Jump) Game.Jump();
@@ -704,11 +740,11 @@ namespace Snowstar
                 if (screen == Screen_.Ending)
                 {
                     endingFor += Time.deltaTime;
-                    if (endingFor > 13) StartScene(Gnomes.Finale, FinishEnding);
+                    if (endingFor > 13) StartFinale();
                 }
             }
             float speed = !Game.S.HasBall ? 0 : new Vector2(Game.VelocityX, Game.VelocityZ).magnitude / Game.Speed;
-            sound.Tick(playing ? speed : 0, Game.S.BallDiameter, Rig.transform.position.y, screen == Screen_.Title);
+            sound.Tick(playing ? speed : 0, Game.S.BallDiameter, Rig.transform.position.y, screen == Screen_.Title, screen == Screen_.Wardrobe);
         }
 
         void LateUpdate()
@@ -717,7 +753,7 @@ namespace Snowstar
             Game.NewBallSpot(Mathf.Sin(facing), Mathf.Cos(facing), out newX, out newZ);
             var f = new Frame
             {
-                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title || screen == Screen_.Scene || screen == Screen_.Showcase || screen == Screen_.Wardrobe ? Time.deltaTime : 0,
+                Dt = screen == Screen_.Playing || screen == Screen_.Ending || screen == Screen_.Title || screen == Screen_.Scene || screen == Screen_.Showcase || screen == Screen_.Wardrobe || screen == Screen_.Credits ? Time.deltaTime : 0,
                 Ball = Vector2.Lerp(previousBall, BallAt, share),
                 Player = Vector2.Lerp(previousPlayer, PlayerAt, share),
                 Diameter = Game.S.BallDiameter,
@@ -725,6 +761,7 @@ namespace Snowstar
                 Heading = shownHeading,
                 Lift = Mathf.Lerp(previousLift, Game.Lift, share),
                 Crouching = Game.Crouching && !Game.Pushing && screen != Screen_.Showcase,
+                Sliding = Game.Sliding && screen != Screen_.Showcase,
                 HasBall = Game.S.HasBall,
                 Making = Game.Making,
                 MakingAt = new Vector2(newX, newZ),
@@ -744,9 +781,10 @@ namespace Snowstar
             Walls.Tick(f);
             Effects.Tick(f);
             Fires.Tick(f);
+            Gnomes.Hold = screen == Screen_.Sheet || screen == Screen_.Showcase;
             Gnomes.Tick(f);
-            Hud.TickBubbles(Rig.Camera, f.Dt, screen != Screen_.Showcase);
-            if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene || screen == Screen_.Showcase) return;
+            Hud.TickBubbles(Rig.Camera, f.Dt, screen != Screen_.Showcase && screen != Screen_.Credits);
+            if (screen == Screen_.Title || screen == Screen_.Ending || screen == Screen_.Scene || screen == Screen_.Showcase || screen == Screen_.Credits) return;
             Hud.Refresh(Game, screen == Screen_.Playing);
             float yaw = Player.Yaw * Mathf.Deg2Rad;
             Hud.Prompt(screen == Screen_.Playing, Game.Pushing, Game.CanPush(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.S.HasBall, Game.CanMake(Mathf.Sin(yaw), Mathf.Cos(yaw)), Game.Making);
@@ -755,29 +793,28 @@ namespace Snowstar
             Hud.Mark(Game, Rig.Camera, screen == Screen_.Playing);
         }
 
-        Intent ReadInput(Keyboard keys)
+        Intent ReadInput()
         {
             var want = new Intent();
             Mouse mouse = Mouse.current;
             if (mouse != null)
             {
                 if (UnityEngine.Cursor.lockState == CursorLockMode.Locked || FreePointer) Player.Look(mouse.delta.ReadValue());
-                if (!Application.isFocused && !FreePointer) gripReady = false;
-                else if (!mouse.rightButton.isPressed || mouse.rightButton.wasPressedThisFrame) gripReady = true;
-                want.Push = gripReady && mouse.rightButton.isPressed;
-                want.Kick = mouse.leftButton.wasPressedThisFrame && (Application.isFocused || FreePointer);
             }
-            if (keys == null) return want;
+            if (!Application.isFocused && !FreePointer) gripReady = false;
+            else if (!Binds.Held(Deed.Grip) || Binds.Down(Deed.Grip)) gripReady = true;
+            want.Push = gripReady && Binds.Held(Deed.Grip);
+            want.Kick = Binds.Down(Deed.Kick) && (Application.isFocused || FreePointer);
             Vector2 direction = Vector2.zero;
-            if (keys.wKey.isPressed || keys.upArrowKey.isPressed) direction.y += 1;
-            if (keys.sKey.isPressed || keys.downArrowKey.isPressed) direction.y -= 1;
-            if (keys.aKey.isPressed || keys.leftArrowKey.isPressed) direction.x -= 1;
-            if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) direction.x += 1;
+            if (Binds.Held(Deed.Forward)) direction.y += 1;
+            if (Binds.Held(Deed.Back)) direction.y -= 1;
+            if (Binds.Held(Deed.Left)) direction.x -= 1;
+            if (Binds.Held(Deed.Right)) direction.x += 1;
             want.Move = direction;
-            want.Fast = keys.leftShiftKey.isPressed;
-            want.Jump = jumpReady && keys.spaceKey.wasPressedThisFrame;
-            want.Crouch = keys.leftCtrlKey.isPressed || keys.cKey.isPressed;
-            if (Game.S.HasBall && keys.rKey.wasPressedThisFrame) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); Player.Face(0, Player.Pitch); }
+            want.Fast = Binds.Held(Deed.Run);
+            want.Jump = jumpReady && Binds.Down(Deed.Jump);
+            want.Crouch = Binds.Held(Deed.Crouch);
+            if (Game.S.HasBall && Binds.Down(Deed.Shuttle)) { Game.Shuttle(); World.Ball.Snap(Game.S); Settle(); Player.Face(0, Player.Pitch); }
             return want;
         }
 
@@ -796,7 +833,7 @@ namespace Snowstar
             else if (s.HintsSeen == 5 && blockedCount > 0) { hint = Words.Hints[5]; if (blockedCount > 3 || s.PropsAbsorbed > 150) s.HintsSeen = 6; }
             if (s.HintsSeen >= 5 && s.HintsSeen < 7 && Game.CanReplant) { s.HintsSeen = 6; hint = Words.Hints[6]; }
             if (Game.InHeat && s.PropsAbsorbed < 200) hint = Words.HeatHint;
-            Hud.Hint(hint);
+            Hud.Hint(Binds.Fill(hint));
 
             bulletinIn -= Time.deltaTime;
             if (bulletinIn > 0 || !Hud.MemoIdle || !Settings.On("bulletins")) return;

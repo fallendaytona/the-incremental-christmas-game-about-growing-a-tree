@@ -23,6 +23,16 @@ def band(x, low, high, steep=2):
     return np.fft.irfft(np.fft.rfft(x, n) * gain, n)[: len(x)]
 
 
+def soften(x, mean=-20.0, peak=0.5):
+    """A voice that can be listened to for hours: nothing sharp on top, and as loud as the others on average, in decibels."""
+    x = band(x, 110, 3400, 1)
+    # The range in which the ear is most easily hurt.
+    x = x - 0.45 * band(x, 1900, 4500, 2)
+    x = x * 10 ** (mean / 20) / np.sqrt(np.mean(x[np.abs(x) > np.max(np.abs(x)) * 0.05] ** 2))
+    # Only the few highest peaks are rounded off.
+    return peak * np.tanh(x / peak)
+
+
 def save(name, x, quality=5):
     """Writes mono (n) or stereo (n, 2) samples from -1 to 1 as Assets/Audio/name.ogg."""
     channels = 1 if x.ndim == 1 else 2

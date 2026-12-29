@@ -1,5 +1,5 @@
 // One shader for every model. Colour, texture layer and material values come from the vertices (see Paint in MeshBuilder.cs).
-Shader "Snowstar/Surface"
+Shader "ChristmasTree/Surface"
 {
     Properties
     {
@@ -100,11 +100,11 @@ Shader "Snowstar/Surface"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 
             // Average colour and roughness of each layer, measured when the arrays were packed.
-            static const float4 Average[10] =
+            static const float4 Average[12] =
             {
                 float4(0.385, 0.384, 0.395, 0.80), float4(0.139, 0.139, 0.128, 0.83), float4(0.479, 0.471, 0.430, 0.52), float4(0.078, 0.053, 0.039, 0.74),
                 float4(0.135, 0.085, 0.048, 0.71), float4(0.081, 0.067, 0.052, 0.84), float4(0.180, 0.076, 0.033, 0.87), float4(0.119, 0.106, 0.068, 0.52),
-                float4(0.018, 0.045, 0.071, 0.28), float4(0.183, 0.153, 0.118, 0.66)
+                float4(0.018, 0.045, 0.071, 0.28), float4(0.183, 0.153, 0.118, 0.66), float4(0.646, 0.646, 0.646, 0.93), float4(0.465, 0.465, 0.465, 0.80)
             };
 
             float4 Colours(float2 uv, float layer) { return SAMPLE_TEXTURE2D_ARRAY(_Colours, sampler_Colours, uv, layer); }
@@ -116,12 +116,15 @@ Shader "Snowstar/Surface"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float3 no = normalize(i.normalOS + float3(0, 1e-5, 0)), view = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 float layer = round(i.surface.x), detail = i.surface.y;
-                float3 p = i.local * i.surface.z;
+                float3 p = i.local * abs(i.surface.z);
+                // A negative scale: the cloth hangs along Z, as on a sleeve.
+                float2 side = i.surface.z < 0 ? p.yz : p.zy;
                 float3 w = pow(abs(no), 6); w /= w.x + w.y + w.z;
 
                 // Projected from three sides, so no model needs texture coordinates.
-                float4 tex = Colours(p.zy, layer) * w.x + Colours(p.xz, layer) * w.y + Colours(p.xy, layer) * w.z;
-                float2 bx = Bump(p.zy, layer), by = Bump(p.xz, layer), bz = Bump(p.xy, layer);
+                float4 tex = Colours(side, layer) * w.x + Colours(p.xz, layer) * w.y + Colours(p.xy, layer) * w.z;
+                float2 bx = Bump(side, layer), by = Bump(p.xz, layer), bz = Bump(p.xy, layer);
+                if (i.surface.z < 0) bx = bx.yx;
                 float3 bump = float3(0, bx.y, bx.x) * w.x + float3(by.x, 0, by.y) * w.y + float3(bz.x, bz.y, 0) * w.z;
                 float3 n = normalize(TransformObjectToWorldNormal(normalize(no + bump * detail * 0.7)));
                 float3 smoothN = normalize(i.normalWS + float3(0, 1e-5, 0));
@@ -182,6 +185,10 @@ Shader "Snowstar/Surface"
                 s.alpha = 1;
 
                 float4 colour = UniversalFragmentPBR(input, s, false, true, false, false, true, false, true);
+                // Where the moon is blocked, the snow gets darker but keeps its colour. Lamplight alone would turn every shadow into an orange stain.
+                Light moon = GetMainLight(input.shadowCoord, i.positionWS, input.shadowMask, true, false);
+                float3 lit = colour.rgb + s.albedo * moon.color * saturate(dot(n, moon.direction)) * (1 - moon.shadowAttenuation);
+                colour.rgb = lerp(colour.rgb, lit * Luminance(colour.rgb) / max(Luminance(lit), 1e-4), 0.85);
                 colour.rgb = ClampExposed(input.preExposureMultiplier * BlendDistanceFog(colour.rgb, i.positionCS));
                 return half4(colour.rgb, 1);
             }

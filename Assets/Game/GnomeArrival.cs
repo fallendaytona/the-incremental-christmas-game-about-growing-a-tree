@@ -1,10 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using Snowstar.Core;
+using ChristmasTree.Core;
 using Random = UnityEngine.Random;
 
-namespace Snowstar
+namespace ChristmasTree
 {
     /// <summary>
     /// The scene in which the first team is delivered: a crate falls from the sky, bursts, and the staff lines up. Nearly.
