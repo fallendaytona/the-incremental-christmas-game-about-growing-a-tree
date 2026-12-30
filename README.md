@@ -10,11 +10,13 @@ The Incremental Christmas Game About Growing A Tree is a first-person incrementa
 
 ## Install (Windows)
 
-1. Download [ChristmasTree-Windows.zip](https://github.com/fallendaytona/the-incremental-christmas-game-about-growing-a-tree/releases/latest/download/ChristmasTree-Windows.zip).
-2. Right-click the zip and choose **Extract All**.
-3. Open the extracted `ChristmasTree-Windows` folder and start `ChristmasTree.exe`.
+1. Download [ChristmasTree-Setup.exe](https://github.com/fallendaytona/the-incremental-christmas-game-about-growing-a-tree/releases/latest/download/ChristmasTree-Setup.exe).
+2. Run it and follow the steps. No administrator rights are needed.
+3. Start the game from the Start menu.
 
-The game is not code-signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To uninstall, delete the folder.
+The installer is not code-signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To uninstall, use **Settings > Apps > Installed apps**. Your saves stay.
+
+Without an installer: download [ChristmasTree-Windows.zip](https://github.com/fallendaytona/the-incremental-christmas-game-about-growing-a-tree/releases/latest/download/ChristmasTree-Windows.zip), extract it and start `ChristmasTree.exe`. To remove it, delete the folder.
 
 ## What you do
 
