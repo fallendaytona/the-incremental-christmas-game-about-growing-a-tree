@@ -59,6 +59,8 @@ namespace ChristmasTree
         Mesh[] strings, ornaments;
         Vector3[][] bulbs;
         Color[][] bulbColours;
+        /// <summary>Brighter bulbs, for pictures of the tree.</summary>
+        public static float BulbBoost = 1;
         Sprites halos;
         readonly Light[] shine = new Light[4];
         Light wave, inside;
@@ -891,7 +893,7 @@ namespace ChristmasTree
             float dim = finale >= 0 && finale < ClimbAt ? 1 - 0.75f * Kit.Smooth(finale / ClimbAt) : fallAge >= 0 ? Mathf.Clamp01(1.4f - fallAge * 1.6f) * (0.5f + 0.5f * Mathf.PerlinNoise(fallAge * 8, i)) : 1;
             l.Bright = Mathf.Lerp(l.Bright, target, Kit.Damp(target > l.Bright ? 14 : 3.5f, dt));
             float calm = 0.8f + 0.2f * Mathf.Sin(time * 1.3f - i * 0.55f);
-            l.Glow.SetFloat("_GlowScale", (calm + l.Bright) * dim);
+            l.Glow.SetFloat("_GlowScale", (calm + l.Bright) * dim * BulbBoost);
             Vector3[] spots = bulbs[l.Fine];
             Matrix4x4 m = l.Ring.localToWorldMatrix;
             float size = Mathf.Max(0.1f, l.Radius * (l.Fine == 0 ? 0.16f : l.Fine == 1 ? 0.12f : 0.1f)), least = Vector3.Distance(l.Node.position, eye) * 0.0045f;

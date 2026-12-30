@@ -19,7 +19,7 @@ namespace ChristmasTree
             (string, Func<DebugTools, IEnumerator>)[] scenes =
             {
                 ("small", Small), ("large", Large), ("blocked", Blocked), ("gift", Gift), ("giftbig", GiftBig), ("wall", Wall), ("ornament", Ornament),
-                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("under", Under), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab), ("patch", Patch)
+                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("under", Under), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab), ("patch", Patch), ("logo", Logo)
             };
             t.App.Hud.Show("hud", false);
             foreach (var (name, scene) in scenes)
@@ -362,6 +362,67 @@ namespace ChristmasTree
                 Look(new Vector3(2, 1.7f, -7 - top * 0.1f), new Vector3(0, 2 + top * 0.35f, 0), 65);
                 yield return t.Film("close" + (int)h, 0.1f, 1);
             }
+        }
+
+        /// <summary>The tree on a square picture, for the game's logo: a darker night and brighter lights.</summary>
+        static IEnumerator Logo(DebugTools t)
+        {
+            var volume = UnityEngine.Object.FindFirstObjectByType<UnityEngine.Rendering.Volume>().profile;
+            volume.TryGet(out ColorAdjustments colour);
+            volume.TryGet(out Bloom bloom);
+            float exposure = colour.postExposure.value, strength = bloom.intensity.value, threshold = bloom.threshold.value;
+            colour.postExposure.value = -0.45f;
+            bloom.intensity.value = 2.6f;
+            bloom.threshold.value = 0.8f;
+            TreeView.BulbBoost = 2.4f;
+            foreach (double h in new double[] { 110, 1000 })
+            {
+                GameState s = DebugTools.RingState(4);
+                s.Water = Tuning.WaterFor(h);
+                s.Milestones = 0;
+                s.BestDeposit = 0;
+                s.BestHeight = h;
+                s.Won = h >= Tuning.StarHeight;
+                s.Upgrades[(int)Upgrade.Gnomes] = 0;
+                Array.Clear(s.Ornaments, 0, s.Ornaments.Length);
+                while (s.Milestones < Tuning.MilestoneHeights.Length && Tuning.MilestoneHeights[s.Milestones] <= h) s.Ornaments[s.Milestones++ % 8]++;
+                s.HasBall = false; s.PlayerX = 80;
+                t.Load(s);
+                t.Drive(0, 0, Vector2.zero);
+                float top = TreeView.Shown(h);
+                // Two warm lamps and a cold one from behind, to lift the tree off the night.
+                var lamps = new GameObject("Logo lamps");
+                foreach (var (at, tint) in new[] { (new Vector3(-0.35f, 0.25f, -0.35f), new Color(1, 0.62f, 0.3f)), (new Vector3(0.35f, 0.6f, -0.3f), new Color(1, 0.75f, 0.45f)), (new Vector3(0.3f, 0.75f, 0.35f), new Color(0.35f, 0.75f, 1)) })
+                {
+                    var lamp = new GameObject("Lamp").AddComponent<Light>();
+                    lamp.transform.SetParent(lamps.transform);
+                    lamp.transform.position = at * top;
+                    lamp.color = tint;
+                    lamp.range = top * 1.2f;
+                    lamp.intensity = top * top * 0.12f;
+                }
+                // From low down, so the tree stands against the sky and the village stays small.
+                foreach (var (view, from, at, fov) in new[] { ("low", new Vector3(-0.22f, 0.04f, -1.05f), 0.54f, 56f), ("mid", new Vector3(-0.3f, 0.3f, -1.5f), 0.52f, 42f) })
+                {
+                    Look(from * top + new Vector3(0, 1.2f, -2), new Vector3(0, top * at, 0), fov);
+                    var picture = new RenderTexture(2048, 2048, 24);
+                    second.targetTexture = picture;
+                    yield return new WaitForSeconds(1);
+                    yield return new WaitForEndOfFrame();
+                    RenderTexture.active = picture;
+                    var read = new Texture2D(2048, 2048, TextureFormat.RGB24, false);
+                    read.ReadPixels(new Rect(0, 0, 2048, 2048), 0, 0);
+                    RenderTexture.active = null;
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(Environment.GetEnvironmentVariable("LOGO_OUT"), view + (int)h + ".png"), read.EncodeToPNG());
+                    second.targetTexture = null;
+                    picture.Release();
+                }
+                UnityEngine.Object.Destroy(lamps);
+            }
+            colour.postExposure.value = exposure;
+            bloom.intensity.value = strength;
+            bloom.threshold.value = threshold;
+            TreeView.BulbBoost = 1;
         }
 
         /// <summary>What the player sees beside the basin when looking up, from a young tree to the finished one.</summary>

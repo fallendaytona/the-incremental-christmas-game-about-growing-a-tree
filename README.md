@@ -1,5 +1,7 @@
 # The Incremental Christmas Game About Growing A Tree
 
+<p align="center"><img src="docs/logo.png" alt="The Incremental Christmas Game About Growing A Tree" width="480"></p>
+
 **A heartwarming tale of quarterly growth.**
 
 The Incremental Christmas Game About Growing A Tree is a first-person incremental game about a snowball, a tree and a company that treats both as a target. Roll snow through a Christmas village at night, sell it to the tree, and spend the money on equipment that makes the next ball bigger. The tree starts as a twig. The North Star is 1000 metres up.
