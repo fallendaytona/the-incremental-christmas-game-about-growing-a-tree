@@ -25,13 +25,14 @@ namespace ChristmasTree
             public Quaternion HopTurn;
             public Spring Yaw, Lit, TiltX, TiltZ;
             public Body Body;
+            public Trail Trail;
         }
 
         Game game;
         WorldView world;
         Heater[] heaters;
         Mesh tongue;
-        Material edgeLight;
+        Material edgeLight, ground;
         RenderParams flameLook;
         Sprites halos;
         ParticleSystem flames, smoke;
@@ -46,6 +47,8 @@ namespace ChristmasTree
             halos = new Sprites("Fire halos", transform, Kit.Glow, 100);
             tongue = Tongue();
             edgeLight = new Material(Kit.Glow);
+            ground = new Material(Kit.Surface);
+            ground.SetFloat("_World", 1);
             var fire = new Material(Kit.Cone);
             fire.SetColor("_Tint", new Color(0.5f, 0.27f, 0.16f, 1));
             flameLook = new RenderParams(fire) { worldBounds = new Bounds(Vector3.zero, Vector3.one * 2500) };
@@ -94,13 +97,14 @@ namespace ChristmasTree
                 for (int k = 0; k < 3; k++)
                 {
                     float a = i * Mathf.PI * 2 / sides;
-                    points.Add(new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radii[k]);
+                    // The same outline as the thaw, which counts its turn from +Z towards +X.
+                    points.Add(new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * (radii[k] * Models.ThawEdge(a)));
                     normals.Add(Vector3.up);
                     uvs.Add(new Vector2(0.5f, v[k]));
-                    colours.Add(new Color(1, 0.26f, 0.05f, 0.6f));
+                    colours.Add(new Color(1, 0.26f, 0.05f, 0.28f));
                     if (i == sides || k == 2) continue;
                     int n = i * 3 + k;
-                    triangles.AddRange(new[] { n, n + 1, n + 4, n, n + 4, n + 3 });
+                    triangles.AddRange(new[] { n, n + 4, n + 1, n, n + 3, n + 4 });
                 }
             return Sheet("Heat border", points, normals, uvs, colours, triangles);
         }
@@ -204,6 +208,7 @@ namespace ChristmasTree
                 Heater h = heaters[i];
                 Brazier b = g.Braziers[i];
                 h.At = new Vector3(b.X, 0, b.Z);
+                if (h.Trail != null) h.Trail.Clear();
                 h.Cold = h.Off = false;
                 h.Hop = 1;
                 h.Near = 0;
@@ -219,7 +224,7 @@ namespace ChristmasTree
 
         void Place()
         {
-            Mesh bowl = Bowl(), stand = Stand(), cart = Cart(), wheel = Wheel(), ring = Models.HeatRing(), border = Border();
+            Mesh bowl = Bowl(), stand = Stand(), cart = Cart(), wheel = Wheel(), ring = Models.HeatRing(), head = Models.HeatRing(false), border = Border();
             heaters = new Heater[game.Braziers.Length];
             for (int i = 0; i < heaters.Length; i++)
             {
@@ -232,10 +237,14 @@ namespace ChristmasTree
                 h.Bowl = Kit.Make("Fire bowl", bowl, transform);
                 h.Bowl.GetComponent<MeshRenderer>().sharedMaterial = h.Coals;
                 h.Bowl.localScale = Vector3.one * h.Size;
-                h.Ring = Kit.Make("Heat ring", ring, transform);
+                // A fire on wheels has no bank of snow around it: it would lie across its own trail.
+                h.Ring = Kit.Make("Heat ring", h.Cart ? head : ring, transform, default, ground);
+                if (h.Cart) h.Trail = new Trail(b, transform, ground);
                 h.Ring.localScale = new Vector3(r, 0.4f, r);
                 h.Edge = Kit.Make("Heat border", border, transform, default, edgeLight);
                 h.Edge.localScale = Vector3.one * r;
+                // Each thaw is turned its own way, and stays so while its cart drives.
+                h.Ring.localRotation = h.Edge.localRotation = Quaternion.Euler(0, h.Seed * 71, 0);
                 h.Light = Kit.Group("Fire light", transform).gameObject.AddComponent<Light>();
                 world.AddLight(h.Light, new Color(1, 0.45f, 0.14f), r * 5, r * r * 2.5f, true, h.Size * 0.65f);
                 heaters[i] = h;
@@ -267,6 +276,130 @@ namespace ChristmasTree
 
         // ---- Every frame ----
 
+        readonly Vector4[] thaws = new Vector4[160];
+
+        void Thaw()
+        {
+            int n = 0;
+            for (int i = 0; i < heaters.Length && n < thaws.Length; i++)
+                if (game.Braziers[i].Burning) thaws[n++] = new Vector4(heaters[i].At.x, heaters[i].At.z, game.Braziers[i].Radius, 0);
+            // Where a trail crosses an avenue, its banks sink as well.
+            foreach (Heater h in heaters)
+                if (h.Trail != null) h.Trail.AcrossRoads(thaws, ref n);
+            Shader.SetGlobalVectorArray("_Thaws", thaws);
+            Shader.SetGlobalFloat("_ThawCount", n);
+        }
+
+        /// <summary>
+        /// What a fire on wheels leaves behind: its round, thawed where it has lately been and filling with snow from both sides.
+        /// The round never changes, so this is one strip along it that opens and closes, with no overlapping patches.
+        /// </summary>
+        class Trail
+        {
+            /// <summary>Seconds until the snow has closed again.</summary>
+            const float Fill = 25;
+
+            readonly Mesh mesh;
+            readonly GameObject shown;
+            readonly Vector3[] points, built;
+            /// <summary>For each corner of the mesh: the station along the round, and its place across, in half widths of the thaw.</summary>
+            readonly int[] station;
+            readonly float[] across;
+            readonly Vector3[] middle, side;
+            readonly double[] passed;
+            readonly float[] open;
+            readonly float radius;
+            double drawn = -1;
+
+            public Trail(Brazier b, Transform parent, Material ground)
+            {
+                radius = b.Radius;
+                int n = Mathf.Max(4, Mathf.CeilToInt(2 * b.Swing * b.Distance / (b.Radius * 0.3f)));
+                middle = new Vector3[n + 1];
+                side = new Vector3[n + 1];
+                passed = new double[n + 1];
+                open = new float[n + 1];
+                float spare = b.Radius * 0.3f / b.Distance;
+                for (int k = 0; k <= n; k++)
+                {
+                    float a = b.Angle + Mathf.Lerp(-b.Swing - spare, b.Swing + spare, k / (float)n);
+                    side[k] = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    middle[k] = side[k] * b.Distance;
+                }
+                var m = new MeshBuilder();
+                Paint slush = Paint.Plain(0x99909E, 0.55f), earth = Paint.Stone(0x6B5A55);
+                for (int k = 0; k < n; k++)
+                {
+                    // Slush lies lower than earth, the trail's and the head's alike, so that where they meet no line of slush runs through.
+                    Strip(m, k, 0.7f, 0.016f, slush);
+                    Strip(m, k, 0.54f, 0.024f, earth);
+                }
+                mesh = m.Build("Thawed trail");
+                points = mesh.vertices;
+                built = mesh.vertices;
+                station = new int[built.Length];
+                across = new float[built.Length];
+                for (int i = 0; i < built.Length; i++)
+                {
+                    Vector3 v = built[i];
+                    float turn = Mathf.DeltaAngle(b.Angle * Mathf.Rad2Deg, Mathf.Atan2(v.z, v.x) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                    station[i] = Mathf.Clamp(Mathf.RoundToInt(Mathf.InverseLerp(-b.Swing - spare, b.Swing + spare, turn) * n), 0, n);
+                    across[i] = (new Vector2(v.x, v.z).magnitude - b.Distance) / b.Radius;
+                }
+                Transform t = Kit.Make("Thawed trail", mesh, parent, default, ground);
+                shown = t.gameObject;
+                Clear();
+
+                void Strip(MeshBuilder into, int k, float half, float y, Paint paint)
+                {
+                    Vector3 up = Vector3.up * y, a = middle[k] + up, c = middle[k + 1] + up;
+                    into.Quad(a + side[k] * half * radius, a - side[k] * half * radius, c - side[k + 1] * half * radius, c + side[k + 1] * half * radius, paint);
+                }
+            }
+
+            public void Clear()
+            {
+                for (int k = 0; k < passed.Length; k++) { passed[k] = -Fill; open[k] = 0; }
+                drawn = -1;
+                shown.SetActive(false);
+            }
+
+            public void Tick(Vector3 at, bool burning, double now, float gap)
+            {
+                if (burning)
+                    for (int k = 0; k < middle.Length; k++)
+                        if ((middle[k] - at).sqrMagnitude < radius * radius * 0.09f) passed[k] = now;
+                // Snow fills slowly: a few looks a second are enough, and none from far away.
+                if (now - drawn < 0.1 && now >= drawn) return;
+                drawn = now;
+                bool any = false;
+                for (int k = 0; k < open.Length; k++)
+                {
+                    float left = Mathf.Clamp01(1 - (float)(now - passed[k]) / Fill);
+                    open[k] = Mathf.Pow(left, 0.6f);
+                    any |= left > 0;
+                }
+                any &= gap < 220;
+                shown.SetActive(any);
+                if (!any) return;
+                for (int i = 0; i < points.Length; i++)
+                {
+                    int k = station[i];
+                    // Ragged edges, fixed to the ground. A closed stretch sinks under the snow.
+                    float wide = open[k] * (1 + 0.1f * Mathf.Sin(k * 0.55f) + 0.06f * Mathf.Sin(k * 1.25f + 1));
+                    points[i] = middle[k] + side[k] * (across[i] * radius * wide) + Vector3.up * (open[k] > 0 ? built[i].y : -0.1f);
+                }
+                mesh.vertices = points;
+            }
+
+            public void AcrossRoads(Vector4[] into, ref int n)
+            {
+                for (int k = 0; k < open.Length && n < into.Length; k += 2)
+                    if (open[k] > 0.1f && Mathf.Min(Mathf.Abs(middle[k].x), Mathf.Abs(middle[k].z)) < 4 + radius)
+                        into[n++] = new Vector4(middle[k].x, middle[k].z, radius * 0.7f * open[k], 0);
+            }
+        }
+
         public void Tick(Frame f)
         {
             float dt = f.Dt, height = Mathf.Max(0, f.Eye.y - 3), loud = 0;
@@ -286,6 +419,7 @@ namespace ChristmasTree
                 if (h.Cold && b.Burning) Relight(h);
                 float lit = Mathf.Max(0, h.Lit.To(b.Burning ? 1 : 0, 1.3f, 0.3f, dt));
                 bool hot = b.Burning;
+                if (h.Trail != null) h.Trail.Tick(h.At, hot, game.S.PlaySeconds, gap);
                 if (h.Ring.gameObject.activeSelf != hot) { h.Ring.gameObject.SetActive(hot); h.Edge.gameObject.SetActive(hot); }
                 h.Ring.localPosition = h.At + Vector3.up * 0.02f;
                 h.Edge.localPosition = h.At + Vector3.up * 0.09f;
@@ -301,6 +435,7 @@ namespace ChristmasTree
                 Burn(h, lit, gap, emits);
             }
             halos.Show();
+            Thaw();
             if (loudest != null) Sound.Fire(loudest.At + Vector3.up * loudest.Size, loudest.Size * (1.1f + 0.8f * loudest.Near));
         }
 

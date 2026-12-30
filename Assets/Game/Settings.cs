@@ -41,6 +41,7 @@ namespace ChristmasTree
             new Line { Page = 2, Name = "invert", Default = 0 },
             new Line { Page = 3, Name = "motion", Default = 1 },
             new Line { Page = 3, Name = "bulletins", Default = 1 },
+            new Line { Page = 3, Name = "dark", Default = 0 },
         };
 
         public int Page { get; private set; }

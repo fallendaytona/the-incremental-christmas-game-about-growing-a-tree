@@ -74,6 +74,7 @@ namespace ChristmasTree
         public Transform Case { get { return chassis; } }
         public Transform Wheel { get { return wheel; } }
         public Transform Lever { get { return lever; } }
+        readonly Transform[] posts = new Transform[2];
         public Transform Cab { get { return cab; } }
         public const float WheelRadius = 0.17f;
 
@@ -339,6 +340,12 @@ namespace ChristmasTree
             lever = Kit.Make("Charge lever", stick, front, V(0.31f, -0.63f, 0.52f));
             brake = Kit.Make("Lift lever", stick, front, V(-0.31f, -0.66f, 0.53f));
             brake.localScale = Vector3.one * 0.85f;
+            m = new MeshBuilder();
+            m.Cylinder(V(0, -0.075f, 0), 0.028f, 0.04f, 0.075f, dark, 16);
+            m.Tube(new[] { V(0, -0.06f, 0), V(0, -0.22f, 0.05f), V(0, -0.52f, 0.09f) }, 0.022f, 0.03f, steel, 10, 3);
+            Mesh column = m.Build("Lever column");
+            posts[0] = Kit.Make("Lever column", column, front, lever.localPosition);
+            posts[1] = Kit.Make("Lever column", column, front, brake.localPosition);
 
             // The bobblehead: a snowman with a loose head.
             m = new MeshBuilder();
@@ -668,6 +675,7 @@ namespace ChristmasTree
             float sticks = Mathf.Max(0.001f, Part(0.7f, 0.79f, 2.4f));
             lever.localScale = Vector3.one * sticks;
             brake.localScale = Vector3.one * sticks * 0.85f;
+            posts[0].localScale = posts[1].localScale = Vector3.one * sticks;
             lever.localRotation = Q(-24 + 46 * throttle.Value, 0, -6);
             brake.localRotation = Q(26 - 40 * Kit.Smooth(Kit.Part(progress, 0.75f, 0.98f)) + 5 * throttle.Value, 0, 5);
 

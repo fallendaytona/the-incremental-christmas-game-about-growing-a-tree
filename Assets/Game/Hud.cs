@@ -82,6 +82,8 @@ namespace ChristmasTree
             }
         }
 
+        public bool Dark { set { root.EnableInClassList("dark", value); } }
+
         public T Get<T>(string name) where T : VisualElement { return root.Q<T>(name); }
 
         static Label Add(VisualElement parent, string css, string text)

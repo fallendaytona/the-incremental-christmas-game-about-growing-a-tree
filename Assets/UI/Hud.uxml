@@ -159,6 +159,7 @@
                 <ui:Slider name="size" label="Interface size" low-value="0.8" high-value="1.15" fill="true" />
                 <ui:Toggle name="motion" label="Camera sway and shake" />
                 <ui:Toggle name="bulletins" label="Company bulletins" />
+                <ui:Toggle name="dark" label="Dark theme" />
                 <ui:Label class="small-print" text="Opting out of bulletins has been noted in a bulletin." />
             </ui:VisualElement>
             <ui:VisualElement class="row form-bottom">

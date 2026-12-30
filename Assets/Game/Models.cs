@@ -489,19 +489,38 @@ namespace ChristmasTree
         }
 
         /// <summary>Bare, wet stones where the heat keeps the snow away, with radius 1.</summary>
-        public static Mesh HeatRing()
+        /// <summary>How far the thaw reaches in a direction, as a share of its radius: bays and tongues, no circle.</summary>
+        public static float ThawEdge(float turn) { return 1 + 0.13f * Mathf.Sin(turn * 2 + 0.7f) + 0.09f * Mathf.Sin(turn * 3 + 2.1f) + 0.04f * Mathf.Sin(turn * 7 + 4); }
+
+        public static Mesh HeatRing(bool bank = true)
         {
             var m = new MeshBuilder();
-            const int n = 48;
-            Paint wet = Paint.Stone(0x4A4650);
-            wet.Smooth = 0.75f;
+            const int n = 72;
+            // Paving and earth that were there all along. Their material takes the grain from the world.
+            Paint soot = Paint.Stone(0x6B5A55), earth = Paint.Stone(0x85706A), slush = Paint.Plain(0x99909E, 0.55f), snow = Paint.Snow();
+            // Outer edge of each band, its height and how ragged it is. Heights are squashed by the scale of the ring.
+            float[] radius = { 0.42f, 0.7f, 0.89f, 0.99f, 1.12f }, height = { 0.012f, 0.02f, 0.03f, 0.22f, 0 }, ragged = { 0.035f, 0.035f, 0.025f, 0.025f, 0.03f };
+            Paint[] paint = { soot, earth, slush, snow, snow };
+            // Without a bank: flat, at the heights of the trail behind it.
+            if (!bank) height = new[] { 0.012f, 0.012f, -0.01f };
+            System.Func<int, int, Vector3> at = (band, i) =>
+            {
+                Vector3 way = R(0, i % n * 360f / n, 0) * Vector3.forward;
+                // Long soft bays, a different set on every band: no points, which made a star of it.
+                float turn = i % n * Mathf.PI * 2 / n, wobble = Mathf.Sin(turn * 3 + band * 1.9f) + 0.6f * Mathf.Sin(turn * 5 + band * 4.3f);
+                return way * (radius[band] * ThawEdge(turn) + ragged[band] * wobble) + Vector3.up * height[band];
+            };
             for (int i = 0; i < n; i++)
             {
-                Vector3 a = R(0, i * 360f / n, 0) * Vector3.forward, b = R(0, (i + 1) * 360f / n, 0) * Vector3.forward;
-                float ra = 0.93f + 0.06f * MeshBuilder.Noise(a * 3), rb = 0.93f + 0.06f * MeshBuilder.Noise(b * 3);
-                m.Triangle(Vector3.zero, a * ra, b * rb, wet);
-                m.Quad(a * ra, a * (ra + 0.05f) + Vector3.up * 0.4f, b * (rb + 0.05f) + Vector3.up * 0.4f, b * rb, Paint.Snow());
-                m.Quad(a * (ra + 0.05f) + Vector3.up * 0.4f, a * (ra + 0.13f), b * (rb + 0.13f), b * (rb + 0.05f) + Vector3.up * 0.4f, Paint.Snow());
+                m.Triangle(Vector3.up * 0.012f, at(0, i), at(0, i + 1), soot);
+                for (int band = 1; band < height.Length; band++)
+                {
+                    // Without a bank the slush lies flat and low: sloping down from the earth, it showed as a thin line across the trail.
+                    Vector3 drop = !bank && band == 2 ? Vector3.up * (height[2] - height[1]) : Vector3.zero;
+                    m.Quad(at(band - 1, i) + drop, at(band, i), at(band, i + 1), at(band - 1, i + 1) + drop, paint[band]);
+                    // The step this leaves is closed, or the ground below shines through it.
+                    if (drop != Vector3.zero) m.Quad(at(1, i), at(1, i) + drop, at(1, i + 1) + drop, at(1, i + 1), earth);
+                }
             }
             return m.Build("Heat ring");
         }

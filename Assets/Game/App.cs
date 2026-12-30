@@ -212,6 +212,7 @@ namespace ChristmasTree
             Player.Sensitivity = s["sensitivity"];
             Player.UpsideDown = s.On("invert");
             Player.FieldOfView = s["fov"];
+            Hud.Dark = s.On("dark");
             Player.Motion = Gnomes.Shaking = s.On("motion");
             motionBlur.active = s.On("blur");
             bloom.intensity.value = 1.15f * s["bloom"];
@@ -760,7 +761,7 @@ namespace ChristmasTree
                 Yaw = Player.Yaw,
                 Heading = shownHeading,
                 Lift = Mathf.Lerp(previousLift, Game.Lift, share),
-                Crouching = Game.Crouching && !Game.Pushing && screen != Screen_.Showcase,
+                Crouching = Game.Crouching && Game.Lift <= 0 && !Game.Pushing && screen != Screen_.Showcase,
                 Sliding = Game.Sliding && screen != Screen_.Showcase,
                 HasBall = Game.S.HasBall,
                 Making = Game.Making,

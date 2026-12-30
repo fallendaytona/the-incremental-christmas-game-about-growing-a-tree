@@ -446,8 +446,6 @@ namespace ChristmasTree
                     Paint quilt = Paint.Twill(0x7FB4D2, 0.1f), piping = Paint.Twill(0xE27A34, 0.25f), pad = Paint.Steel(0xAEB6C4);
                     Skin(m, p => Hand(p) - 0.0045f - 0.0026f * Quilt(p.x, p.z, 0.031f), p => quilt);
                     Skin(m, p => Form.Cut(Hand(p) - 0.0066f, p.y + 0.004f, 0.003f), p => pad);
-                    // It has met an oven before.
-                    m.Ball(V(0.029f, 0.026f, 0.079f), V(0.016f, 0.0055f, 0.013f), Paint.Plain(0x4A3222, 0.1f), 2, 0.2f, 6).Ball(V(0.03f, 0.0285f, 0.08f), V(0.008f, 0.0045f, 0.007f), Paint.Plain(0x1C1614, 0.1f), 2, 0.2f, 6);
                     m.Lathe(V(0, 0, 0.014f), new[] { P(0.04f, 0), P(0.052f, 0.006f), P(0.055f, 0.04f), P(0.062f, 0.075f), P(0.055f, 0.078f), P(0.045f, 0.06f) }, quilt, 28, Back);
                     Ring(m, -0.068f, 0.0655f, 0.012f, piping);
                     m.Tube(new[] { V(0.05f, 0.036f, -0.05f), V(0.064f, 0.06f, -0.06f), V(0.076f, 0.05f, -0.048f), V(0.054f, 0.032f, -0.046f) }, 0.0034f, 0.0034f, piping, 6, 5);
@@ -1020,6 +1018,24 @@ namespace ChristmasTree
                 for (int i = 0; i < 3; i++) m.Tube(new[] { g.On(214 + i * 5, 0.31f, 0.012f), g.On(214 + i * 5, 0.378f, 0.014f) }, 0.0042f, 0.0042f, Paint.Plain(new[] { Red, 0x1F5A3A, 0x2A3A63 }[i], 0.75f), 8, 1);
             }
             m.At();
+            // A scarf closes the neck: from above the coat was seen to be empty. The head's shadow lies on it, so it glows very faintly.
+            int[] knot = { 0x8E2A30, 0xCDBB98, 0x8A6420, 0x2A3A63, 0x8E2A30, 0x1F5A3A };
+            Paint wool = Paint.Wool(knot[choice]).Scaled(4);
+            wool.Glow = 0.04f;
+            m.Ball(new Vector3(0, 0.515f, 0), new Vector3(0.1f, 0.055f, 0.1f), wool, 3, 0.12f, 4);
+            // Wound twice, not quite level.
+            for (int turn = 0; turn < 2; turn++)
+            {
+                var loop = new Vector3[19];
+                for (int i = 0; i < loop.Length; i++)
+                {
+                    float a = i * Mathf.PI / 9, r = 0.088f - turn * 0.026f;
+                    loop[i] = new Vector3(Mathf.Sin(a) * r, 0.53f + turn * 0.028f + 0.012f * Mathf.Sin(a + turn * 2.5f), Mathf.Cos(a) * r);
+                }
+                m.Tube(loop, 0.026f, 0.026f, wool, 10, 2);
+            }
+            // The knot, a little to one side.
+            m.Ball(new Vector3(0.045f, 0.56f, 0.06f), new Vector3(0.036f, 0.028f, 0.033f), wool, 2, 0.15f, 5);
             return torsos[choice] = m.Build("Coat");
         }
 

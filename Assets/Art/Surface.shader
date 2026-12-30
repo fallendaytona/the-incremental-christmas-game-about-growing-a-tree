@@ -8,6 +8,8 @@ Shader "ChristmasTree/Surface"
         _Tint ("Tint", Color) = (1, 1, 1, 1)
         _GlowScale ("Glow scale", Float) = 1
         _Rim ("Rim light", Color) = (0, 0, 0, 1)
+        _World ("Grain stays with the world", Float) = 0
+        _Melts ("Sinks away beside fires", Float) = 0
     }
 
     HLSLINCLUDE
@@ -19,7 +21,13 @@ Shader "ChristmasTree/Surface"
         float4 _Tint;
         float4 _Rim;
         float _GlowScale;
+        float _World;
+        float _Melts;
     CBUFFER_END
+
+    // The fires that burn: place (x, z) and reach, filled by Fires.
+    float4 _Thaws[160];
+    float _ThawCount;
 
     TEXTURE2D_ARRAY(_Colours); SAMPLER(sampler_Colours);
     TEXTURE2D_ARRAY(_Normals); SAMPLER(sampler_Normals);
@@ -61,10 +69,14 @@ Shader "ChristmasTree/Surface"
         UNITY_TRANSFER_INSTANCE_ID(v, o);
         UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
         o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+        // The banks of the avenues would lie across a thaw: they sink to the road beside a fire.
+        if (_Melts > 0)
+            for (int t = 0; t < (int)_ThawCount; t++)
+                o.positionWS.y = lerp(min(o.positionWS.y, 0.004), o.positionWS.y, smoothstep(1.15, 1.4, distance(o.positionWS.xz, _Thaws[t].xy) / _Thaws[t].z));
         o.positionCS = TransformWorldToHClip(o.positionWS);
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
         o.normalOS = v.normalOS;
-        o.local = v.positionOS.xyz * ObjectScale();
+        o.local = lerp(v.positionOS.xyz * ObjectScale(), o.positionWS, _World);
         o.colour = float4(SRGBToLinear(v.colour.rgb), 1);
         o.surface = v.surface;
         o.more = v.more.xyz;

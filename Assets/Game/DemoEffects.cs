@@ -19,7 +19,7 @@ namespace ChristmasTree
             (string, Func<DebugTools, IEnumerator>)[] scenes =
             {
                 ("small", Small), ("large", Large), ("blocked", Blocked), ("gift", Gift), ("giftbig", GiftBig), ("wall", Wall), ("ornament", Ornament),
-                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("under", Under), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab)
+                ("lamp", Lamp), ("replant", Replant), ("ending", Ending), ("tree", Tree), ("under", Under), ("load", Load), ("heat", Heat), ("make", Make), ("douse", Douse), ("bend", Bend), ("roof", Roof), ("cab", Cab), ("patch", Patch)
             };
             t.App.Hud.Show("hud", false);
             foreach (var (name, scene) in scenes)
@@ -438,6 +438,144 @@ namespace ChristmasTree
                 return new App.Intent { Move = new Vector2(Mathf.Sin(turn * Mathf.Deg2Rad), Mathf.Cos(turn * Mathf.Deg2Rad)), Push = true, Fast = true };
             };
             yield return t.Film("load", 12, 12);
+        }
+
+        /// <summary>Thawed ground, a snowman beside a fire, a jump out of a crouch, a look down while rolling and the machine's sticks.</summary>
+        static IEnumerator Patch(DebugTools t)
+        {
+            Prop[] props;
+            Brazier[] fires;
+            Layout.Build(out props, out fires);
+            // The snowman that stands nearest to a fire.
+            int fire = 0, man = 0;
+            float best = float.MaxValue;
+            for (int f = 0; f < fires.Length; f++)
+                for (int p = 0; p < props.Length; p++)
+                {
+                    float gap = new Vector2(props[p].X - fires[f].X, props[p].Z - fires[f].Z).magnitude - fires[f].Radius;
+                    if (props[p].Tier == 5 && fires[f].Swing == 0 && gap < best) { best = gap; fire = f; man = p; }
+                }
+            GameState s = DebugTools.RingState(4);
+            s.HasBall = false;
+            s.PlayerX = fires[fire].X; s.PlayerZ = fires[fire].Z - fires[fire].Radius - 3;
+            t.Load(s);
+            t.Drive(0, 10, Vector2.zero);
+            var at = new Vector3(fires[fire].X, 0, fires[fire].Z);
+            var by = new Vector3(props[man].X, 0, props[man].Z);
+            Look(at + new Vector3(0, fires[fire].Radius * 2, -fires[fire].Radius * 1.6f), at);
+            yield return new WaitForSeconds(1);
+            yield return t.Film("p-ground", 0.1f, 1);
+            Look((at + by) * 0.5f + new Vector3(3, 3, -7), (at + by) * 0.5f + Vector3.up);
+            yield return new WaitForSeconds(6);
+            yield return t.Film("p-snowman", 0.1f, 1);
+            // A patrolling fire, watched from one place: the opening travels and the paving stays.
+            int cart = Array.FindIndex(fires, f => f.Swing > 0);
+            var round = new Vector3(t.App.Game.Braziers[cart].X, 0, t.App.Game.Braziers[cart].Z);
+            s = DebugTools.RingState(4);
+            s.HasBall = false; s.PlayerX = round.x; s.PlayerZ = round.z - fires[cart].Radius - 6;
+            t.Load(s);
+            yield return new WaitForSeconds(0.5f);
+            round = new Vector3(t.App.Game.Braziers[cart].X, 0, t.App.Game.Braziers[cart].Z);
+            Look(round + new Vector3(0, fires[cart].Radius * 2.6f, -fires[cart].Radius * 0.6f), round);
+            for (int i = 0; i < 3; i++) { yield return t.Film("p-cart" + i, 0.1f, 3); yield return new WaitForSeconds(0.8f); }
+            // The same cart from higher up, after it has driven for a while.
+            Look(round + new Vector3(0, fires[cart].Radius * 5, -fires[cart].Radius * 1.5f), round);
+            foreach (int wait in new[] { 6, 14 }) { yield return new WaitForSeconds(wait); yield return t.Film("p-trail" + wait, 0.1f, 3); }
+            // Low behind the cart, where its round patch lies over the trail.
+            Vector3 head = new Vector3(t.App.Game.Braziers[cart].X, 0, t.App.Game.Braziers[cart].Z);
+            Look(head + new Vector3(fires[cart].Radius * 0.9f, fires[cart].Radius * 0.9f, -fires[cart].Radius * 1.2f), head);
+            yield return t.Film("p-seam", 0.1f, 1);
+            Look(head + new Vector3(-fires[cart].Radius * 0.9f, fires[cart].Radius * 0.9f, fires[cart].Radius * 1.2f), head);
+            yield return t.Film("p-seam-front", 0.1f, 1);
+            Release();
+
+            s = DebugTools.RingState(0);
+            s.HasBall = false; s.PlayerX = 0; s.PlayerZ = -14;
+            t.Load(s);
+            foreach (int pitch in new[] { 10, 65 })
+            {
+                float age = 0;
+                t.App.Autopilot = () =>
+                {
+                    float before = age;
+                    age += Time.deltaTime;
+                    t.App.Player.Face(180, pitch);
+                    return new App.Intent { Crouch = true, Jump = before < 0.8f && age >= 0.8f };
+                };
+                yield return t.Film("p-hop" + pitch, 2f, 4);
+            }
+            s = At(0, 0, -14, 1.2f);
+            t.Load(s);
+            foreach (int pitch in new[] { 65, 85 })
+            {
+                // Looks down once and then leaves the head alone, as a mouse would: the limit has to bring it back up.
+                bool looked = false;
+                t.App.Autopilot = () =>
+                {
+                    if (!looked) t.App.Player.Face(0, pitch);
+                    looked = true;
+                    return new App.Intent { Move = Vector2.up * 0.5f, Push = true };
+                };
+                yield return new WaitForSeconds(1);
+                yield return t.Film("p-roll" + pitch, 0.2f, 3);
+            }
+            s.HasBall = false;
+            t.Load(s);
+            t.App.Autopilot = () => { t.App.Player.Face(0, 75); return new App.Intent { Push = true }; };
+            yield return t.Film("p-make", 2.4f, 12);
+
+            s = At(0, 0, -24, 2);
+            t.Load(s);
+            t.Drive(0, 8, Vector2.up * 0.5f, true);
+            yield return new WaitForSeconds(2);
+            foreach (var look in new[] { (35, 45), (-35, 45), (0, 38) })
+            {
+                t.Drive(look.Item1, look.Item2, Vector2.up * 0.5f, true);
+                yield return new WaitForSeconds(0.2f);
+                yield return t.Film("p-cab" + look.Item1, 0.1f, 3);
+            }
+            Transform eye = t.App.Rig.Camera.transform;
+            Vector3 front = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized, right = Vector3.Cross(Vector3.up, front);
+            t.Drive(0, 20, Vector2.zero, true);
+            yield return new WaitForSeconds(0.6f);
+            Look(eye.position + right * 2.2f - front * 0.2f, eye.position + front * 0.4f - Vector3.up * 0.7f);
+            yield return t.Film("p-side", 0.1f, 3);
+            Release();
+
+            s = DebugTools.RingState(2);
+            s.HasBall = false; s.Upgrades[(int)Upgrade.Gnomes] = 12;
+            t.Load(s);
+            t.Drive(0, 10, Vector2.zero);
+            yield return new WaitForSeconds(8);
+            Vector2 easel = t.App.Gnomes.EaselAt, way = t.App.Gnomes.EaselWay(new Vector2(1.4f, 2.4f));
+            Look(new Vector3(easel.x + way.x, 2.1f, easel.y + way.y), new Vector3(easel.x, 1.1f, easel.y));
+            while (t.App.Gnomes.Meeting % Gnomes.MeetingRound < 10.4f || t.App.Gnomes.Meeting % Gnomes.MeetingRound > 10.6f) yield return null;
+            yield return t.Film("p-chart", 2.4f, 8);
+            Release();
+
+            // The paper screens in both themes.
+            t.Load(DebugTools.RingState(2));
+            t.App.Hud.Show("hud", true);
+            foreach (bool dark in new[] { false, true })
+            {
+                string name = dark ? "p-dark-" : "p-light-";
+                t.Load(DebugTools.RingState(2));
+                t.App.Hud.Get<UnityEngine.UIElements.Toggle>("dark").value = dark;
+                t.App.OpenSheet();
+                yield return new WaitForSeconds(1);
+                yield return t.Film(name + "sheet", 0.1f, 3);
+                t.Press("sheet-close");
+                yield return new WaitForSeconds(0.3f);
+                t.App.ShowSettings(true);
+                foreach (int page in new[] { 3, 1 })
+                {
+                    t.App.Settings.Open(page);
+                    yield return new WaitForSeconds(0.6f);
+                    yield return t.Film(name + "settings" + page, 0.1f, 3);
+                }
+                t.App.ShowSettings(false);
+            }
+            t.App.Hud.Show("hud", false);
         }
 
         static IEnumerator Heat(DebugTools t)

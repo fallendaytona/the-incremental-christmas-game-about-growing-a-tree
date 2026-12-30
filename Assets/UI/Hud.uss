@@ -234,3 +234,40 @@ Button:disabled { opacity: 0.45; }
 #credits-roll .cast { font-size: 32px; margin: 3px 0; }
 #credits-roll .small { font-size: 23px; color: var(--soft); margin: 5px 0; }
 #credits-skip { position: absolute; right: 40px; bottom: 30px; }
+
+/* Dark theme: the paper takes the blue of the night (hue 225) and the ink the cream of the old paper, its complement.
+   Pine and red keep their places as fills, and are lightened where they are letters. Amber, opposite the blue, leads the eye. */
+.dark .paper, .dark .offer, .dark .bubble, .dark #memo { --paper: rgb(26, 32, 50); --ink: rgb(238, 232, 218); --faded: rgb(164, 170, 190); }
+.dark .paper, .dark .offer, .dark .bubble { border-color: rgba(154, 172, 224, 0.28); }
+.dark .paper, .dark .bubble { border-width: 2px; }
+.dark .offer:hover, .dark .offer:focus { background-color: rgb(37, 45, 70); }
+.dark #memo { border-top-color: rgb(236, 112, 112); }
+.dark .letterhead { border-bottom-color: rgb(236, 112, 112); }
+.dark .paper .letterhead Label, .dark .paper .wardrobe-head, .dark .slot .drawer, .dark #memo-title { color: rgb(242, 134, 128); }
+.dark .page .value, .dark #budget, .dark .upgrade.can .cost, .dark .offer .effect { color: rgb(112, 214, 184); }
+.dark .paper .heading { color: rgb(255, 204, 128); }
+.dark .plain { background-color: rgba(154, 172, 224, 0.14); border-color: rgba(154, 172, 224, 0.42); }
+.dark .plain:hover { background-color: rgba(154, 172, 224, 0.26); }
+.dark .plain:focus, .dark .tab:focus, .dark .bind-line Button:focus { border-color: var(--amber); }
+.dark .tabs { border-bottom-color: rgba(154, 172, 224, 0.35); }
+.dark .tab { background-color: rgba(154, 172, 224, 0.1); }
+.dark .tab:hover { background-color: rgba(154, 172, 224, 0.2); }
+.dark .tab.chosen { background-color: var(--pine); color: rgb(255, 255, 255); }
+.dark .page Slider:hover, .dark .page Toggle:hover { background-color: rgba(154, 172, 224, 0.1); }
+.dark .page .unity-base-slider__tracker { background-color: rgba(154, 172, 224, 0.28); }
+.dark .page .unity-base-slider__fill { background-color: rgb(78, 205, 190); }
+.dark .page .unity-base-slider__dragger { border-color: rgb(78, 205, 190); background-color: rgb(238, 232, 218); }
+.dark .page .unity-toggle__checkmark { border-color: rgba(154, 172, 224, 0.6); background-color: rgb(238, 232, 218); }
+.dark .upgrade { background-color: rgba(154, 172, 224, 0.07); border-color: rgba(154, 172, 224, 0.24); }
+.dark .upgrade:hover { background-color: rgba(154, 172, 224, 0.15); }
+.dark .upgrade.can { background-color: rgb(29, 52, 64); border-color: rgb(58, 160, 142); }
+.dark .upgrade.can:hover { background-color: rgb(35, 66, 76); }
+.dark #seeds { background-color: rgb(46, 40, 44); }
+.dark .upgrade.can .what, .dark .upgrade.can .level, .dark #seeds .small-print { color: rgb(196, 202, 218); }
+.dark .upgrade:focus, .dark .upgrade.can:focus { border-color: var(--amber); }
+.dark .upgrade.locked { background-color: rgba(0, 0, 0, 0); }
+.dark .upgrade.locked .icon { -unity-background-image-tint-color: rgba(154, 172, 224, 0.4); }
+.dark .wardrobe-row { border-bottom-color: rgba(154, 172, 224, 0.2); }
+.dark .slot .open-slot { background-color: rgba(154, 172, 224, 0.08); border-color: rgba(154, 172, 224, 0.3); }
+.dark .slot .open-slot:hover { background-color: rgba(78, 205, 190, 0.18); }
+.dark .slot .open-slot:focus { border-color: var(--amber); }

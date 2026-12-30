@@ -22,6 +22,9 @@ namespace ChristmasTree
         readonly List<Lamp> lamps = new List<Lamp>();
         MeshRenderer[] props;
         float[] pop;
+        /// <summary>How far a snowman has melted, 0 to 1. Below 0 it takes its state at once.</summary>
+        float[] melt;
+        const int Snowman = 5;
         bool[] marked;
         Rock[] rocks;
         /// <summary>Where a prop that stands still is shown. Asking the scene for it would cost more than everything else here.</summary>
@@ -43,7 +46,9 @@ namespace ChristmasTree
             plain = new[] { Kit.Surface };
             outlined = new[] { Kit.Surface, Kit.Outline };
             Kit.Make("Ground", Models.Ground(), transform).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Kit.Make("Avenues", Models.Avenues(), transform).GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var roads = new Material(Kit.Surface);
+            roads.SetFloat("_Melts", 1);
+            Kit.Make("Avenues", Models.Avenues(), transform, default, roads);
             Kit.Make("Basin", Models.Basin(), transform);
             for (int i = 0; i < 4; i++)
                 AddLight(Kit.Group("Basin light", transform, Quaternion.Euler(0, i * 90, 0) * new Vector3(0, 1.1f, Tuning.BasinRadius)).gameObject.AddComponent<Light>(), new Color(1, 0.66f, 0.34f), 9, 3);
@@ -107,7 +112,7 @@ namespace ChristmasTree
             game = g;
             if (props == null) BuildProps();
             g.Absorbed += i => props[i].enabled = false;
-            g.PropReturned += i => { Settle(i); props[i].enabled = true; pop[i] = 0; };
+            g.PropReturned += i => { Settle(i); props[i].enabled = true; pop[i] = melt[i] = 0; };
             g.Shoved += Knock;
             g.Kicked += Boot;
             Ball.Snap(g.S);
@@ -123,6 +128,7 @@ namespace ChristmasTree
                 props[i].enabled = game.Props[i].Present;
                 Settle(i);
                 pop[i] = 1;
+                melt[i] = game.Props[i].Tier == Snowman ? -1 : 0;
                 props[i].transform.localScale = Vector3.one * game.Props[i].Size;
             }
         }
@@ -290,6 +296,7 @@ namespace ChristmasTree
             props = new MeshRenderer[game.Props.Length];
             shapes = new MeshFilter[props.Length];
             pop = new float[props.Length];
+            melt = new float[props.Length];
             marked = new bool[props.Length];
             rocks = new Rock[props.Length];
             resting = new Vector2[props.Length];
@@ -334,6 +341,23 @@ namespace ChristmasTree
             }
         }
 
+        void Melt(int i, float dt)
+        {
+            float x = game.Props[i].X, z = game.Props[i].Z, goal = 0;
+            foreach (Brazier b in game.Braziers)
+                if (b.Burning && (x - b.X) * (x - b.X) + (z - b.Z) * (z - b.Z) < b.Radius * b.Radius) { goal = 1; break; }
+            if (melt[i] == goal) return;
+            // Melting takes a few seconds, freezing again much longer.
+            melt[i] = melt[i] < 0 ? goal : Mathf.MoveTowards(melt[i], goal, dt * (goal > melt[i] ? 0.22f : 0.06f));
+            Shape(i);
+        }
+
+        void Shape(int i)
+        {
+            float m = Mathf.Max(0, melt[i]), size = game.Props[i].Size * (pop[i] < 1 ? Kit.OutBack(pop[i]) : 1);
+            props[i].transform.localScale = new Vector3(1 + 0.35f * m, 1 - 0.62f * m, 1 + 0.35f * m) * size;
+        }
+
         public void Tick(Frame f)
         {
             float t = Time.time, height = Mathf.Max(0, f.Eye.y - 3);
@@ -356,8 +380,9 @@ namespace ChristmasTree
                 if (pop[i] < 1)
                 {
                     pop[i] = Mathf.Min(1, pop[i] + f.Dt * 1.6f);
-                    props[i].transform.localScale = Vector3.one * (game.Props[i].Size * Kit.OutBack(pop[i]));
+                    Shape(i);
                 }
+                if (game.Props[i].Tier == Snowman && props[i].enabled) Melt(i, f.Dt);
                 Move(i, f);
                 // Seen from the machine, the shadows of small things are lost anyway, but cost as much as the big ones. A few props are looked at in each frame.
                 if ((i + Time.frameCount) % 16 == 0)

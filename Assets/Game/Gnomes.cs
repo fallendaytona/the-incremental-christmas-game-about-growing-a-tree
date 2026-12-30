@@ -1334,8 +1334,8 @@ namespace ChristmasTree
             if (beat < before % MeetingRound) { topSheet = 1 - topSheet; flip = 0; }
             flip = Kit.Smooth(Kit.Part(beat, 10.7f, 11.5f));
             float flutter = 1 + Mathf.Sin(Meeting * 3.1f);
-            sheets[topSheet].localRotation = Quaternion.Euler(-7 - flutter - flip * 168, 0, 0);
-            sheets[topSheet].localPosition = new Vector3(0, 1.375f + flip * 0.045f, 0.042f - flip * 0.11f);
+            sheets[topSheet].localRotation = Quaternion.Euler(-7 - flutter * (1 - flip) - flip * 360, 0, 0);
+            sheets[topSheet].localPosition = new Vector3(0, 1.375f + flip * 0.045f, 0.042f - flip * 0.142f);
             sheets[1 - topSheet].localRotation = Quaternion.Euler(-7, 0, 0);
             sheets[1 - topSheet].localPosition = new Vector3(0, 1.375f, 0.014f);
         }

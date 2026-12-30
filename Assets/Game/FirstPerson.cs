@@ -170,10 +170,14 @@ namespace ChristmasTree
             Dress();
         }
 
+        /// <summary>How far down the eyes go, in degrees: less with the hands on the snow, where the body leans in under them.</summary>
+        float lowest = LowestOnFoot, madeTowards;
+        const float LowestOnFoot = 72, LowestAtBall = 52, MostTurn = 80;
+
         public void Look(Vector2 pixels)
         {
             Yaw = Mathf.Repeat(Yaw + pixels.x * 0.09f * Sensitivity, 360);
-            Pitch = Mathf.Clamp(Pitch - pixels.y * 0.09f * Sensitivity * (UpsideDown ? -1 : 1), -85, 80);
+            Pitch = Mathf.Clamp(Pitch - pixels.y * 0.09f * Sensitivity * (UpsideDown ? -1 : 1), -85, lowest);
         }
 
         /// <summary>For the development tools.</summary>
@@ -489,6 +493,15 @@ namespace ChristmasTree
             machine.Tick(f, new Vector2(feet.x, feet.z), height.Value, Motion);
             cab = machine.Progress > 0;
             Eye = cab ? machine.Eyes : feet + Vector3.up * (height.Value + lift);
+            lowest = (holding || rolling || cab ? LowestAtBall : LowestOnFoot) - Mathf.Max(0, FieldOfView - 75) * 0.5f;
+            if (Pitch > lowest) Pitch = Mathf.MoveTowards(Pitch, lowest, dt * 120);
+            // Rolling a new ball, the body follows the head, so the way it started counts.
+            if (!rolling) madeTowards = Yaw;
+            if (cab || holding || rolling)
+            {
+                float ahead = rolling ? madeTowards : facing.eulerAngles.y, turned = Mathf.DeltaAngle(ahead, Yaw);
+                if (Mathf.Abs(turned) > MostTurn) Yaw = Mathf.Repeat(ahead + Mathf.Clamp(turned, -MostTurn, MostTurn), 360);
+            }
             Feel(f, flat, facing, cab, breathing);
 
             // Nothing is shown while the camera is still on its way from the title.
@@ -988,8 +1001,8 @@ namespace ChristmasTree
 
         void Arm(Limb arm, Glove hand, int side, Quaternion inverse, Quaternion flat)
         {
-            float lean = machine.Progress > 0 ? 0 : game.Pushing ? 0.15f : making > 0 ? 0.24f : 0, drop = side > 0 ? headLow.Value * 0.05f : 0;
-            Vector3 shoulder = inverse * (flat * new Vector3(side * 0.21f, -0.35f - drop, -0.13f + lean));
+            float lean = machine.Progress > 0 ? 0 : game.Pushing ? -0.06f : making > 0 ? -0.04f : 0, drop = side > 0 ? headLow.Value * 0.05f : 0;
+            Vector3 shoulder = inverse * (flat * new Vector3(side * (lean < 0 ? 0.17f : 0.21f), -0.35f - drop, -0.13f + lean));
             arm.Reach(shoulder, hand.At + hand.Turn * new Vector3(0, 0, -0.03f), inverse * (flat * new Vector3(side * (machine.Progress > 0.7f ? 0.45f : 0.75f), -1, -0.2f)));
         }
 
