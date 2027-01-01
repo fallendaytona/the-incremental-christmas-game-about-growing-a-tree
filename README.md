@@ -16,6 +16,8 @@ The Incremental Christmas Game About Growing A Tree is a first-person incrementa
 2. Run it and follow the steps. No administrator rights are needed.
 3. Start the game from the Start menu.
 
+To update, close the game, download the installer again and run it. It installs over the old version and keeps your saves.
+
 The installer is not code-signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. To uninstall, use **Settings > Apps > Installed apps**. Your saves stay.
 
 Without an installer: download [ChristmasTree-Windows.zip](https://github.com/fallendaytona/the-incremental-christmas-game-about-growing-a-tree/releases/latest/download/ChristmasTree-Windows.zip), extract it and start `ChristmasTree.exe`. To remove it, delete the folder.
@@ -24,7 +26,7 @@ Without an installer: download [ChristmasTree-Windows.zip](https://github.com/fa
 
 - **Roll.** The ball grows on snow and swallows everything it is big enough for, from pine cones to churches.
 - **Sell.** Push it into the basin under the tree. The tree grows, and you get Jollars.
-- **Spend.** Sixteen upgrades. Every fifth level changes how your equipment looks, with a short scene to show it off.
+- **Spend.** Seventeen upgrades. Every fifth level changes how your equipment looks, with a short scene to show it off.
 - **Hire gnomes.** They earn money while you are away, and they have opinions about it. You can kick them. They have opinions about that too.
 - **Open the village.** At certain heights the next ice wall comes down. Every new area allows bigger balls.
 - **Replant.** Fell a good tree, get Seeds, and earn more for ever. You will do this about four times.
