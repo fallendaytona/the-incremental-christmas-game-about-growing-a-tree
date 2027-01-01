@@ -216,7 +216,8 @@ namespace ChristmasTree
             if (seen.z < 0.6f || Mathf.Abs(seen.x) > seen.z * 1.6f) return;
             clawSide = seen.x < 0 ? -1 : 1;
             claw.Fire(target);
-            Sound.Play("Spring", 0.4f, 1.1f, 0.15f);
+            // In the cab it came across as a spring somewhere in the machine.
+            if (machine.Progress <= 0) Sound.Play("Spring", 0.4f, 1.1f, 0.15f);
         }
 
         /// <summary>Stopped by something too big: the body runs on for a moment.</summary>

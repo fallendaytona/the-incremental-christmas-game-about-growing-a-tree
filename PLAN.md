@@ -24,7 +24,7 @@ A complete first-person incremental game in Unity 6 for Windows. You push a snow
 2. Without a ball, holding the right mouse button for 1.1 s rolls a new one of the starting size out of the snow in front of the player, anywhere the ball fits outside the basin. Letting go early starts over. The push that sold a ball must be released first.
 3. Within 1.4 m of the ball's surface and facing it (60 degrees to either side), holding the right button takes hold. W pushes the ball away from the player along the heading, A and D turn the heading at a limited rate that falls with ball size, S does nothing: the ball is never pulled. The view turns along with the heading and can look around freely. The player stands straight behind the ball, or on the nearest free spot around it if that one is blocked. Releasing lets go; the ball rolls out.
    Below 1.7 m the player pushes with gloved hands. Above that the pushing machine unfolds and folds away on release or below 1.5 m. It only changes the view.
-   Shift while pushing charges: 1.5x speed, and props up to 0.85 x `d` can be absorbed, while stamina lasts. Once it is empty, Shift has to be released before the next charge.
+   Shift while pushing charges: 1.5x speed while stamina lasts. Once it is empty, Shift has to be released before the next charge.
    Rolling grows the ball by `rollGain * d^2` per metre and is the main source of snow early on. Props no larger than 0.7 x `d` are absorbed: `cbrt(d^3 + k * propSize^3)`. Bigger props block the ball; those up to 4 m are shoved along, bump into each other and stay in their area, larger ones stand firm. An absorbed prop returns at its original place. If growth makes the ball overlap a blocker, it takes the nearest free spot, or the last free one.
    The ball loses a fraction of its collected volume per second. Fires melt it faster the closer it is, up to 17x at the flames for a fitting ball size, less for a ball much larger than the fire. Every second fire patrols along its ring. Rolling into a fire costs up to 30% of the collected snow and puts it out for 40 s. Occupied cottages warm it a little.
 4. Roll into the tree's basin to deposit. `gain = (d^3 - d0^3) * yield * seedMultiplier`, where `d0` is the current starting diameter. Gain is never negative, and a gain of about zero is not a deposit. When `d0` changes, the carried ball changes volume by the same amount (`d^3 += newD0^3 - oldD0^3`), so the collected snow keeps its value. Gain is added both to spendable Cheer and to the run's Water. The interface shows Cheer and tree height only; Water stays internal. The ball is gone then. A ball without value stops at the rim.
@@ -68,7 +68,7 @@ Pause menu, requisition sheet, ornament choice and confirmation dialogs pause ev
 - Development builds have a debug menu (F1: noclip, areas, money and so on). Using it switches saving off until the title screen.
 - Numbers are `double`, shown with suffixes.
 
-Non-goals: other platforms, controller support, localisation, multiplayer, cloud save, achievements.
+Non-goals: other platforms, controller support, localisation, multiplayer, cloud save.
 
 ## Milestones
 0. First third-person version: done, replaced by the milestones below.

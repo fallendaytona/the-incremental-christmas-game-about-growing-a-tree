@@ -21,6 +21,7 @@ namespace ChristmasTree.Core
         public const int CurrentVersion = 5;
         public static readonly int UpgradeCount = Enum.GetValues(typeof(Upgrade)).Length;
         public static readonly int OrnamentCount = Enum.GetValues(typeof(Ornament)).Length;
+        public static readonly int AchievementCount = Enum.GetValues(typeof(Achievement)).Length;
 
         public int Version = CurrentVersion;
         public long SavedAtUtcTicks;
@@ -49,6 +50,7 @@ namespace ChristmasTree.Core
         public int HintsSeen;
         /// <summary>The gnomes have been introduced.</summary>
         public bool GnomesMet;
+        public bool[] Achievements = new bool[AchievementCount];
 
         // Statistics
         public double PlaySeconds, TotalCheer, BestHeight, WonAtSeconds;
@@ -72,7 +74,10 @@ namespace ChristmasTree.Core
             Version = CurrentVersion;
             if (Worn == null || Worn.Length != Wardrobe.Unlock.Length) Worn = new int[Wardrobe.Unlock.Length];
             for (int i = 0; i < Worn.Length; i++) Worn[i] = Clamp(Worn[i], 0, Wardrobe.Unlock[i].Length - 1);
-            if (TierSeen == null || TierSeen.Length != UpgradeCount) TierSeen = new int[UpgradeCount];
+            // Resized for the same reason: an added upgrade must not bring every seen showing back.
+            Array.Resize(ref TierSeen, UpgradeCount);
+            // Resized, not replaced: saves made before an achievement was added keep theirs.
+            Array.Resize(ref Achievements, AchievementCount);
             if (Pending == null) Pending = new List<OrnamentChoice>();
             Pending.RemoveAll(c => c == null || !Valid(c.A) || !Valid(c.B) || !Valid(c.C));
             for (int i = 0; i < UpgradeCount; i++) Upgrades[i] = Clamp(Upgrades[i], 0, Tuning.UpgradeMax[i]);

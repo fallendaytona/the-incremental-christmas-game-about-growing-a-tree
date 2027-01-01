@@ -38,6 +38,7 @@ namespace ChristmasTree
             { "Just-in-Time Objects", "Objects return 8% sooner" },
             { "Zoning Exemption", "+4% ball size limit" },
             { "Gnome Management", "+20% gnome income. Adds a clipboard." },
+            { "Growth Fertiliser", "The tree grows 10% faster" },
         };
 
         // Same order as the Look enum. As many names as there are heights in Wardrobe.Unlock.
@@ -64,6 +65,25 @@ namespace ChristmasTree
             { "Gingerbread Middle Manager", "+25% snow per object", "Holds everything together. Nobody knows how." },
             { "Paper Snowflake", "Doubles snow gained by rolling", "Each one is unique. Please use the template." },
             { "Candle Burnt at Both Ends", "Objects return 30% sooner", "Our employee of the month, eleven years running." },
+        };
+
+        // Same order as the Achievement enum: name, what earns it.
+        public static readonly string[,] Achievements =
+        {
+            { "First Invoice", "Sell a snowball." },
+            { "Ten Figures and Counting", "Earn a billion Jollars in one career." },
+            { "Clearing the Desk", "Absorb 100 things." },
+            { "Hostile Takeover", "Absorb 5,000 things." },
+            { "Upper Management", "Roll a snowball 10 m across." },
+            { "Too Big to Fail", "Roll a snowball 24 m across." },
+            { "Merger", "Roll one snowball over another." },
+            { "Diversified Portfolio", "Have five snowballs lying about at once." },
+            { "Fire Drill", "Put out a fire by rolling into it." },
+            { "Outsourcing", "Hire the gnomes." },
+            { "Fully Invested", "Buy every level of one piece of equipment." },
+            { "Restructuring", "Replant the tree." },
+            { "Serial Restructuring", "Replant the tree five times." },
+            { "Target Met", "Touch the North Star." },
         };
 
         // One per milestone.
@@ -280,7 +300,7 @@ namespace ChristmasTree
             "Snow melts, so sell it. Push the ball into the stone basin under the tree.",
             "The tree grew, and you earned Jollars. Press {order} to order equipment.",
             "The sold ball is gone. Hold {grip} on any snow to roll the next one. {Kick} kicks.",
-            "Too big for now. The tag shows the ball size you need. Hold {run} to charge: it takes slightly bigger things.",
+            "Too big for now. The tag shows the ball size you need.",
             "You can replant now, on the order sheet ({order}). You lose this tree and get Seeds for it: each one makes every sale pay 25% more, for ever.",
         };
 
@@ -325,7 +345,7 @@ namespace ChristmasTree
             double after = 1 + Tuning.SeedBonus * (g.S.Seeds + g.SeedsOnReplant);
             return "We propose to fell a perfectly good tree in order to grow the same tree faster. The board is thrilled.\n\n"
                 + "You lose: tree height, Jollars, upgrades, ornaments and open areas.\n"
-                + "You keep: your Seeds, your clothes and your statistics.\n"
+                + "You keep: your Seeds, your clothes, your achievements and your statistics.\n"
                 + "You gain: " + Seeds(g.SeedsOnReplant) + ". From then on every sale pays " + Multiplier(after) + " instead of " + Multiplier(g.SeedMultiplier) + ", in this tree and every later one.";
         }
 

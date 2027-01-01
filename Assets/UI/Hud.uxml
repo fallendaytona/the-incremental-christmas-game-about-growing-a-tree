@@ -104,6 +104,7 @@
             <ui:Label name="stats" class="body" />
             <ui:Button name="resume" text="Back to work" />
             <ui:Button name="pause-wardrobe" text="Wardrobe" class="plain" />
+            <ui:Button name="pause-achievements" text="Achievements" class="plain" />
             <ui:Button name="pause-settings" text="Settings" class="plain" />
             <ui:Button name="to-title" text="Save and go to title" class="plain" />
             <ui:Button name="pause-quit" text="Save and quit" class="plain" />
@@ -189,6 +190,18 @@
             <ui:VisualElement name="wardrobe-lines" />
             <ui:Label class="small-print" text="New clothes arrive as your tallest tree grows. Style has no effect on performance. We measured." />
             <ui:Button name="wardrobe-close" text="Done" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="achievements" class="fill screen shade fade">
+        <ui:VisualElement class="paper broad rise">
+            <ui:VisualElement class="row letterhead">
+                <ui:Label text="MERRILY INCORPORATED" />
+                <ui:Label text="Recognition, unpaid" />
+            </ui:VisualElement>
+            <ui:Label text="Achievements" class="heading" />
+            <ui:Label name="awards-count" class="small-print" />
+            <ui:VisualElement name="awards" />
+            <ui:Button name="achievements-close" text="Done" />
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="dialog" class="fill screen shade fade">

@@ -22,7 +22,7 @@ namespace ChristmasTree
         public VisualTreeAsset Layout;
         public UnityEngine.Rendering.VolumeProfile Look;
 
-        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene, Showcase, Wardrobe, Credits }
+        enum Screen_ { Title, Playing, Sheet, Pause, Ornament, Dialog, Ending, Scene, Showcase, Wardrobe, Credits, Achievements }
 
         public Game Game { get; private set; }
         public Hud Hud { get; private set; }
@@ -187,6 +187,8 @@ namespace ChristmasTree
             Click("sheet-wardrobe", () => OpenWardrobe(Screen_.Sheet));
             Click("wardrobe-close", CloseWardrobe);
             Hud.Worn += Wear;
+            Click("pause-achievements", OpenAchievements);
+            Click("achievements-close", CloseAchievements);
             Click("settings-close", () => ShowSettings(false));
             Hud.BuyClicked += Buy;
             Hud.OrnamentClicked += ChooseOrnament;
@@ -251,6 +253,7 @@ namespace ChristmasTree
             Game.Taken += _ => Settle();
             Game.Deposited += _ => { Settle(); Save(); };
             Game.MilestoneReached += m => Hud.Memo("Memo: " + Words.Metres(Tuning.MilestoneHeights[m]) + " reached", Words.Memo(m));
+            Game.Achieved += a => Hud.Memo("Achievement: " + Words.Achievements[(int)a, 0], Words.Achievements[(int)a, 1]);
             Game.Won += () => Sound.Play("Fanfare", 0.9f);
         }
 
@@ -417,6 +420,22 @@ namespace ChristmasTree
             screen = Screen_.Playing;
             Sound.Play("Paper", 0.5f, 1.2f);
             NextScene();
+        }
+
+        void OpenAchievements()
+        {
+            if (screen != Screen_.Pause) return;
+            Hud.Show("pause", false);
+            Hud.ShowAchievements(Game);
+            screen = Screen_.Achievements;
+        }
+
+        void CloseAchievements()
+        {
+            Hud.Show("achievements", false);
+            Hud.Show("pause", true);
+            Hud.Focus("pause-achievements");
+            screen = Screen_.Pause;
         }
 
         // ---- Wardrobe ----
@@ -671,6 +690,7 @@ namespace ChristmasTree
                 else if (escape && slotsOpen && screen == Screen_.Title) CloseSlots();
                 else if (screen == Screen_.Sheet && (escape || tab)) CloseSheet();
                 else if (screen == Screen_.Wardrobe && escape) CloseWardrobe();
+                else if (screen == Screen_.Achievements && escape) CloseAchievements();
                 else if (screen == Screen_.Pause && escape) Resume();
                 else if (screen == Screen_.Playing && escape) Pause();
                 else if (screen == Screen_.Playing && tab) OpenSheet();

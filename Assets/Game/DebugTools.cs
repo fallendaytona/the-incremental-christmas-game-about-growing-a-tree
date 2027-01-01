@@ -321,6 +321,16 @@ namespace ChristmasTree
             yield return Shot("23-wall-melting");
             yield return Tap(Key.Escape);
             yield return Shot("24-pause");
+            Press("pause-achievements");
+            yield return Shot("24-achievements");
+            app.Hud.Dark = !app.Settings.On("dark");
+            yield return Shot("24-achievements-other-theme");
+            app.Hud.Dark = app.Settings.On("dark");
+            app.Hud.Get<Slider>("size").value = 1.15f;
+            yield return Shot("24-achievements-large");
+            app.Hud.Get<Slider>("size").value = 1;
+            yield return Tap(Key.Escape);
+            Check("Back to the pause screen", app.Hud.IsOpen("pause") && !app.Hud.IsOpen("achievements"));
             Press("to-title");
             yield return new WaitForSeconds(0.5f);
 

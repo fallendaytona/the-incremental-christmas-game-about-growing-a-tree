@@ -50,7 +50,7 @@ namespace ChristmasTree
             wallTag.style.display = DisplayStyle.None;
             Get<VisualElement>("title-shade").style.backgroundImage = Shade();
             OnClick(replant, () => ReplantClicked());
-            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots", "wardrobe", "credits" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
+            foreach (string screen in new[] { "hud", "title", "pause", "sheet", "ornaments", "settings", "dialog", "memo", "scene", "slots", "wardrobe", "credits", "achievements" }) Get<VisualElement>(screen).style.display = DisplayStyle.None;
 
             VisualElement list = Get<VisualElement>("upgrades");
             for (int i = 0; i < upgradeButtons.Length; i++)
@@ -526,6 +526,32 @@ namespace ChristmasTree
             Get<Label>("ornaments-left").text = "It stays on the tree until you replant." + (more > 0 ? " " + more + " more to choose after this." : "");
             Show("ornaments", true);
             Focus("offer-0");
+        }
+
+        public void ShowAchievements(Game g)
+        {
+            VisualElement list = Get<VisualElement>("awards");
+            list.Clear();
+            int earned = 0;
+            for (int i = 0; i < GameState.AchievementCount; i++)
+            {
+                bool got = g.S.Achievements[i];
+                if (got) earned++;
+                var card = new VisualElement();
+                card.AddToClassList("award");
+                card.EnableInClassList("got", got);
+                var top = new VisualElement();
+                top.AddToClassList("row");
+                top.AddToClassList("award-top");
+                Add(top, "name", Words.Achievements[i, 0]);
+                Add(top, "state", got ? "Earned" : "Not yet");
+                card.Add(top);
+                Add(card, "what", Words.Achievements[i, 1]);
+                list.Add(card);
+            }
+            Get<Label>("awards-count").text = earned + " of " + GameState.AchievementCount + " earned. They stay when you replant.";
+            Show("achievements", true);
+            Focus("achievements-close");
         }
 
         // ---- Wardrobe ----

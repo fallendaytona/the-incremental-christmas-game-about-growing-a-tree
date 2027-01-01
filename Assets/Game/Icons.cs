@@ -124,6 +124,7 @@ namespace ChristmasTree
                 case Upgrade.PettyCash: CashBox(m); break;
                 case Upgrade.JustInTime: Clock(m); break;
                 case Upgrade.Zoning: Stamp(m); break;
+                case Upgrade.Fertiliser: WateringCan(m); break;
                 default: Clipboard(m); break;
             }
         }
@@ -205,6 +206,15 @@ namespace ChristmasTree
             m.At(V(0.15f, 0.06f, 0.08f), R(0, 26, -16));
             m.Box(V(0, 0.05f, 0), V(0.42f, 0.1f, 0.2f), Paint.Wood(0x6A4630), 0.02f).Box(V(0, -0.015f, 0), V(0.4f, 0.03f, 0.18f), Paint.Plain(0xC22F38, 0.2f), 0.004f);
             m.Lathe(V(0, 0.1f, 0), new[] { P(0.07f, 0), P(0.045f, 0.06f), P(0.04f, 0.2f), P(0.075f, 0.3f), P(0.09f, 0.38f), P(0.06f, 0.45f), P(0, 0.47f) }, Paint.Plain(0x2A2D36, 0.7f), 28);
+        }
+
+        static void WateringCan(MeshBuilder m)
+        {
+            Paint green = Paint.Enamel(0x2E7D4F), brass = Paint.Steel(0xC98A3A);
+            m.Cylinder(V(0.08f, 0.3f, 0), 0.27f, 0.25f, 0.5f, green, 28);
+            m.Tube(new[] { V(-0.12f, 0.2f, 0), V(-0.34f, 0.42f, 0), V(-0.48f, 0.62f, 0) }, 0.06f, 0.04f, green, 10);
+            m.Cylinder(V(-0.51f, 0.66f, 0), 0.05f, 0.1f, 0.08f, brass, 16, R(0, 0, 38));
+            m.Tube(new[] { V(-0.08f, 0.54f, 0), V(0.04f, 0.76f, 0), V(0.24f, 0.74f, 0), V(0.34f, 0.5f, 0) }, 0.035f, 0.035f, brass, 8);
         }
 
         static void Clipboard(MeshBuilder m)

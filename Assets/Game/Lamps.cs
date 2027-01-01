@@ -38,13 +38,11 @@ namespace ChristmasTree
             for (int ring = 0; ring < Tuning.RingOuter.Length; ring++)
             {
                 // Pairs of lamps along the four avenues.
-                float from = ring == 0 ? 9 : Tuning.RingOuter[ring - 1] + 5, step = 10 + ring * 7;
-                for (float r = from; r < Tuning.RingOuter[ring] - 3; r += step)
+                foreach (float r in Layout.LampRows(ring))
                     for (int side = 0; side < 4; side++)
                     {
                         Quaternion q = Quaternion.Euler(0, side * 90, 0);
-                        float x = 2.4f + r * 0.03f;
-                        Transform t = Kit.Make("Lamp post", post, transform, q * new Vector3((Mathf.RoundToInt(r / step) + side) % 2 == 0 ? x : -x, 0, r));
+                        Transform t = Kit.Make("Lamp post", post, transform, q * new Vector3(Layout.LampAcross(ring, r, side), 0, r));
                         t.rotation = Quaternion.LookRotation(q * Vector3.forward * -1) * Quaternion.Euler(0, t.localPosition.x * t.localPosition.z > 0 ? 60 : -60, 0);
                         t.localScale = Vector3.one * (1 + ring * 0.35f);
                         var light = Kit.Group("Lamp light", t, Effects.LampHead).gameObject.AddComponent<Light>();

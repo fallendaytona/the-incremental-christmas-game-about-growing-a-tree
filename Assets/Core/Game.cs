@@ -35,13 +35,15 @@ namespace ChristmasTree.Core
         public bool NoMelt;
         /// <summary>The player has hold of the ball.</summary>
         public bool Pushing { get; private set; }
-        /// <summary>Pushing at full tilt: faster, and able to absorb bigger props.</summary>
+        /// <summary>Pushing at full tilt: faster.</summary>
         public bool Charging { get; private set; }
         public float Stamina { get; private set; }
 
         public event Action<int> Absorbed, Blocked, PropReturned, MilestoneReached;
         /// <summary>A fire was put out by rolling into it.</summary>
         public event Action<int> Doused;
+        /// <summary>The ball in play rolled over this resting one and took its snow.</summary>
+        public event Action<SnowBall> Merged;
         /// <summary>A prop was hit or kicked: its index and the speed it got in metres per second.</summary>
         public event Action<int, float> Shoved;
         public event Action<double> Deposited;
@@ -54,6 +56,8 @@ namespace ChristmasTree.Core
         public event Action<float, float> Kicked;
         /// <summary>The player ran into the bumper of this owner.</summary>
         public event Action<int> Bumped;
+        /// <summary>Earned for the first time in this career.</summary>
+        public event Action<Achievement> Achieved;
 
         bool spent, gripUsed, ducked, gripHeld;
         /// <summary>The ball that was left to roll a new one, until the new one is finished.</summary>
@@ -70,6 +74,8 @@ namespace ChristmasTree.Core
             MoveFires(0f);
             freeX = S.BallX; freeZ = S.BallZ;
             Walk(0f, 0f, 0f, false);
+            // What an older save has already earned is granted quietly: nobody listens yet.
+            CheckAchievements();
         }
 
         // ---- Derived values ----
@@ -91,6 +97,9 @@ namespace ChristmasTree.Core
         public double SeedMultiplier { get { return 1 + Tuning.SeedBonus * S.Seeds; } }
         public double DepositMultiplier { get { return Tuning.CheerPerCubicMetre * Math.Pow(1.22, Level(Upgrade.Yield)) * (1 + 0.5 * Count(Ornament.Bauble)) * SeedMultiplier; } }
         public double GnomeRate { get { return S.BestDeposit * Tuning.GnomeShare * Level(Upgrade.Gnomes) * (1 + Count(Ornament.Bell)) * (1 + 0.2 * Level(Upgrade.GnomeManagement)); } }
+
+        /// <summary>Height for the same money: the tree gets more out of every Jollar, the purse does not.</summary>
+        public double TreeGrowth { get { return 1 + 0.1 * Level(Upgrade.Fertiliser); } }
 
         /// <summary>What the ball would pay if deposited now.</summary>
         public double DepositValue
@@ -142,7 +151,7 @@ namespace ChristmasTree.Core
         public double Cost(Upgrade u) { return Tuning.Cost(u, Level(u)); }
         public bool IsUnlocked(Upgrade u) { return Math.Max(S.BestHeight, Height) >= Tuning.UpgradeUnlock[(int)u] || Level(u) > 0; }
         public bool CanBuy(Upgrade u) { return IsUnlocked(u) && !IsMaxed(u) && S.Cheer >= Cost(u); }
-        public bool CanAbsorb(int prop) { return Props[prop].Size <= S.BallDiameter * (Charging ? Tuning.ChargeAbsorbRatio : Tuning.AbsorbRatio); }
+        public bool CanAbsorb(int prop) { return Props[prop].Size <= S.BallDiameter * Tuning.AbsorbRatio; }
 
         public static float RequiredDiameter(int tier) { return Tuning.TierSize[tier] / Tuning.AbsorbRatio; }
 
@@ -463,6 +472,31 @@ namespace ChristmasTree.Core
 
             double gnomes = GnomeRate * dt;
             if (gnomes > 0) Earn(gnomes);
+            CheckAchievements();
+        }
+
+        /// <summary>The ones that can be read off the state. Dousing and merging are told where they happen.</summary>
+        void CheckAchievements()
+        {
+            if (S.TotalCheer > 0) Unlock(Achievement.FirstSale);
+            if (S.TotalCheer >= 1e9) Unlock(Achievement.Billion);
+            if (S.PropsAbsorbed >= 100) Unlock(Achievement.Absorb100);
+            if (S.PropsAbsorbed >= 5000) Unlock(Achievement.Absorb5000);
+            if (S.BiggestBall >= 10f) Unlock(Achievement.BigBall);
+            if (S.BiggestBall >= 24f) Unlock(Achievement.HugeBall);
+            if (S.Resting.Count + (S.HasBall ? 1 : 0) >= Tuning.MaxBalls) Unlock(Achievement.FullHouse);
+            if (Level(Upgrade.Gnomes) > 0) Unlock(Achievement.Gnomes);
+            for (int i = 0; i < GameState.UpgradeCount; i++) if (IsMaxed((Upgrade)i)) Unlock(Achievement.Maxed);
+            if (S.Replants >= 1) Unlock(Achievement.Replant);
+            if (S.Replants >= 5) Unlock(Achievement.Replant5);
+            if (S.Won) Unlock(Achievement.Star);
+        }
+
+        void Unlock(Achievement a)
+        {
+            if (S.Achievements[(int)a]) return;
+            S.Achievements[(int)a] = true;
+            if (Achieved != null) Achieved(a);
         }
 
         void RollBall(float dt, float inputX, float inputZ)
@@ -480,6 +514,7 @@ namespace ChristmasTree.Core
 
             MeetProps(dt);
             MeetResting();
+            MeetFires();
             KeepInside();
             if (Fits(S.BallX, S.BallZ, S.BallDiameter)) { freeX = S.BallX; freeZ = S.BallZ; }
             else FindRoom();
@@ -498,6 +533,31 @@ namespace ChristmasTree.Core
             {
                 Braziers[i].Out = Math.Max(0f, Braziers[i].Out - dt);
                 Braziers[i].MoveTo(S.PlaySeconds);
+            }
+            if (dt > 0f) foreach (Brazier b in Braziers) ShoveAside(b);
+        }
+
+        /// <summary>A heater goes through nothing: what is light enough to lie in its way is pushed out of it.</summary>
+        void ShoveAside(Brazier f)
+        {
+            float body = f.Radius * Tuning.FireSpace;
+            foreach (SnowBall b in S.Resting)
+            {
+                float dx = b.X - f.X, dz = b.Z - f.Z, min = body + b.Diameter * 0.5f, d = Distance(dx, dz);
+                if (d >= min || d < 1e-4f) continue;
+                b.X = f.X + dx / d * min; b.Z = f.Z + dz / d * min;
+            }
+            for (int i = 0; i < Props.Length; i++)
+            {
+                float min = body + Props[i].Size * 0.5f, dx = Props[i].X - f.X;
+                if (dx > min || dx < -min || !Props[i].Present || Props[i].Size > Tuning.ShoveMax) continue;
+                float dz = Props[i].Z - f.Z, d = Distance(dx, dz);
+                if (d >= min || d < 1e-4f) continue;
+                float nx = dx / d, nz = dz / d;
+                // Once on its way it is left alone, so that it is heard only once.
+                if (Props[i].SpeedX * nx + Props[i].SpeedZ * nz >= 1f) continue;
+                Props[i].SpeedX = nx * 2f; Props[i].SpeedZ = nz * 2f;
+                if (Shoved != null) Shoved(i, 2f);
             }
         }
 
@@ -601,13 +661,41 @@ namespace ChristmasTree.Core
             }
         }
 
-        /// <summary>The other balls are as solid as a wall.</summary>
+        /// <summary>A heater the ball is too small for stands like a wall.</summary>
+        void MeetFires()
+        {
+            foreach (Brazier f in Braziers)
+            {
+                if (S.BallDiameter >= f.Radius * Tuning.FireSize) continue;
+                float dx = S.BallX - f.X, dz = S.BallZ - f.Z, touch = S.BallDiameter * 0.5f + f.Radius * Tuning.FireBody, d = Distance(dx, dz);
+                if (d >= touch) continue;
+                float nx = d > 1e-4f ? dx / d : 1f, nz = d > 1e-4f ? dz / d : 0f;
+                S.BallX = f.X + nx * touch;
+                S.BallZ = f.Z + nz * touch;
+                float into = VelocityX * nx + VelocityZ * nz;
+                if (into < 0f) { VelocityX -= nx * into; VelocityZ -= nz * into; }
+            }
+        }
+
+        /// <summary>A smaller ball is taken up, as a prop of its size would be. The others are as solid as a wall.</summary>
         void MeetResting()
         {
-            foreach (SnowBall b in S.Resting)
+            for (int i = S.Resting.Count - 1; i >= 0; i--)
             {
+                SnowBall b = S.Resting[i];
                 float dx = S.BallX - b.X, dz = S.BallZ - b.Z, touch = (S.BallDiameter + b.Diameter) * 0.5f, d = Distance(dx, dz);
                 if (d >= touch) continue;
+                // At the largest size allowed its snow would be lost, so there it stays.
+                if (S.BallDiameter < Cap && b.Diameter <= S.BallDiameter * Tuning.AbsorbRatio)
+                {
+                    // Only what was collected: a new ball's own snow is free and would be sold again and again.
+                    Grow(Math.Max(0f, Cube(b.Diameter) - Cube(StartDiameter)));
+                    S.Resting.RemoveAt(i);
+                    if (leftFor == b) leftFor = null;
+                    if (Merged != null) Merged(b);
+                    Unlock(Achievement.Merge);
+                    continue;
+                }
                 float nx = d > 1e-4f ? dx / d : 1f, nz = d > 1e-4f ? dz / d : 0f;
                 S.BallX = b.X + nx * touch;
                 S.BallZ = b.Z + nz * touch;
@@ -625,7 +713,7 @@ namespace ChristmasTree.Core
             if (r < min - 0.01f || r > Math.Max(min, Tuning.RingOuter[OpenRing] - radius) + 0.01f) return false;
             for (int i = 0; i < Props.Length; i++)
             {
-                if (!Props[i].Present || Props[i].Size <= diameter * (Charging ? Tuning.ChargeAbsorbRatio : Tuning.AbsorbRatio)) continue;
+                if (!Props[i].Present || Props[i].Size <= diameter * Tuning.AbsorbRatio) continue;
                 float touch = (radius + Props[i].Size * 0.5f) * 0.98f, dx = x - Props[i].X, dz = z - Props[i].Z;
                 if (dx * dx + dz * dz < touch * touch) return false;
             }
@@ -694,15 +782,16 @@ namespace ChristmasTree.Core
                 if (gap >= reach) continue;
                 // A small fire hardly bothers a huge ball.
                 float bite = Math.Min(1f, 1.2f * reach / S.BallDiameter);
-                if (gap < reach * Tuning.FireBowl)
+                if (gap < reach * Tuning.FireBowl && S.BallDiameter >= reach * Tuning.FireSize)
                 {
                     float start = Cube(StartDiameter), collected = Math.Max(0f, Cube(S.BallDiameter) - start);
                     S.BallDiameter = Root(start + collected * (1f - Tuning.DouseLoss * bite * HeatShare));
                     Braziers[i].Out = Tuning.DousedSeconds;
                     if (Doused != null) Doused(i);
+                    Unlock(Achievement.Douse);
                     continue;
                 }
-                float near = 1f - (gap - reach * Tuning.FireBowl) / (reach * (1f - Tuning.FireBowl));
+                float near = Math.Min(1f, 1f - (gap - reach * Tuning.FireBowl) / (reach * (1f - Tuning.FireBowl)));
                 heat = Math.Max(heat, bite * (Tuning.FireEdgeHeat + (Tuning.FireCoreHeat - Tuning.FireEdgeHeat) * near));
             }
             InHeat = heat > 0f;
@@ -738,7 +827,7 @@ namespace ChristmasTree.Core
         {
             S.Cheer += amount;
             S.TotalCheer += amount;
-            S.Water += amount;
+            S.Water += amount * TreeGrowth;
             ClaimMilestones();
             if (!S.Won && Height >= Tuning.StarHeight)
             {
@@ -788,6 +877,8 @@ namespace ChristmasTree.Core
             if (S.HasBall) S.BallDiameter = Root(Cube(S.BallDiameter) + Cube(StartDiameter) - before);
             else S.BallDiameter = StartDiameter;
             KeepInside();
+            // Told at once: a replant from the same sheet clears the levels before the next step.
+            CheckAchievements();
             return true;
         }
 
@@ -845,7 +936,7 @@ namespace ChristmasTree.Core
         {
             if (!(secondsAway > 0)) return 0;
             double gain = GnomeRate * Tuning.OfflineEfficiency * Math.Min(secondsAway, Tuning.OfflineCapSeconds);
-            if (!S.Won) gain = Math.Min(gain, Tuning.WaterFor(Tuning.StarHeight * 0.999) - S.Water);
+            if (!S.Won) gain = Math.Min(gain, (Tuning.WaterFor(Tuning.StarHeight * 0.999) - S.Water) / TreeGrowth);
             if (!(gain > 0)) return 0;
             Earn(gain);
             return gain;

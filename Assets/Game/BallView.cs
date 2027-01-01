@@ -117,6 +117,7 @@ namespace ChristmasTree
             resting.Clear();
             g.Parked += Leave;
             g.Taken += TakeUp;
+            g.Merged += Merge;
         }
 
         // ---- Balls left lying ----
@@ -152,6 +153,15 @@ namespace ChristmasTree
             }
             r.Root.localPosition = new Vector3(b.X, b.Diameter * 0.5f, b.Z);
             r.Root.localScale = Vector3.one * b.Diameter;
+        }
+
+        /// <summary>A smaller ball was rolled over: it bursts into the one in play.</summary>
+        void Merge(SnowBall b)
+        {
+            pop = new Spring { Value = 0.9f, Velocity = 3 };
+            var at = new Vector3(b.X, b.Diameter * 0.5f, b.Z);
+            Effects.Snow.Burst(24, at, b.Diameter * 0.4f, Vector3.up * 1.5f, 1.5f + b.Diameter, 0.15f * b.Diameter, 1, Effects.Powder(0.6f));
+            Sound.PlayAt("Thud", at, 0.8f, 0.9f, 3 + b.Diameter);
         }
 
         /// <summary>Takes a resting ball into play again, as it was left.</summary>
