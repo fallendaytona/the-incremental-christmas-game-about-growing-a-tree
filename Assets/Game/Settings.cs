@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using ChristmasTree.Core;
 
 namespace ChristmasTree
 {
@@ -25,10 +26,10 @@ namespace ChristmasTree
             new Line { Page = 0, Name = "music", Default = 0.6f, Step = 0.05f, Show = Percent },
             new Line { Page = 0, Name = "sound", Default = 0.8f, Step = 0.05f, Show = Percent },
             new Line { Page = 0, Name = "voices", Default = 1, Step = 0.05f, Show = Percent },
-            new Line { Page = 1, Name = "quality", Default = 2, Step = 1, Show = v => v < 0.5f ? "Low" : v < 1.5f ? "Medium" : "High" },
+            new Line { Page = 1, Name = "quality", Default = 2, Step = 1, Show = v => v < 0.5f ? Lang.T("Low") : v < 1.5f ? Lang.T("Medium") : Lang.T("High") },
             new Line { Page = 1, Name = "brightness", Default = 1, Step = 0.05f, Show = Percent },
             new Line { Page = 1, Name = "bloom", Default = 1, Step = 0.05f, Show = Percent },
-            new Line { Page = 1, Name = "limit", Default = NoLimit, Step = 10, Show = v => v >= NoLimit ? "None" : v.ToString("0") + " fps" },
+            new Line { Page = 1, Name = "limit", Default = NoLimit, Step = 10, Show = v => v >= NoLimit ? Lang.T("None") : Lang.F("{0} fps", v.ToString("0")) },
             new Line { Page = 2, Name = "sensitivity", Default = 1, Step = 0.05f, Show = Percent },
             new Line { Page = 3, Name = "fov", Default = 75, Step = 1, Show = v => v.ToString("0") + "°" },
             new Line { Page = 3, Name = "size", Default = 1, Step = 0.05f, Show = Percent },
@@ -49,6 +50,7 @@ namespace ChristmasTree
         /// <summary>The keys of the controls page, in the order of its two columns.</summary>
         static readonly string[] Chores = { "Walk forward; push", "Walk back", "Step left; steer", "Step right; steer", "Run; charge with the ball", "Jump", "Crouch; slide at a run", "Hold the ball, or roll one", "Kick", "Order equipment", "Company shuttle" };
         readonly Button[] caps = new Button[Chores.Length];
+        readonly Label[] choreNames = new Label[Chores.Length];
         /// <summary>The action that waits for its new key, what was pressed for it, and when the waiting began.</summary>
         Deed? waiting;
         int? caught;
@@ -94,7 +96,8 @@ namespace ChristmasTree
                 var row = new VisualElement();
                 row.AddToClassList("row");
                 row.AddToClassList("bind-line");
-                row.Add(new Label(Chores[i]));
+                choreNames[i] = new Label(Lang.T(Chores[i]));
+                row.Add(choreNames[i]);
                 var cap = caps[i] = new Button { name = "bind-" + i };
                 cap.AddToClassList("plain");
                 hud.OnClick(cap, () => { waiting = act; caught = null; since = Time.frameCount; ShowCaps(); });
@@ -102,6 +105,7 @@ namespace ChristmasTree
                 hud.Get<VisualElement>(i < 6 ? "binds-a" : "binds-b").Add(row);
             }
             Binds.Changed += ShowCaps;
+            Language.Changed += Relabel;
             hud.Busy = () => waiting != null;
             Binds.Load();
             for (int i = 0; i < Pages; i++) { int page = i; hud.OnClick(hud.Get<Button>("tab-" + i), () => Open(page)); }
@@ -124,7 +128,15 @@ namespace ChristmasTree
 
         void ShowCaps()
         {
-            for (int i = 0; i < caps.Length; i++) caps[i].text = waiting == (Deed)i && caught == null ? "Press a key" : Binds.Name((Deed)i);
+            for (int i = 0; i < caps.Length; i++) caps[i].text = waiting == (Deed)i && caught == null ? Lang.T("Press a key") : Binds.Name((Deed)i);
+        }
+
+        /// <summary>Puts the words of the page in the language in use: the labels, the values and the keys.</summary>
+        void Relabel()
+        {
+            for (int i = 0; i < Chores.Length; i++) choreNames[i].text = Lang.T(Chores[i]);
+            foreach (Line l in sliders) l.Value.text = l.Show(hud.Get<Slider>(l.Name).value);
+            ShowCaps();
         }
 
         /// <summary>

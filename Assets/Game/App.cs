@@ -121,6 +121,8 @@ namespace ChristmasTree
             var trinkets = new Mesh[GameState.OrnamentCount];
             for (int i = 0; i < trinkets.Length; i++) trinkets[i] = Icons.Trinket((Ornament)i);
             Hud = new Hud(document.rootVisualElement, Icons.Gear(), Icons.Render(trinkets));
+            Language.Attach(document.rootVisualElement, Letters);
+            Language.Use(Language.Preferred());
             WireUi();
 
             string folder = Application.persistentDataPath;
@@ -145,13 +147,13 @@ namespace ChristmasTree
             {
                 // Playing on would treat the drawer as empty and write over a good save.
                 screen = Screen_.Dialog;
-                Hud.Dialog("A save is in use", "Another program is holding one of your saves, perhaps a backup or a virus scan. Nothing was changed. Please try again in a moment.\n\n" + locked, ("Quit", "", Application.Quit));
+                Hud.Dialog("A save is in use", Lang.T("Another program is holding one of your saves, perhaps a backup or a virus scan. Nothing was changed. Please try again in a moment.\n\n") + locked, ("Quit", "", Application.Quit));
                 return;
             }
             if (damaged == LoadResult.FromBackup)
-                Notice("We found your backup", "One of your saves could not be read, so its backup was loaded. You may have lost a few seconds of play. The damaged file was kept in:\n" + folder);
+                Notice("We found your backup", Lang.T("One of your saves could not be read, so its backup was loaded. You may have lost a few seconds of play. The damaged file was kept in:\n") + folder);
             if (damaged == LoadResult.Damaged)
-                Notice("A save could not be read", "Neither the save nor its backup could be read. Nothing was deleted: the files were renamed and kept in:\n" + folder);
+                Notice("A save could not be read", Lang.T("Neither the save nor its backup could be read. Nothing was deleted: the files were renamed and kept in:\n") + folder);
         }
 
         static T Part<T>(string label) where T : Component { return new GameObject(label).AddComponent<T>(); }
@@ -188,6 +190,7 @@ namespace ChristmasTree
             Click("wardrobe-close", CloseWardrobe);
             Hud.Worn += Wear;
             Click("settings-close", () => ShowSettings(false));
+            Click("language", Language.Next);
             Hud.BuyClicked += Buy;
             Hud.OrnamentClicked += ChooseOrnament;
             Hud.ReplantClicked += AskReplant;
@@ -250,7 +253,7 @@ namespace ChristmasTree
             // Another ball is in play all at once: nothing to interpolate from.
             Game.Taken += _ => Settle();
             Game.Deposited += _ => { Settle(); Save(); };
-            Game.MilestoneReached += m => Hud.Memo("Memo: " + Words.Metres(Tuning.MilestoneHeights[m]) + " reached", Words.Memo(m));
+            Game.MilestoneReached += m => Hud.Memo(Lang.F("Memo: {0} reached", Words.Metres(Tuning.MilestoneHeights[m])), Words.Memo(m));
             Game.Won += () => Sound.Play("Fanfare", 0.9f);
         }
 
@@ -313,7 +316,7 @@ namespace ChristmasTree
         {
             Screen_ back = screen;
             screen = Screen_.Dialog;
-            Hud.Dialog("Delete drawer " + (i + 1) + "?", Words.Slot(saves[i]) + "\n\nThis save and its backup will be deleted. This cannot be undone.",
+            Hud.Dialog(Lang.F("Delete drawer {0}?", i + 1), Words.Slot(saves[i]) + Lang.T("\n\nThis save and its backup will be deleted. This cannot be undone."),
                 ("Keep it", "plain", () => { CloseDialog(); screen = back; }),
                 ("Delete", "danger", () =>
                 {
@@ -379,7 +382,7 @@ namespace ChristmasTree
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 Debug.LogWarning("Save failed: " + e.Message);
-                if (!saveFailed) Hud.Memo("Your game could not be saved", e.Message + "\nThe game keeps trying.");
+                if (!saveFailed) Hud.Memo("Your game could not be saved", e.Message + Lang.T("\nThe game keeps trying."));
                 saveFailed = true;
             }
         }
@@ -397,7 +400,7 @@ namespace ChristmasTree
             if (screen != Screen_.Playing) return;
             screen = Screen_.Pause;
             Save();
-            Hud.Get<Label>("stats").text = Words.Stats(Game.S) + (saveFailed ? "\n\nYour game could not be saved. If you quit now, you lose what came after the last save." : "");
+            Hud.Get<Label>("stats").text = Words.Stats(Game.S) + (saveFailed ? Lang.T("\n\nYour game could not be saved. If you quit now, you lose what came after the last save.") : "");
             Hud.Show("pause", true);
             Hud.Focus("resume");
         }
@@ -834,7 +837,7 @@ namespace ChristmasTree
             else if (s.HintsSeen == 5 && blockedCount > 0) { hint = Words.Hints[5]; if (blockedCount > 3 || s.PropsAbsorbed > 150) s.HintsSeen = 6; }
             if (s.HintsSeen >= 5 && s.HintsSeen < 7 && Game.CanReplant) { s.HintsSeen = 6; hint = Words.Hints[6]; }
             if (Game.InHeat && s.PropsAbsorbed < 200) hint = Words.HeatHint;
-            Hud.Hint(Binds.Fill(hint));
+            Hud.Hint(Binds.Fill(Lang.T(hint)));
 
             bulletinIn -= Time.deltaTime;
             if (bulletinIn > 0 || !Hud.MemoIdle || !Settings.On("bulletins")) return;

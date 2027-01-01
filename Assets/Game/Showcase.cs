@@ -139,8 +139,8 @@ namespace ChristmasTree
 
         void Announce()
         {
-            Title = Words.Upgrades[(int)Gear, 0] + " " + Numerals[Mathf.Min(Tier, Numerals.Length - 1)] + ": " + News[(int)Gear][Tier * 2 - 2];
-            Line = News[(int)Gear][Tier * 2 - 1];
+            Title = Lang.T(Words.Upgrades[(int)Gear, 0]) + " " + Numerals[Mathf.Min(Tier, Numerals.Length - 1)] + ": " + Lang.T(News[(int)Gear][Tier * 2 - 2]);
+            Line = Lang.T(News[(int)Gear][Tier * 2 - 1]);
         }
 
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }

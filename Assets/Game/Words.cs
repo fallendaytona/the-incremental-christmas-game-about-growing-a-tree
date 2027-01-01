@@ -8,6 +8,8 @@ namespace ChristmasTree
     public static class Words
     {
         public static readonly string[] RingNames = { "Head Office", "the Break Room Gardens", "Middle Management", "the Executive Suburbs", "the Offshore Hills" };
+        /// <summary>The same areas as titles, without the article.</summary>
+        static readonly string[] RingTitles = { "Head Office", "Break Room Gardens", "Middle Management", "Executive Suburbs", "Offshore Hills" };
 
         /// <summary>The sign at the tree, then one for every further ring, in the order of RingNames.</summary>
         public static readonly string[] Signs =
@@ -287,60 +289,63 @@ namespace ChristmasTree
         public const string HeatHint = "Fire! It melts the ball fast. Rolling into it puts it out, but costs up to a third of your snow.";
 
         /// <summary>Name of an area as a title: "the Offshore Hills" without its article.</summary>
-        public static string AreaTitle(int ring) { return RingNames[ring].Replace("the ", ""); }
+        public static string AreaTitle(int ring) { return Lang.T(RingTitles[ring]); }
 
         /// <summary>One save in the list of saves.</summary>
         public static string Slot(GameState s)
         {
-            string when = new DateTime(Math.Max(0, Math.Min(s.SavedAtUtcTicks, DateTime.MaxValue.Ticks)), DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
-            return Number(s.Cheer) + " Jollars" + (s.Seeds > 0 ? ", " + Seeds(s.Seeds) : "") + (s.Won ? ", star reached" : "") + "\nWorked " + Time(s.PlaySeconds) + "\nLast seen " + when;
+            string when = new DateTime(Math.Max(0, Math.Min(s.SavedAtUtcTicks, DateTime.MaxValue.Ticks)), DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy, HH:mm", Lang.Culture);
+            string text = Lang.F("{0} Jollars", Number(s.Cheer));
+            if (s.Seeds > 0) text += ", " + Seeds(s.Seeds);
+            if (s.Won) text += ", " + Lang.T("star reached");
+            return text + "\n" + Lang.F("Worked {0}", Time(s.PlaySeconds)) + "\n" + Lang.F("Last seen {0}", when);
         }
 
-        public static string Seeds(int n) { return n + (n == 1 ? " Seed" : " Seeds"); }
+        public static string Seeds(int n) { return string.Format(Lang.Plural(n, "{0} Seed", "{0} Seeds"), n); }
 
         /// <summary>What Seeds are, and how to get some now.</summary>
         public static string SeedCard(Game g)
         {
-            string what = "Each Seed makes every sale pay 25% more, for ever. Seeds are all you keep when you replant, and that is where they come from: the taller the tree you fell, the more. ";
-            if (!g.CanReplant) return what + "The first ones ripen at " + Tuning.ReplantHeight + " m. Your tree: " + Metres(g.Height) + ".";
+            string what = Lang.T("Each Seed makes every sale pay 25% more, for ever. Seeds are all you keep when you replant, and that is where they come from: the taller the tree you fell, the more. ");
+            if (!g.CanReplant) return what + Lang.F("The first ones ripen at {0} m. Your tree: {1}.", Tuning.ReplantHeight, Metres(g.Height));
             double after = 1 + Tuning.SeedBonus * (g.S.Seeds + g.SeedsOnReplant);
-            return what + "Fell this tree now, and sales go from " + Multiplier(g.SeedMultiplier) + " to " + Multiplier(after) + ". One more Seed at " + Metres((g.SeedsOnReplant + 1) * Tuning.ReplantHeight / 2) + ".";
+            return what + Lang.F("Fell this tree now, and sales go from {0} to {1}. One more Seed at {2}.", Multiplier(g.SeedMultiplier), Multiplier(after), Metres((g.SeedsOnReplant + 1) * Tuning.ReplantHeight / 2));
         }
 
         public static string Memo(int milestone)
         {
             int ring = Tuning.MilestoneOpensRing[milestone];
-            string fact = ring > 0 ? "\nNew area: " + RingNames[ring] + ". The ice wall is melting." : "";
-            return Memos[milestone] + fact;
+            string fact = ring > 0 ? Lang.F("\nNew area: {0}. The ice wall is melting.", Lang.T(RingNames[ring])) : "";
+            return Lang.T(Memos[milestone]) + fact;
         }
 
         public static string Offline(double seconds, double gain)
         {
-            return "You were away for " + Time(seconds) + ". The gnomes kept working and earned " + Number(gain) + " Jollars.\n\n"
-                + "Nobody asked them to. We call that culture. (Gnomes work at a quarter of their pace while you are gone, for up to 2 hours.)";
+            return Lang.F("You were away for {0}. The gnomes kept working and earned {1} Jollars.", Time(seconds), Number(gain)) + "\n\n"
+                + Lang.T("Nobody asked them to. We call that culture. (Gnomes work at a quarter of their pace while you are gone, for up to 2 hours.)");
         }
 
         public static string Replant(Game g)
         {
             double after = 1 + Tuning.SeedBonus * (g.S.Seeds + g.SeedsOnReplant);
-            return "We propose to fell a perfectly good tree in order to grow the same tree faster. The board is thrilled.\n\n"
-                + "You lose: tree height, Jollars, upgrades, ornaments and open areas.\n"
-                + "You keep: your Seeds, your clothes and your statistics.\n"
-                + "You gain: " + Seeds(g.SeedsOnReplant) + ". From then on every sale pays " + Multiplier(after) + " instead of " + Multiplier(g.SeedMultiplier) + ", in this tree and every later one.";
+            return Lang.T("We propose to fell a perfectly good tree in order to grow the same tree faster. The board is thrilled.") + "\n\n"
+                + Lang.T("You lose: tree height, Jollars, upgrades, ornaments and open areas.") + "\n"
+                + Lang.T("You keep: your Seeds, your clothes and your statistics.") + "\n"
+                + Lang.F("You gain: {0}. From then on every sale pays {1} instead of {2}, in this tree and every later one.", Seeds(g.SeedsOnReplant), Multiplier(after), Multiplier(g.SeedMultiplier));
         }
 
         public static string Ending(Game g)
         {
-            return "The tree has touched the North Star. The star turned out to be warm, bright and not for sale. "
-                + "Leadership has described this as a missed opportunity.\n\n"
-                + "Thank you for your work. Next year's target is two stars.\n\n" + Stats(g.S);
+            return Lang.T("The tree has touched the North Star. The star turned out to be warm, bright and not for sale. ")
+                + Lang.T("Leadership has described this as a missed opportunity.") + "\n\n"
+                + Lang.T("Thank you for your work. Next year's target is two stars.") + "\n\n" + Stats(g.S);
         }
 
         public static string Stats(GameState s)
         {
-            string text = "Time worked: " + Time(s.PlaySeconds) + "\nTrees replanted: " + s.Replants + "\nThings absorbed: " + s.PropsAbsorbed.ToString("N0", CultureInfo.InvariantCulture)
-                + "\nBiggest snowball: " + Metres(s.BiggestBall) + "\nTallest tree: " + Metres(s.BestHeight) + "\nJollars earned: " + Number(s.TotalCheer);
-            if (s.Won) text += "\nStar reached after: " + Time(s.WonAtSeconds);
+            string text = Lang.F("Time worked: {0}\nTrees replanted: {1}\nThings absorbed: {2}\nBiggest snowball: {3}\nTallest tree: {4}\nJollars earned: {5}",
+                Time(s.PlaySeconds), s.Replants, s.PropsAbsorbed.ToString("N0", CultureInfo.InvariantCulture), Metres(s.BiggestBall), Metres(s.BestHeight), Number(s.TotalCheer));
+            if (s.Won) text += "\n" + Lang.F("Star reached after: {0}", Time(s.WonAtSeconds));
             return text;
         }
 
@@ -360,7 +365,7 @@ namespace ChristmasTree
 
         public static string Metres(double m)
         {
-            return m.ToString(m < 10 ? "0.00" : m < 100 ? "0.0" : "0", CultureInfo.InvariantCulture) + " m";
+            return Lang.F("{0} m", m.ToString(m < 10 ? "0.00" : m < 100 ? "0.0" : "0", CultureInfo.InvariantCulture));
         }
 
         public static string Multiplier(double m) { return "x" + m.ToString("0.0", CultureInfo.InvariantCulture); }
@@ -368,8 +373,8 @@ namespace ChristmasTree
         public static string Time(double seconds)
         {
             var t = TimeSpan.FromSeconds(seconds);
-            if (t.TotalHours >= 1) return (int)t.TotalHours + " h " + t.Minutes + " min";
-            return t.TotalMinutes >= 1 ? t.Minutes + " min" : t.Seconds + " s";
+            if (t.TotalHours >= 1) return Lang.F("{0} h {1} min", (int)t.TotalHours, t.Minutes);
+            return t.TotalMinutes >= 1 ? Lang.F("{0} min", t.Minutes) : Lang.F("{0} s", t.Seconds);
         }
     }
 }

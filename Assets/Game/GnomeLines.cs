@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ChristmasTree.Core;
 
 namespace ChristmasTree
 {
@@ -12,7 +13,7 @@ namespace ChristmasTree
         public Topic(string sound, string[] clean, params string[] rude) { Sound = sound; Clean = clean; Rude = rude; }
 
         public int Count { get { return Clean.Length + Rude.Length; } }
-        public string this[int i] { get { return i < Clean.Length ? Clean[i] : Rude[i - Clean.Length]; } }
+        public string this[int i] { get { return Lang.T(i < Clean.Length ? Clean[i] : Rude[i - Clean.Length]); } }
         public bool Swears(int i) { return i >= Clean.Length; }
     }
 
