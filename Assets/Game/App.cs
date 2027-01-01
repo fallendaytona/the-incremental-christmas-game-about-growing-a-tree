@@ -526,13 +526,16 @@ namespace ChristmasTree
 
         void Buy(Upgrade u)
         {
-            if (screen != Screen_.Sheet || !Game.Buy(u)) return;
-            Hud.Bought(u);
+            if (screen != Screen_.Sheet) return;
+            // Only the first purchase of each upgrade gets a small moment. Replanting clears the levels but not what has been shown.
+            bool first = Game.Level(u) == 0 && Game.S.TierSeen[(int)u] == 0 && !(u == Upgrade.Gnomes && Game.S.GnomesMet);
+            if (!Game.Buy(u)) return;
+            if (first) Hud.Bought(u);
             int tier = Game.Tier(u);
             if (u == Upgrade.Gnomes && !Game.S.GnomesMet) Queue(u, 0);
-            // Each new look has its moment once in a career; everything else is a gesture.
+            // Each new look has its moment once in a career; the first purchase of the rest is a gesture.
             if (tier > Game.S.TierSeen[(int)u]) Queue(u, tier);
-            else Player.Bought(u);
+            else if (first) Player.Bought(u);
             Sound.Play("Bell", 0.35f, 1.3f);
             if (Game.S.HintsSeen == 3) Game.S.HintsSeen = 4;
             Save();
