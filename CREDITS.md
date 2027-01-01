@@ -9,6 +9,9 @@ snow_02, snow_floor, white_rough_plaster, weathered_planks, pine_bark, rock_wall
 ## Font: Barlow Condensed, SIL Open Font License 1.1
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). `Assets/Fonts`, license in `Assets/Fonts/OFL.txt`.
 
+## Cyrillic font: Fira Sans Condensed, SIL Open Font License 1.1
+Copyright (c) 2012-2015, The Mozilla Foundation and Telefonica S.A. (https://github.com/mozilla/Fira). Used for the Russian text only: `Assets/Resources/Fonts` (Medium and SemiBold), licence in `Assets/Resources/Fonts/OFL-FiraSansCondensed.txt`.
+
 ## Sounds: OpenGameArt, CC0
 https://opengameart.org
 100 CC0 SFX, 100 CC0 metal and wood SFX, UI SFX Set, Walking on snow (Corsica_S), a fire loop and a recording of storm Arwen (wind). Trimmed, levelled and renamed in `Assets/Audio`.

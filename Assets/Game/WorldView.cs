@@ -78,7 +78,7 @@ namespace ChristmasTree
             letters.characterSize = 0.033f;
             letters.anchor = TextAnchor.MiddleCenter;
             letters.alignment = TextAlignment.Center;
-            letters.text = Words.Signs[text];
+            letters.text = Lang.T(Words.Signs[text]);
             Kit.Ink.mainTexture = Kit.Letters.material.mainTexture;
             letters.GetComponent<MeshRenderer>().sharedMaterial = Kit.Ink;
             signs.Add(new Sign { Board = sign, Text = letters, Size = size, Yaw = yaw });
@@ -254,7 +254,7 @@ namespace ChristmasTree
             else if (!s.Fresh && Mathf.Abs(s.Angle) > 40 && !under && s.Lying <= 0)
             {
                 s.Fresh = true;
-                s.Text.text = Words.Boards[nextBoard++ % Words.Boards.Length];
+                s.Text.text = Lang.T(Words.Boards[nextBoard++ % Words.Boards.Length]);
             }
             s.TwistSpeed += (-s.Twist * 60 - s.TwistSpeed * 3) * dt;
             s.Twist += s.TwistSpeed * dt;

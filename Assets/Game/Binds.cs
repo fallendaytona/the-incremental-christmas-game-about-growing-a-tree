@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using ChristmasTree.Core;
 
 namespace ChristmasTree
 {
@@ -101,16 +102,16 @@ namespace ChristmasTree
         {
             switch (code)
             {
-                case LeftMouse: return "Left mouse";
-                case RightMouse: return "Right mouse";
-                case MiddleMouse: return "Middle mouse";
-                case BackMouse: return "Mouse 4";
-                case ForwardMouse: return "Mouse 5";
+                case LeftMouse: return Lang.T("Left mouse");
+                case RightMouse: return Lang.T("Right mouse");
+                case MiddleMouse: return Lang.T("Middle mouse");
+                case BackMouse: return Lang.T("Mouse 4");
+                case ForwardMouse: return Lang.T("Mouse 5");
             }
             var key = (Key)code;
-            if (key == Key.LeftShift) return "Shift";
-            if (key == Key.LeftCtrl) return "Ctrl";
-            if (key == Key.LeftAlt) return "Alt";
+            if (key == Key.LeftShift) return Lang.T("Shift");
+            if (key == Key.LeftCtrl) return Lang.T("Ctrl");
+            if (key == Key.LeftAlt) return Lang.T("Alt");
             if (key >= Key.Digit1 && key <= Key.Digit0) return key.ToString().Substring(5);
             return Regex.Replace(key.ToString(), "(?<=[a-z])(?=[A-Z0-9])", " ");
         }
@@ -131,7 +132,7 @@ namespace ChristmasTree
                     Deed a;
                     if (!Enum.TryParse(lower, true, out a)) return m.Value;
                     int code = codes[(int)a];
-                    said = code == LeftMouse ? "the left mouse button" : code == RightMouse ? "the right mouse button" : Name(code);
+                    said = code == LeftMouse ? Lang.T("the left mouse button") : code == RightMouse ? Lang.T("the right mouse button") : Name(code);
                 }
                 return char.IsUpper(word[0]) ? char.ToUpperInvariant(said[0]) + said.Substring(1) : said;
             });

@@ -673,7 +673,7 @@ namespace ChristmasTree
         {
             if (shout) shouts--;
             int name = line.IndexOf("{0}", StringComparison.Ordinal);
-            if (name >= 0) line = GnomeLines.Fill(line, about.Name);
+            if (name >= 0) line = GnomeLines.Fill(line, Lang.T(about.Name));
             // Outside of scenes they leave the player some peace.
             quiet = (2.2f + line.Length * 0.055f) * (Acting ? 1 : 1.8f);
             // Who swears starts with that. A name comes first or last, as it does in the line.

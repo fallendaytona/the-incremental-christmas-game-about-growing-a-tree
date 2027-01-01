@@ -156,6 +156,10 @@
                 <ui:Label class="small-print" text="Esc pauses. A second snowball: step well away from the first, then hold again. There is no key for a raise." />
             </ui:VisualElement>
             <ui:VisualElement name="page-3" class="page">
+                <ui:VisualElement class="row language-row">
+                    <ui:Label text="Language" class="quiet" />
+                    <ui:Button name="language" class="plain" />
+                </ui:VisualElement>
                 <ui:Slider name="fov" label="Field of view" low-value="60" high-value="100" fill="true" />
                 <ui:Slider name="size" label="Interface size" low-value="0.8" high-value="1.15" fill="true" />
                 <ui:Toggle name="motion" label="Camera sway and shake" />

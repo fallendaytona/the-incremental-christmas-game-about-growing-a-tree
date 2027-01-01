@@ -43,6 +43,7 @@ namespace ChristmasTree
             budget = Get<Label>("budget"); sheetKey = Get<Label>("sheet-key"); fastKey = Get<Label>("fast-key"); shuttleKey = Get<Label>("shuttle-key"); percent = Get<Label>("percent");
             bar = Get<VisualElement>("bar-fill"); stamina = Get<VisualElement>("stamina"); prompt = Get<VisualElement>("prompt"); promptFill = Get<VisualElement>("prompt-fill"); promptText = Get<Label>("prompt-text"); replant = Get<Button>("replant");
             Binds.Changed += ShowKeys;
+            Language.Changed += ShowKeys;
             ShowKeys();
             sceneTitle = Get<Label>("scene-title"); sceneLine = Get<Label>("scene-line"); orderCaption = Get<Label>("order-caption"); area = Get<Label>("area");
             for (int i = 0; i < markers.Length; i++) markers[i] = NewMarker(Get<VisualElement>("markers"));
@@ -62,7 +63,7 @@ namespace ChristmasTree
                 b.Add(Icon(upgradeIcons[i]));
                 var words = new VisualElement { pickingMode = PickingMode.Ignore };
                 words.AddToClassList("words");
-                upgradeNames[i] = Add(words, "name", Words.Upgrades[i, 0]);
+                upgradeNames[i] = Add(words, "name", Lang.T(Words.Upgrades[i, 0]));
                 upgradeEffects[i] = Add(words, "what", "");
                 upgradeLevels[i] = Add(words, "level", "");
                 b.Add(words);
@@ -139,10 +140,11 @@ namespace ChristmasTree
         {
             VisualElement roll = Get<VisualElement>("credits-roll");
             roll.Clear();
-            foreach (string line in Words.Credits)
+            foreach (string english in Words.Credits)
             {
-                if (line == "{gnomes}")
-                    for (int i = 0; i < GnomeLines.Names.Length; i++) Add(roll, "cast", GnomeLines.Names[i] + ": " + Words.GnomeCredits[i]);
+                string line = Lang.T(english);
+                if (english == "{gnomes}")
+                    for (int i = 0; i < GnomeLines.Names.Length; i++) Add(roll, "cast", Lang.F("{0}: {1}", Lang.T(GnomeLines.Names[i]), Lang.T(Words.GnomeCredits[i])));
                 else if (line.StartsWith("## ")) Add(roll, "heading", line.Substring(3));
                 else if (line.StartsWith("# ")) Add(roll, "big", line.Substring(2));
                 else if (line.StartsWith("- ")) Add(roll, "small", line.Substring(2));
@@ -167,7 +169,7 @@ namespace ChristmasTree
         /// <summary>What the lower black bar of a scene says. Empty words fade out.</summary>
         public void Caption(string title, string line)
         {
-            if (title.Length > 0) { sceneTitle.text = title; sceneLine.text = line; }
+            if (title.Length > 0) { sceneTitle.text = Lang.T(title); sceneLine.text = Lang.T(line); }
             sceneTitle.parent.EnableInClassList("open", title.Length > 0);
         }
 
@@ -238,25 +240,25 @@ namespace ChristmasTree
             cheer.EnableInClassList("bump", g.S.Cheer > shownCheer * 1.05 + 1);
             shownCheer += (g.S.Cheer - shownCheer) * Kit.Damp(7, Time.unscaledDeltaTime);
             cheer.text = Words.Number(shownCheer);
-            budget.text = Words.Number(g.S.Cheer) + " Jollars";
-            string seeds = g.S.Seeds > 0 ? Words.Seeds(g.S.Seeds) + ": every sale pays " + Words.Multiplier(g.SeedMultiplier) : "";
-            string gnomes = g.GnomeRate > 0 ? "+" + Words.Number(g.GnomeRate) + " per second, courtesy of gnomes" : "";
+            budget.text = Lang.F("{0} Jollars", Words.Number(g.S.Cheer));
+            string seeds = g.S.Seeds > 0 ? Lang.F("{0}: every sale pays {1}", Words.Seeds(g.S.Seeds), Words.Multiplier(g.SeedMultiplier)) : "";
+            string gnomes = g.GnomeRate > 0 ? Lang.F("+{0} per second, courtesy of gnomes", Words.Number(g.GnomeRate)) : "";
             income.text = seeds.Length > 0 && gnomes.Length > 0 ? gnomes + "\n" + seeds : gnomes + seeds;
             height.text = Words.Metres(g.Height);
             Order(g);
 
             ball.text = Words.Metres(g.S.BallDiameter);
             bool full = g.S.HasBall && g.S.BallDiameter >= g.Cap * 0.995f;
-            if (!g.S.HasBall) ball.text = "None";
-            payout.text = g.S.HasBall ? "worth " + Words.Number(g.DepositValue) + " Jollars" : "hold " + gripName + " on snow";
-            if (g.S.Resting.Count > 0) payout.text += "\n" + g.S.Resting.Count + " more lying about";
-            string warning = g.InHeat ? "Too close to a fire: melting fast" : g.InWarmth ? "Somebody is heating that cottage: melting faster" : full ? "Full size for this area" : "";
+            if (!g.S.HasBall) ball.text = Lang.T("None");
+            payout.text = g.S.HasBall ? Lang.F("worth {0} Jollars", Words.Number(g.DepositValue)) : Lang.F("hold {0} on snow", gripName);
+            if (g.S.Resting.Count > 0) payout.text += "\n" + Lang.F("{0} more lying about", g.S.Resting.Count);
+            string warning = g.InHeat ? Lang.T("Too close to a fire: melting fast") : g.InWarmth ? Lang.T("Somebody is heating that cottage: melting faster") : full ? Lang.T("Full size for this area") : "";
             melting.text = warning;
             melting.style.display = warning.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             stamina.style.width = Length.Percent(g.Stamina / g.MaxStamina * 100);
             stamina.EnableInClassList("low", g.Stamina < g.MaxStamina * 0.3f);
-            fastKey.text = g.Pushing ? "Charge" : "Run";
-            shuttleKey.text = g.S.HasBall ? "Company shuttle, keeps " + Mathf.RoundToInt(g.ShuttleKeeps * 100) + "%" : "Company shuttle, needs a snowball";
+            fastKey.text = g.Pushing ? Lang.T("Charge") : Lang.T("Run");
+            shuttleKey.text = g.S.HasBall ? Lang.F("Company shuttle, keeps {0}%", Mathf.RoundToInt(g.ShuttleKeeps * 100)) : Lang.T("Company shuttle, needs a snowball");
             int can = 0;
             bool sheet = IsOpen("sheet");
             for (int i = 0; i < upgradeButtons.Length; i++)
@@ -265,20 +267,21 @@ namespace ChristmasTree
                 if (g.CanBuy(u)) can++;
                 if (!sheet) continue;
                 bool known = g.IsUnlocked(u);
-                upgradeEffects[i].text = known ? Words.Upgrades[i, 1] : "On the sheet once the tree is " + Tuning.UpgradeUnlock[i] + " m tall";
-                upgradeLevels[i].text = known ? "Level " + g.Level(u) + " of " + Tuning.UpgradeMax[i] : "Not available yet";
+                upgradeNames[i].text = Lang.T(Words.Upgrades[i, 0]);
+                upgradeEffects[i].text = known ? Lang.T(Words.Upgrades[i, 1]) : Lang.F("On the sheet once the tree is {0} m tall", Tuning.UpgradeUnlock[i]);
+                upgradeLevels[i].text = known ? Lang.F("Level {0} of {1}", g.Level(u), Tuning.UpgradeMax[i]) : Lang.T("Not available yet");
                 upgradeButtons[i].EnableInClassList("locked", !known);
-                upgradeCosts[i].text = !known ? "" : g.IsMaxed(u) ? "Max" : Words.Number(g.Cost(u));
+                upgradeCosts[i].text = !known ? "" : g.IsMaxed(u) ? Lang.T("Max") : Words.Number(g.Cost(u));
                 upgradeButtons[i].EnableInClassList("can", g.CanBuy(u));
             }
-            sheetKey.text = can == 0 ? "Order equipment" : "Order equipment (" + can + " in budget)";
+            sheetKey.text = can == 0 ? Lang.T("Order equipment") : Lang.F("Order equipment ({0} in budget)", can);
             sheetKey.EnableInClassList("can", can > 0);
             if (sheet)
             {
-                Get<Label>("seeds-title").text = g.S.Seeds > 0 ? "You have " + Words.Seeds(g.S.Seeds) + ": every sale pays " + Words.Multiplier(g.SeedMultiplier) : "Seeds: you have none yet";
+                Get<Label>("seeds-title").text = g.S.Seeds > 0 ? Lang.F("You have {0}: every sale pays {1}", Words.Seeds(g.S.Seeds), Words.Multiplier(g.SeedMultiplier)) : Lang.T("Seeds: you have none yet");
                 Get<Label>("seeds-text").text = Words.SeedCard(g);
                 replant.style.display = g.CanReplant ? DisplayStyle.Flex : DisplayStyle.None;
-                replant.text = "Replant for " + Words.Seeds(g.SeedsOnReplant);
+                replant.text = Lang.F("Replant for {0}", Words.Seeds(g.SeedsOnReplant));
             }
 
             if (!playing) return;
@@ -301,22 +304,22 @@ namespace ChristmasTree
         void Order(Game g)
         {
             int m = g.S.Milestones, open = g.NextArea;
-            string ornament = m < Tuning.MilestoneHeights.Length ? "At " + Tuning.MilestoneHeights[m] + " m: an ornament" : "";
+            string ornament = m < Tuning.MilestoneHeights.Length ? Lang.F("At {0} m: an ornament", Tuning.MilestoneHeights[m]) : "";
             if (open >= 0)
             {
                 double from = 0, to = Tuning.MilestoneHeights[open];
                 for (int i = 0; i < open; i++) if (Tuning.MilestoneOpensRing[i] > 0) from = Tuning.MilestoneHeights[i];
-                orderCaption.text = "NEXT AREA";
+                orderCaption.text = Lang.T("NEXT AREA");
                 area.text = Words.AreaTitle(Tuning.MilestoneOpensRing[open]);
-                goal.text = "of " + to + " m. Sell snow to grow the tree.";
-                next.text = m < open ? ornament : "The ice wall melts, and you get an ornament";
+                goal.text = Lang.F("of {0} m. Sell snow to grow the tree.", to);
+                next.text = m < open ? ornament : Lang.T("The ice wall melts, and you get an ornament");
                 Bar((g.Height - from) / (to - from));
                 return;
             }
-            orderCaption.text = g.S.Won ? "TARGET MET" : "FINAL TARGET";
-            area.text = "The North Star";
-            goal.text = g.S.Won ? "past the star, still growing" : "of 1000 m";
-            next.text = g.S.Won ? "Please await a larger target." : ornament.Length > 0 ? ornament : "All areas are open. Up is what is left.";
+            orderCaption.text = Lang.T(g.S.Won ? "TARGET MET" : "FINAL TARGET");
+            area.text = Lang.T("The North Star");
+            goal.text = g.S.Won ? Lang.T("past the star, still growing") : Lang.T("of 1000 m");
+            next.text = g.S.Won ? Lang.T("Please await a larger target.") : ornament.Length > 0 ? ornament : Lang.T("All areas are open. Up is what is left.");
             Bar((g.Height - 250) / 750);
         }
 
@@ -333,7 +336,7 @@ namespace ChristmasTree
                 Vector2 at = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, camera);
                 wallTag.style.left = at.x;
                 wallTag.style.top = at.y;
-                wallTag.text = Words.AreaTitle(ring + 1) + "\nThis wall melts when the tree is " + Tuning.MilestoneHeights[g.NextArea] + " m tall. Now: " + Words.Metres(g.Height);
+                wallTag.text = Words.AreaTitle(ring + 1) + "\n" + Lang.F("This wall melts when the tree is {0} m tall. Now: {1}", Tuning.MilestoneHeights[g.NextArea], Words.Metres(g.Height));
             }
             wallTag.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         }
@@ -391,7 +394,7 @@ namespace ChristmasTree
             else m.Arrow.style.rotate = new Rotate(90);
             m.Root.style.left = Length.Percent((at.x + 0.5f) * 100);
             m.Root.style.top = Length.Percent((at.y + 0.5f) * 100);
-            m.Text.text = Mathf.RoundToInt(Mathf.Max(0, away)) + " m";
+            m.Text.text = Lang.F("{0} m", Mathf.RoundToInt(Mathf.Max(0, away)));
         }
 
         static void DrawArrow(MeshGenerationContext context)
@@ -415,7 +418,7 @@ namespace ChristmasTree
         }
 
         public bool MemoIdle { get { return memoLeft <= 0 && memos.Count == 0; } }
-        public void Memo(string title, string text) { memos.Enqueue(new KeyValuePair<string, string>(title, text)); }
+        public void Memo(string title, string text) { memos.Enqueue(new KeyValuePair<string, string>(Lang.T(title), Lang.T(text))); }
         public void ClearMemos() { memos.Clear(); memoLeft = 0; Show("memo", false); shownCheer = -1; }
 
         /// <summary>The picture jumps when its upgrade is bought.</summary>
@@ -455,7 +458,7 @@ namespace ChristmasTree
             // With several balls about, both can be on offer: taking hold of one comes first.
             bool take = canPush && !pushing && making <= 0, make = making > 0 || !hasBall && canMake;
             prompt.EnableInClassList("on", playing && (take || make));
-            promptText.text = take ? "Hold to push" : "Hold to roll a new snowball";
+            promptText.text = Lang.T(take ? "Hold to push" : "Hold to roll a new snowball");
             promptFill.style.width = Length.Percent(making * 100);
         }
 
@@ -493,7 +496,7 @@ namespace ChristmasTree
                     Vector2 at = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, world, camera);
                     tags[k].style.left = at.x;
                     tags[k].style.top = at.y;
-                    tags[k].text = Tuning.TierNames[p.Tier] + ", needs " + Words.Metres(Game.RequiredDiameter(p.Tier));
+                    tags[k].text = Lang.T(Tuning.TierNames[p.Tier]) + Lang.F(", needs {0}", Words.Metres(Game.RequiredDiameter(p.Tier)));
                 }
                 tags[k].style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             }
@@ -516,14 +519,14 @@ namespace ChristmasTree
                 // The cards arrive one after the other.
                 b.style.transitionDelay = new List<TimeValue> { new TimeValue(s * 90, TimeUnit.Millisecond) };
                 b.schedule.Execute(() => b.style.transitionDelay = StyleKeyword.Null).StartingIn(800);
-                Add(b, "name", Words.Ornaments[o, 0]);
-                Add(b, "effect", Words.Ornaments[o, 1]);
-                Add(b, "joke", Words.Ornaments[o, 2]);
-                if (g.S.Ornaments[o] > 0) Add(b, "owned", "You have " + g.S.Ornaments[o] + ". Effects add up.");
+                Add(b, "name", Lang.T(Words.Ornaments[o, 0]));
+                Add(b, "effect", Lang.T(Words.Ornaments[o, 1]));
+                Add(b, "joke", Lang.T(Words.Ornaments[o, 2]));
+                if (g.S.Ornaments[o] > 0) Add(b, "owned", Lang.F("You have {0}. Effects add up.", g.S.Ornaments[o]));
                 row.Add(b);
             }
             int more = g.S.Pending.Count - 1;
-            Get<Label>("ornaments-left").text = "It stays on the tree until you replant." + (more > 0 ? " " + more + " more to choose after this." : "");
+            Get<Label>("ornaments-left").text = Lang.T("It stays on the tree until you replant.") + (more > 0 ? " " + Lang.F("{0} more to choose after this.", more) : "");
             Show("ornaments", true);
             Focus("offer-0");
         }
@@ -543,13 +546,13 @@ namespace ChristmasTree
                 var top = new VisualElement();
                 top.AddToClassList("row");
                 top.AddToClassList("award-top");
-                Add(top, "name", Words.Achievements[i, 0]);
-                Add(top, "state", got ? "Earned" : "Not yet");
+                Add(top, "name", Lang.T(Words.Achievements[i, 0]));
+                Add(top, "state", Lang.T(got ? "Earned" : "Not yet"));
                 card.Add(top);
-                Add(card, "what", Words.Achievements[i, 1]);
+                Add(card, "what", Lang.T(Words.Achievements[i, 1]));
                 list.Add(card);
             }
-            Get<Label>("awards-count").text = earned + " of " + GameState.AchievementCount + " earned. They stay when you replant.";
+            Get<Label>("awards-count").text = Lang.F("{0} of {1} earned. They stay when you replant.", earned, GameState.AchievementCount);
             Show("achievements", true);
             Focus("achievements-close");
         }
@@ -568,16 +571,16 @@ namespace ChristmasTree
             {
                 var look = (Look)i;
                 int worn = g.S.Worn[i];
-                if (i == 0 || i == (int)Look.GnomeClothes) Add(list, "wardrobe-head", i == 0 ? "You" : "The gnomes");
+                if (i == 0 || i == (int)Look.GnomeClothes) Add(list, "wardrobe-head", Lang.T(i == 0 ? "You" : "The gnomes"));
                 var row = new VisualElement();
                 row.AddToClassList("row");
                 row.AddToClassList("wardrobe-row");
-                Add(row, "wardrobe-kind", Words.LookKinds[i]);
+                Add(row, "wardrobe-kind", Lang.T(Words.LookKinds[i]));
                 row.Add(Arrow(look, -1, worn, g));
-                Add(row, "wardrobe-choice", Words.LookNames[i][worn]);
+                Add(row, "wardrobe-choice", Lang.T(Words.LookNames[i][worn]));
                 row.Add(Arrow(look, 1, worn, g));
                 int next = Array.FindIndex(Wardrobe.Unlock[i], h => h > Math.Max(g.S.BestHeight, g.Height));
-                Add(row, "wardrobe-next", next < 0 ? "All unlocked" : "Next at " + Wardrobe.Unlock[i][next] + " m");
+                Add(row, "wardrobe-next", next < 0 ? Lang.T("All unlocked") : Lang.F("Next at {0} m", Wardrobe.Unlock[i][next]));
                 list.Add(row);
             }
         }
@@ -597,7 +600,7 @@ namespace ChristmasTree
         /// <summary>The three saves. A null entry is an empty drawer.</summary>
         public void ShowSlots(string title, GameState[] saves, Action<int> pick, Action<int> delete)
         {
-            Get<Label>("slots-title").text = title;
+            Get<Label>("slots-title").text = Lang.T(title);
             VisualElement row = Get<VisualElement>("slot-cards");
             row.Clear();
             for (int i = 0; i < saves.Length; i++)
@@ -611,11 +614,11 @@ namespace ChristmasTree
                 OnClick(b, () => pick(slot));
                 card.Add(b);
                 row.Add(card);
-                Add(b, "drawer", "Drawer " + (i + 1));
-                Add(b, "name", s == null ? "Empty" : "Tree " + Words.Metres(Tuning.Height(s.Water)));
-                Add(b, "facts", s == null ? "Start a new career here." : Words.Slot(s));
+                Add(b, "drawer", Lang.F("Drawer {0}", i + 1));
+                Add(b, "name", s == null ? Lang.T("Empty") : Lang.F("Tree {0}", Words.Metres(Tuning.Height(s.Water))));
+                Add(b, "facts", s == null ? Lang.T("Start a new career here.") : Words.Slot(s));
                 if (s == null) continue;
-                var remove = new Button { name = "slot-delete-" + i, text = "Delete" };
+                var remove = new Button { name = "slot-delete-" + i, text = Lang.T("Delete") };
                 remove.AddToClassList("plain");
                 remove.AddToClassList("delete");
                 OnClick(remove, () => delete(slot));
@@ -628,14 +631,14 @@ namespace ChristmasTree
         /// <summary>Buttons are label, style class and action. The first one gets the focus.</summary>
         public void Dialog(string title, string body, params (string label, string css, Action action)[] buttons)
         {
-            Get<Label>("dialog-title").text = title;
-            Get<Label>("dialog-body").text = body;
+            Get<Label>("dialog-title").text = Lang.T(title);
+            Get<Label>("dialog-body").text = Lang.T(body);
             VisualElement row = Get<VisualElement>("dialog-buttons");
             row.Clear();
             for (int i = 0; i < buttons.Length; i++)
             {
                 Action action = buttons[i].action;
-                var b = new Button { text = buttons[i].label, name = "dialog-" + i };
+                var b = new Button { text = Lang.T(buttons[i].label), name = "dialog-" + i };
                 OnClick(b, action);
                 if (buttons[i].css.Length > 0) b.AddToClassList(buttons[i].css);
                 row.Add(b);

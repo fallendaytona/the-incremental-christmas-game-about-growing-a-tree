@@ -1,9 +1,11 @@
 # Change log
 
-## Unreleased
+## 1.2.0
 
 ### Added
 - Growth Fertiliser upgrade: the tree grows 10% faster per level, four levels. It does not raise income.
+- Russian, Spanish, French and German translations, with a language setting.
+- The installer updates an existing install in place. Saves are kept.
 - Fourteen achievements, listed on the pause screen. They are kept when replanting, and older saves get what they have already earned.
 - A ball takes up a smaller resting ball that it rolls into, by the same size rule as for props. The larger ball gets the snow the smaller one had collected. At the largest size allowed, the smaller ball stays where it is.
 
@@ -11,6 +13,7 @@
 - A ball smaller than a heater can no longer knock its bowl off. It bounces off the iron and melts.
 - Heaters stand, and carts drive, clear of buildings, other heaters and lamp posts. Some have moved, and some carts now drive a shorter round.
 - Light things and resting balls in the way of a heater are pushed aside.
+- Repeat purchases no longer play an animation. The first purchase of each upgrade and the new-look scenes still do.
 
 ### Fixed
 - Charging no longer takes up things the ball is too small for.

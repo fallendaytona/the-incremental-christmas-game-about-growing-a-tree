@@ -166,7 +166,7 @@ namespace ChristmasTree
             letters.characterSize = size;
             letters.anchor = anchor;
             letters.alignment = TextAlignment.Center;
-            letters.text = text;
+            letters.text = Lang.T(text);
             Kit.Ink.mainTexture = Kit.Letters.material.mainTexture;
             letters.GetComponent<MeshRenderer>().sharedMaterial = ink != null ? ink : Kit.Ink;
             return letters;
@@ -243,11 +243,12 @@ namespace ChristmasTree
         /// <summary>Every scene by its number: the arrival, one for each new tier of the contract, the party.</summary>
         GnomeScene[] Scenes() { return new GnomeScene[] { new GnomeArrival(this), new TeamBuilding(this), new Promotion(this), new Strike(this), new StarTower(this), new GnomeFinale(this) }; }
 
-        public string NameOf(Gnome g) { return GnomeLines.Names[crew.IndexOf(g) % GnomeLines.Names.Length]; }
+        public string NameOf(Gnome g) { return Lang.T(GnomeLines.Names[crew.IndexOf(g) % GnomeLines.Names.Length]); }
 
         /// <summary>Says exactly this, whoever else is talking. In a close-up the bubble has to be told where it is in the picture.</summary>
         public void Line(Gnome who, string sound, string line, float loud = 0.55f, Vector3? beside = null)
         {
+            line = Lang.T(line);
             quiet = 2.2f + line.Length * 0.055f;
             Play(sound, who.Body.Head.position, loud, who.Voice, 4.5f, 0);
             who.Body.Talk(0.45f + line.Length * 0.03f);
@@ -606,7 +607,7 @@ namespace ChristmasTree
             yield return For(0.25f, t => { Clipboard(); face = At + s.Front * 0.7f - s.Right; Body.Target.Right = V(0.02f, 0.34f, 0.24f); Body.Target.Lean = V(-10 * t, 0, 0); });
             yard.Play("Servo", Nose, 0.5f, 2.6f, 5);
             yield return For(0.32f, t => { Clipboard(); face = At + s.Front * 0.7f - s.Right; Body.Target.Right = V(0.02f, 0.34f, 0.24f); Body.Target.Lean = V(14, 0, 0); Body.Target.Lid = 0; Body.Target.Head = V(-8, 0, Mathf.Sin(clock * 70) * 3); Body.Target.Scale = V(1.06f, 0.95f, 1.06f); });
-            yard.Line(this, "GnomeWork", "Trust exercise! " + yard.NameOf(s.Faller) + " falls, you lot catch.", 0.6f, Body.Head.position - s.Across * 1.1f + Vector3.up * 0.42f);
+            yard.Line(this, "GnomeWork", Lang.F("Trust exercise! {0} falls, you lot catch.", yard.NameOf(s.Faller)), 0.6f, Body.Head.position - s.Across * 1.1f + Vector3.up * 0.42f);
             float since = 0;
             while (s.Now < TeamBuilding.Beat.Star)
             {
@@ -735,7 +736,7 @@ namespace ChristmasTree
             yield return Take(2.8f, t =>
             {
                 if (t > 0.4f) Now = Beat.Ready;
-                if (t > 0.7f && !said) { said = true; yard.Line(speaker, "GnomeSalute", "We got you, " + yard.NameOf(Faller) + "!"); }
+                if (t > 0.7f && !said) { said = true; yard.Line(speaker, "GnomeSalute", Lang.F("We got you, {0}!", yard.NameOf(Faller))); }
                 Shot(Spot(0.75f - t * 0.35f, 1.2f, 5.5f - t * 0.5f), Spot(0.05f, 0.72f, 0), 45);
             });
             // 2. Faith.
@@ -972,7 +973,7 @@ namespace ChristmasTree
             // 2. An honour.
             Now = Beat.Called;
             yard.Play("Thud", Spot(-1.5f, 0.6f, -0.4f), 0.7f, 1.3f, 6);
-            yard.Line(Boss, "GnomeWork", yard.NameOf(Hero) + "!");
+            yard.Line(Boss, "GnomeWork", Lang.F("{0}!", yard.NameOf(Hero)));
             Vector3 cradle = Helmet.position;
             yield return Take(2.35f, t =>
             {
@@ -1398,7 +1399,7 @@ namespace ChristmasTree
                 if (Passed(0.25f)) yard.Line(Leader, "GnomeWork", "WHAT DO WE WANT?", 0.8f);
                 if (Passed(1.05f)) { yard.Line(line[1], "GnomeCheer", "MORE!", 0.8f); for (int i = 2; i < line.Count; i += 2) yard.Play("GnomeCheer", line[i].Body.Head.position, 0.4f, line[i].Voice, 5, 0); }
                 if (Passed(1.85f)) yard.Line(doubter, "GnomeIdle", "More what?");
-                if (Passed(2.6f)) yard.Line(Leader, "GnomeWork", "Shut up and march, " + yard.NameOf(doubter) + ".");
+                if (Passed(2.6f)) yard.Line(Leader, "GnomeWork", Lang.F("Shut up and march, {0}.", yard.NameOf(doubter)));
                 Shot(Spot(-0.9f + t * 1.1f, 1.15f - t * 0.1f, 4.9f - t * 0.5f), Spot(-0.15f + t * 0.5f, 0.98f, -0.5f), 47);
             });
             // 2. Management.

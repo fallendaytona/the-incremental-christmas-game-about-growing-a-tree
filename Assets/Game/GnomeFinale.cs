@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Random = UnityEngine.Random;
+using ChristmasTree.Core;
 
 namespace ChristmasTree
 {
@@ -86,8 +87,9 @@ namespace ChristmasTree
         }
 
         /// <summary>Handwriting: every letter by itself, none of them straight.</summary>
-        void Scribble(string text, Vector3 middle, float size, Material ink)
+        void Scribble(string english, Vector3 middle, float size, Material ink)
         {
+            string text = Lang.T(english);
             var random = new System.Random(text.Length);
             Kit.Letters.RequestCharactersInTexture(text, 64);
             var wide = new float[text.Length];

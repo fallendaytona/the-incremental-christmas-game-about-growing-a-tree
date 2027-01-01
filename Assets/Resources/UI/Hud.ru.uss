@@ -1,0 +1,286 @@
+/* Two families: what the player sees while working is thin white line art, what the company sends is paper. */
+:root {
+    --white: rgb(244, 246, 250);
+    --soft: rgb(206, 214, 230);
+    --night: rgba(10, 14, 28, 0.62);
+    --line: rgba(244, 246, 250, 0.8);
+    --teal: rgb(78, 205, 190);
+    --amber: rgb(255, 190, 92);
+    --paper: rgb(243, 236, 221);
+    --ink: rgb(38, 40, 52);
+    --faded: rgb(92, 90, 98);
+    --pine: rgb(24, 104, 92);
+    --red: rgb(172, 44, 52);
+}
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.row { flex-direction: row; }
+.base { align-items: flex-end; }
+Label { margin: 0; padding: 0; color: var(--white); font-size: 24px; white-space: normal; -unity-font-definition: url("../Fonts/FiraSansCondensed-Medium.ttf"); }
+
+/* Motion: screens fade, sheets rise into place */
+.fade { opacity: 0; transition: opacity 180ms ease-out; }
+.fade.open { opacity: 1; }
+.rise { translate: 0 28px; scale: 0.98 0.98; transition: translate 320ms ease-out-back, scale 320ms ease-out; }
+.open > .rise { translate: 0 0; scale: 1 1; }
+.slide { translate: 115% 0; opacity: 0; transition: translate 420ms ease-out-cubic, opacity 200ms ease-out; }
+.slide.open { translate: 0 0; opacity: 1; }
+
+/* HUD */
+.panel { position: absolute; background-color: var(--night); border-width: 2px; border-color: var(--line); border-radius: 4px; padding: 12px 18px 14px 18px; }
+.caption { font-size: 19px; letter-spacing: 3px; color: var(--soft); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.big { font-size: 50px; margin: -4px 12px 0 0; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.quiet { font-size: 22px; color: var(--soft); }
+.base .quiet { padding-bottom: 8px; }
+.bar { height: 8px; border-radius: 4px; background-color: rgba(244, 246, 250, 0.2); margin: 6px 0 10px 0; }
+.bar-fill { height: 100%; width: 0; border-radius: 4px; background-color: var(--teal); }
+#bar-fill { transition: width 500ms ease-out; }
+
+#order { left: 32px; top: 32px; width: 480px; }
+.bar-row { align-items: center; }
+.bar-row .bar { flex-grow: 1; margin: 0 12px 0 0; }
+#percent { width: 88px; -unity-text-align: middle-right; }
+#area { font-size: 32px; margin: -2px 0 2px 0; color: var(--amber); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#money { position: absolute; right: 36px; top: 34px; align-items: flex-end; }
+#cheer { font-size: 74px; margin: -10px 0 -4px 0; color: var(--amber); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75); transform-origin: right; transition: scale 260ms ease-out-back; }
+#cheer.bump { scale: 1.14 1.14; transition-duration: 60ms; }
+#money Label { -unity-text-align: middle-right; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); }
+
+#snowball { left: 32px; bottom: 32px; width: 330px; }
+.stamina-row { align-items: center; }
+.stamina-row .bar { flex-grow: 1; margin: 2px 0 0 12px; }
+#stamina.low { background-color: var(--amber); }
+#melting { color: var(--amber); font-size: 22px; margin-top: 4px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+
+#keys { position: absolute; right: 32px; bottom: 32px; align-items: flex-end; padding: 4px 14px 12px 18px; background-color: var(--night); border-radius: 4px; }
+.key-row { align-items: center; margin-top: 8px; }
+.key-row Label { font-size: 22px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95); }
+.key-row .cap { margin-left: 12px; min-width: 38px; padding: 1px 10px 3px 10px; font-size: 20px; -unity-text-align: middle-center; border-width: 2px; border-color: var(--line); border-radius: 5px; background-color: var(--night); }
+#sheet-key.can { color: var(--amber); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+
+#dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 3px; background-color: rgba(244, 246, 250, 0.75); }
+#prompt { position: absolute; left: 50%; top: 58%; translate: -50% 8px; opacity: 0; align-items: center; padding: 8px 18px 8px 14px; background-color: var(--night); border-width: 2px; border-color: var(--line); border-radius: 4px; transition: opacity 140ms ease-out, translate 220ms ease-out-back; }
+#prompt.on { opacity: 1; translate: -50% 0; }
+#prompt Label { font-size: 27px; }
+#prompt-cap { margin-right: 12px; padding: 1px 10px 3px 10px; font-size: 20px; border-width: 2px; border-color: var(--line); border-radius: 5px; background-color: var(--night); }
+.mouse { width: 24px; height: 34px; border-width: 2px; border-color: var(--white); border-radius: 12px; margin-right: 12px; overflow: hidden; }
+.mouse-right { position: absolute; right: 0; top: 0; width: 10px; height: 14px; background-color: var(--teal); }
+
+#bottom { position: absolute; left: 480px; right: 480px; bottom: 36px; align-items: center; }
+#hint { display: none; padding: 9px 20px 11px 20px; font-size: 25px; -unity-text-align: middle-center; background-color: var(--night); border-left-width: 4px; border-left-color: var(--teal); border-radius: 3px; }
+#memo { position: absolute; right: 36px; top: 230px; width: 460px; background-color: var(--paper); border-radius: 3px; border-top-width: 6px; border-top-color: var(--red); padding: 14px 20px 18px 20px; }
+#memo-title { color: var(--red); font-size: 24px; margin-bottom: 4px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#memo-text { color: var(--ink); font-size: 23px; }
+.tag { position: absolute; background-color: var(--night); border-width: 1px; border-color: var(--line); border-radius: 3px; padding: 1px 9px 3px 9px; font-size: 21px; translate: -50% -50%; white-space: nowrap; }
+
+#prompt-fill { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background-color: var(--teal); }
+.bubble { position: absolute; max-width: 340px; padding: 6px 14px 9px 14px; font-size: 24px; color: var(--ink); background-color: var(--paper); border-radius: 12px; border-bottom-left-radius: 2px; translate: -10% -80%; scale: 0.6 0.6; opacity: 0; transition: opacity 120ms ease-out, scale 260ms ease-out-back; }
+.bubble.on { opacity: 1; scale: 1 1; translate: -10% -100%; }
+.strip { position: absolute; left: 0; right: 0; height: 11%; background-color: rgb(6, 8, 14); translate: 0 0; transition: translate 500ms ease-out-cubic; align-items: flex-end; justify-content: center; padding-right: 40px; }
+.strip.top { top: 0; translate: 0 -100%; }
+.strip.bottom { bottom: 0; translate: 0 100%; }
+.open > .strip { translate: 0 0; }
+#scene-caption { align-items: center; justify-content: center; }
+#scene-title { font-size: 42px; color: var(--amber); margin-bottom: -4px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#scene-line { font-size: 28px; color: var(--soft); }
+
+/* Buttons */
+.screen { align-items: center; justify-content: center; }
+.shade { background-color: rgba(6, 9, 20, 0.62); }
+Button { font-size: 26px; padding: 9px 24px 12px 24px; margin: 6px 0; border-radius: 4px; border-width: 2px; border-color: rgba(0, 0, 0, 0); background-color: var(--pine); color: rgb(255, 255, 255); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); transition: background-color 120ms ease-out, scale 120ms ease-out, translate 160ms ease-out; }
+Button:hover { background-color: rgb(32, 128, 113); }
+Button:active { scale: 0.97 0.97; }
+Button:focus { border-color: var(--amber); }
+Button:disabled { opacity: 0.45; }
+.plain { background-color: rgba(38, 40, 52, 0.08); color: var(--ink); border-color: rgba(38, 40, 52, 0.35); }
+.plain:hover { background-color: rgba(38, 40, 52, 0.16); }
+.danger { background-color: var(--red); }
+.danger:hover { background-color: rgb(196, 58, 66); }
+
+/* Title */
+#title { align-items: flex-start; }
+#title-shade { position: absolute; left: 0; top: 0; bottom: 0; width: 62%; }
+#title-card { margin-left: 110px; align-items: flex-start; }
+#logo { font-size: 96px; letter-spacing: 3px; line-height: 100px; margin: 0 0 10px -6px; white-space: nowrap; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#tagline { font-size: 34px; color: var(--amber); margin-bottom: 44px; }
+.line { width: 340px; margin: 3px 0; padding: 7px 0 10px 18px; font-size: 34px; -unity-text-align: middle-left; background-color: rgba(0, 0, 0, 0); border-width: 0 0 0 4px; border-color: rgba(244, 246, 250, 0.28); border-radius: 0; }
+.line:hover, .line:focus { background-color: rgba(244, 246, 250, 0.1); border-color: var(--amber); translate: 8px 0; }
+#legal { margin-top: 56px; font-size: 21px; color: var(--soft); }
+
+/* Paper */
+.paper { background-color: var(--paper); border-radius: 3px; padding: 30px 40px 34px 40px; width: 780px; }
+.paper.narrow { width: 540px; }
+.paper.wide { width: 1240px; }
+.paper.broad { width: 1640px; padding-top: 22px; padding-bottom: 24px; }
+.paper Label { color: var(--ink); }
+.letterhead { justify-content: space-between; border-bottom-width: 2px; border-bottom-color: var(--red); padding-bottom: 6px; margin-bottom: 14px; }
+.paper .letterhead Label { font-size: 20px; letter-spacing: 1px; color: var(--red); }
+.heading { font-size: 46px; margin-bottom: 12px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.body { font-size: 25px; margin-bottom: 20px; }
+.paper .small-print { font-size: 21px; color: var(--faded); }
+#dialog-buttons { justify-content: flex-end; flex-wrap: wrap; }
+#dialog-buttons Button { margin-left: 12px; }
+
+/* Settings */
+#settings { background-color: rgba(6, 9, 20, 0.34); }
+.paper.form { width: 940px; }
+.tabs { border-bottom-width: 2px; border-bottom-color: rgba(38, 40, 52, 0.3); margin-bottom: 16px; }
+.tab { flex-grow: 1; flex-basis: 0; margin: 0 3px 0 0; padding: 8px 0 11px 0; font-size: 28px; border-radius: 6px 6px 0 0; border-width: 2px; border-color: rgba(0, 0, 0, 0); background-color: rgba(38, 40, 52, 0.07); color: var(--faded); }
+.tab:hover { background-color: rgba(38, 40, 52, 0.14); color: var(--ink); }
+.tab.chosen { background-color: var(--pine); color: rgb(255, 255, 255); }
+.tab:focus { border-color: rgb(206, 122, 24); }
+.page { height: 424px; }
+.page Slider, .page Toggle { height: 46px; margin: 2px 0; padding: 0 10px; border-width: 2px; border-color: rgba(0, 0, 0, 0); border-radius: 4px; align-items: center; }
+.page Slider:hover, .page Toggle:hover { background-color: rgba(38, 40, 52, 0.05); }
+.page Slider:focus, .page Toggle:focus { border-color: rgb(206, 122, 24); }
+.page .unity-base-field__label { font-size: 26px; min-width: 350px; width: 350px; padding: 0; margin: 0; color: var(--ink); }
+.page .value { width: 92px; margin-left: 18px; font-size: 26px; -unity-text-align: middle-right; color: var(--pine); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.page .unity-base-slider__tracker { height: 8px; margin-top: -4px; border-width: 0; border-radius: 4px; background-color: rgba(38, 40, 52, 0.2); }
+.page .unity-base-slider__fill { height: 8px; border-width: 0; border-radius: 4px; background-color: var(--pine); }
+.page .unity-base-slider__dragger { width: 22px; height: 22px; margin-top: -11px; border-radius: 11px; border-width: 3px; border-color: var(--pine); background-color: rgb(255, 255, 255); }
+.page .unity-base-slider__dragger-border { display: none; }
+.page .unity-toggle__checkmark { width: 32px; height: 32px; border-width: 2px; border-radius: 4px; border-color: rgba(38, 40, 52, 0.55); background-color: rgb(255, 255, 255); -unity-background-image-tint-color: var(--pine); }
+.page .small-print { margin: 12px 10px 0 10px; }
+.keys { margin: 14px 10px 0 10px; }
+.keys-half { width: 50%; }
+.bind-line { align-items: center; justify-content: space-between; height: 40px; margin: 1px 0; padding-right: 22px; }
+.bind-line Label { font-size: 23px; color: var(--ink); }
+.bind-line Button { font-size: 21px; width: 160px; margin: 0; padding: 2px 0 5px 0; border-width: 2px; }
+.bind-line Button:focus { border-color: rgb(206, 122, 24); }
+.form-bottom { justify-content: space-between; margin-top: 10px; }
+.form-bottom Button { min-width: 210px; }
+
+/* Order sheet */
+.sheet-top { justify-content: space-between; align-items: flex-end; margin-bottom: 8px; }
+.sheet-top .heading { margin-bottom: 4px; }
+.budget { align-items: flex-end; }
+#budget { font-size: 40px; margin-top: -6px; color: var(--pine); -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#upgrades { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+.upgrade { flex-direction: row; align-items: center; width: 32.4%; height: 104px; margin: 4px 0.45%; padding: 4px 14px 4px 6px; background-color: rgba(38, 40, 52, 0.04); border-width: 2px; border-color: rgba(38, 40, 52, 0.22); }
+.upgrade:hover { background-color: rgba(38, 40, 52, 0.09); }
+.upgrade.can { background-color: rgba(24, 104, 92, 0.13); border-color: var(--pine); }
+.upgrade.can:hover { background-color: rgba(24, 104, 92, 0.24); translate: 0 -2px; }
+.upgrade:focus, .upgrade.can:focus { border-color: rgb(206, 122, 24); }
+.upgrade .icon { width: 90px; height: 90px; margin-right: 10px; transition: scale 200ms ease-out-back; }
+.upgrade:hover .icon { scale: 1.1 1.1; }
+.upgrade.bought .icon { scale: 1.3 1.3; transition-duration: 50ms; }
+.upgrade .words { flex-grow: 1; flex-shrink: 1; }
+.upgrade Label { -unity-text-align: middle-left; }
+.upgrade .name { font-size: 27px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.upgrade .what { font-size: 20px; color: var(--faded); -unity-font-definition: url("../Fonts/FiraSansCondensed-Medium.ttf"); }
+.upgrade .level { font-size: 19px; color: var(--faded); -unity-font-definition: url("../Fonts/FiraSansCondensed-Medium.ttf"); }
+.upgrade.locked { background-color: rgba(0, 0, 0, 0); }
+.upgrade.locked .icon { -unity-background-image-tint-color: rgba(38, 40, 52, 0.42); }
+.upgrade.locked .name, .upgrade.locked .what { color: var(--faded); }
+.upgrade .cost { font-size: 30px; min-width: 84px; -unity-text-align: middle-right; color: var(--faded); }
+.upgrade.can .cost { color: var(--pine); }
+.sheet-bottom { align-items: center; margin-top: 14px; }
+.sheet-note { flex-grow: 1; flex-shrink: 1; margin: 0 20px 0 0; }
+#sheet-wardrobe { margin-right: 20px; }
+#seeds { align-items: center; margin-top: 8px; padding: 10px 14px 10px 18px; border-left-width: 6px; border-left-color: var(--amber); background-color: rgba(255, 190, 92, 0.16); }
+.seeds-words { flex-grow: 1; flex-shrink: 1; margin-right: 20px; }
+#seeds-title { font-size: 28px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+
+/* Wardrobe: on the right, so that the model has the rest of the picture */
+#wardrobe { align-items: flex-end; }
+.paper.fitting { width: 760px; margin-right: 60px; }
+.paper .wardrobe-head { font-size: 24px; color: var(--red); margin: 10px 0 2px 0; }
+.wardrobe-row { align-items: center; height: 54px; border-bottom-width: 1px; border-bottom-color: rgba(38, 40, 52, 0.15); }
+.wardrobe-kind { width: 130px; font-size: 25px; }
+.wardrobe-choice { flex-grow: 1; -unity-text-align: middle-center; font-size: 27px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.paper .wardrobe-next { width: 118px; font-size: 20px; -unity-text-align: middle-right; color: var(--faded); }
+.arrow { width: 44px; height: 42px; padding: 0; margin: 0 6px; }
+#wardrobe-close { margin-top: 14px; }
+
+/* Achievements: two columns */
+#awards { flex-direction: row; flex-wrap: wrap; justify-content: space-between; margin: 10px 0 14px 0; }
+.award { width: 49%; margin-bottom: 8px; padding: 6px 14px; border-left-width: 6px; border-left-color: rgba(38, 40, 52, 0.15); }
+.award.got { border-left-color: var(--amber); background-color: rgba(255, 190, 92, 0.16); }
+.award-top { justify-content: space-between; align-items: center; }
+.paper .award .name { font-size: 26px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.paper .award .what { font-size: 20px; white-space: normal; }
+.paper .award .state { font-size: 18px; color: var(--faded); }
+.paper .award.got .state { color: var(--pine); }
+
+/* Ornaments */
+.screen-heading { font-size: 62px; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.screen-sub { font-size: 25px; color: var(--soft); margin: 0 0 26px 0; }
+.offer { width: 370px; min-height: 480px; margin: 0 14px; padding: 18px 28px 26px 28px; background-color: var(--paper); align-items: center; justify-content: flex-start; border-width: 4px; opacity: 0; translate: 0 60px; transition: opacity 240ms ease-out, translate 420ms ease-out-back, scale 160ms ease-out; }
+.open .offer { opacity: 1; translate: 0 0; }
+.offer:hover, .offer:focus { background-color: rgb(252, 247, 236); scale: 1.03 1.03; }
+.offer .icon { width: 210px; height: 210px; }
+.offer Label { color: var(--ink); -unity-text-align: upper-center; }
+.offer .name { font-size: 33px; margin-top: 6px; }
+.offer .effect { font-size: 27px; color: var(--pine); margin: 6px 0 10px 0; }
+.offer .joke { font-size: 23px; color: var(--faded); -unity-font-definition: url("../Fonts/FiraSansCondensed-Medium.ttf"); }
+.offer .owned { font-size: 21px; margin-top: 12px; -unity-font-definition: url("../Fonts/FiraSansCondensed-Medium.ttf"); }
+
+/* Where the balls are */
+.marker { position: absolute; width: 0; height: 0; opacity: 0; transition: opacity 200ms ease-out; }
+.marker.on { opacity: 1; }
+.marker-ball { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border-radius: 15px; border-width: 3px; border-color: var(--teal); background-color: var(--white); }
+.marker-arrow { position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; }
+.marker-text { position: absolute; left: -60px; top: 32px; width: 120px; font-size: 22px; -unity-text-align: upper-center; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95); }
+.wall-tag { position: absolute; padding: 8px 16px 11px 16px; font-size: 25px; -unity-text-align: middle-center; background-color: var(--night); border-width: 2px; border-color: var(--teal); border-radius: 4px; translate: -50% -50%; }
+
+/* Saves */
+#slot-cards { justify-content: space-between; }
+.slot { width: 32%; }
+.slot .open-slot { height: 230px; margin: 0; padding: 18px 22px; align-items: flex-start; justify-content: flex-start; background-color: rgba(38, 40, 52, 0.05); border-color: rgba(38, 40, 52, 0.28); }
+.slot .open-slot:hover { background-color: rgba(24, 104, 92, 0.16); translate: 0 -3px; }
+.slot .open-slot:focus { border-color: rgb(206, 122, 24); }
+.slot Label { -unity-text-align: upper-left; }
+.slot .drawer { font-size: 21px; color: var(--red); }
+.slot .name { font-size: 42px; margin: 2px 0 6px 0; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+.slot .facts { font-size: 22px; color: var(--faded); -unity-font-definition: url("../Fonts/FiraSansCondensed-Medium.ttf"); }
+.slot .delete { font-size: 21px; align-self: flex-end; padding: 5px 16px 7px 16px; margin: 8px 0 0 0; }
+.slots-bottom { justify-content: flex-end; margin-top: 12px; }
+
+/* The roll after the finale */
+#credits { overflow: hidden; }
+#credits-roll { position: absolute; left: 12%; right: 12%; top: 100%; align-items: center; }
+#credits-roll Label { -unity-text-align: upper-center; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95); }
+#credits-roll .big { font-size: 64px; color: var(--amber); margin: 90px 0 10px 0; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#credits-roll .heading { font-size: 34px; color: var(--teal); margin: 70px 0 10px 0; -unity-font-definition: url("../Fonts/FiraSansCondensed-SemiBold.ttf"); }
+#credits-roll .cast { font-size: 32px; margin: 3px 0; }
+#credits-roll .small { font-size: 23px; color: var(--soft); margin: 5px 0; }
+#credits-skip { position: absolute; right: 40px; bottom: 30px; }
+
+/* Dark theme: the paper takes the blue of the night (hue 225) and the ink the cream of the old paper, its complement.
+   Pine and red keep their places as fills, and are lightened where they are letters. Amber, opposite the blue, leads the eye. */
+.dark .paper, .dark .offer, .dark .bubble, .dark #memo { --paper: rgb(26, 32, 50); --ink: rgb(238, 232, 218); --faded: rgb(164, 170, 190); }
+.dark .paper, .dark .offer, .dark .bubble { border-color: rgba(154, 172, 224, 0.28); }
+.dark .paper, .dark .bubble { border-width: 2px; }
+.dark .offer:hover, .dark .offer:focus { background-color: rgb(37, 45, 70); }
+.dark #memo { border-top-color: rgb(236, 112, 112); }
+.dark .letterhead { border-bottom-color: rgb(236, 112, 112); }
+.dark .paper .letterhead Label, .dark .paper .wardrobe-head, .dark .slot .drawer, .dark #memo-title { color: rgb(242, 134, 128); }
+.dark .page .value, .dark #budget, .dark .upgrade.can .cost, .dark .offer .effect { color: rgb(112, 214, 184); }
+.dark .paper .heading { color: rgb(255, 204, 128); }
+.dark .plain { background-color: rgba(154, 172, 224, 0.14); border-color: rgba(154, 172, 224, 0.42); }
+.dark .plain:hover { background-color: rgba(154, 172, 224, 0.26); }
+.dark .plain:focus, .dark .tab:focus, .dark .bind-line Button:focus { border-color: var(--amber); }
+.dark .tabs { border-bottom-color: rgba(154, 172, 224, 0.35); }
+.dark .tab { background-color: rgba(154, 172, 224, 0.1); }
+.dark .tab:hover { background-color: rgba(154, 172, 224, 0.2); }
+.dark .tab.chosen { background-color: var(--pine); color: rgb(255, 255, 255); }
+.dark .page Slider:hover, .dark .page Toggle:hover { background-color: rgba(154, 172, 224, 0.1); }
+.dark .page .unity-base-slider__tracker { background-color: rgba(154, 172, 224, 0.28); }
+.dark .page .unity-base-slider__fill { background-color: rgb(78, 205, 190); }
+.dark .page .unity-base-slider__dragger { border-color: rgb(78, 205, 190); background-color: rgb(238, 232, 218); }
+.dark .page .unity-toggle__checkmark { border-color: rgba(154, 172, 224, 0.6); background-color: rgb(238, 232, 218); }
+.dark .upgrade { background-color: rgba(154, 172, 224, 0.07); border-color: rgba(154, 172, 224, 0.24); }
+.dark .upgrade:hover { background-color: rgba(154, 172, 224, 0.15); }
+.dark .upgrade.can { background-color: rgb(29, 52, 64); border-color: rgb(58, 160, 142); }
+.dark .upgrade.can:hover { background-color: rgb(35, 66, 76); }
+.dark #seeds { background-color: rgb(46, 40, 44); }
+.dark .upgrade.can .what, .dark .upgrade.can .level, .dark #seeds .small-print { color: rgb(196, 202, 218); }
+.dark .upgrade:focus, .dark .upgrade.can:focus { border-color: var(--amber); }
+.dark .upgrade.locked { background-color: rgba(0, 0, 0, 0); }
+.dark .upgrade.locked .icon { -unity-background-image-tint-color: rgba(154, 172, 224, 0.4); }
+.dark .wardrobe-row { border-bottom-color: rgba(154, 172, 224, 0.2); }
+.dark .award { border-left-color: rgba(154, 172, 224, 0.25); }
+.dark .award.got { border-left-color: var(--amber); }
+.dark .paper .award.got .state { color: rgb(112, 214, 184); }
+.dark .slot .open-slot { background-color: rgba(154, 172, 224, 0.08); border-color: rgba(154, 172, 224, 0.3); }
+.dark .slot .open-slot:hover { background-color: rgba(78, 205, 190, 0.18); }
+.dark .slot .open-slot:focus { border-color: var(--amber); }

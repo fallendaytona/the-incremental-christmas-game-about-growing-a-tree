@@ -444,7 +444,7 @@ namespace ChristmasTree
             letters.characterSize = 0.0155f;
             letters.anchor = TextAnchor.MiddleCenter;
             letters.alignment = TextAlignment.Center;
-            letters.text = text;
+            letters.text = Lang.T(text);
             Kit.Ink.mainTexture = Kit.Letters.material.mainTexture;
             letters.GetComponent<MeshRenderer>().sharedMaterial = Kit.Ink;
             f.Thing.gameObject.SetActive(false);
