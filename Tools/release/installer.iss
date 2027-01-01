@@ -16,17 +16,19 @@ OutputBaseFilename=ChristmasTree-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\ChristmasTree.exe
+SetupIconFile=logo.ico
+UninstallDisplayIcon={app}\logo.ico
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\The Incremental Christmas Game About Growing A Tree"; Filename: "{app}\ChristmasTree.exe"
-Name: "{autodesktop}\Christmas Tree"; Filename: "{app}\ChristmasTree.exe"; Tasks: desktopicon
+Name: "{autoprograms}\The Incremental Christmas Game About Growing A Tree"; Filename: "{app}\ChristmasTree.exe"; IconFilename: "{app}\logo.ico"
+Name: "{autodesktop}\Christmas Tree"; Filename: "{app}\ChristmasTree.exe"; IconFilename: "{app}\logo.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\ChristmasTree.exe"; Description: "Start the game"; Flags: nowait postinstall skipifsilent
