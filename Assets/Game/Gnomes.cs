@@ -1137,7 +1137,15 @@ namespace ChristmasTree
         void Staff()
         {
             int want = Wanted;
-            while (hired < want) { crew[hired].Hide(); owed[hired] = 0; coming.Enqueue(hired++); }
+            // Only the first hiring comes by crate; later hires are simply at work. The rehearsal warms the crate up.
+            bool byCrate = hired == 0 || rehearsing;
+            while (hired < want)
+            {
+                owed[hired] = 0;
+                if (byCrate) { crew[hired].Hide(); coming.Enqueue(hired); }
+                else crew[hired].StartWorking(Station(hired), Random.Range(0, 360));
+                hired++;
+            }
             if (hired > want)
             {
                 coming.Clear();
