@@ -607,7 +607,7 @@ Keep holding and press {forward} to push. {left} and {right} steer. It grows as 
 Snow melts, so sell it. Push the ball into the stone basin under the tree. => La neige fond, alors vendez-la. Poussez la boule dans le bassin de pierre sous le sapin.
 The tree grew, and you earned Jollars. Press {order} to order equipment. => Le sapin a poussé et vous avez gagné des jollars. Appuyez sur {order} pour commander du matériel.
 The sold ball is gone. Hold {grip} on any snow to roll the next one. {Kick} kicks. => La boule vendue a disparu. Maintenez {grip} sur n'importe quelle neige pour rouler la suivante. {Kick} donne un coup de pied.
-Too big for now. The tag shows the ball size you need. Hold {run} to charge: it takes slightly bigger things. => Trop grand pour l'instant. L'étiquette indique la taille de boule nécessaire. Maintenez {run} pour charger : cela prend des objets un peu plus gros.
+Too big for now. The tag shows the ball size you need. => Trop grand pour l'instant. L'étiquette indique la taille de boule nécessaire.
 You can replant now, on the order sheet ({order}). You lose this tree and get Seeds for it: each one makes every sale pay 25% more, for ever. => Vous pouvez replanter maintenant, sur la feuille de commande ({order}). Vous perdez ce sapin et recevez des graines : chacune fait rapporter 25 % de plus à chaque vente, pour toujours.
 Fire! It melts the ball fast. Rolling into it puts it out, but costs up to a third of your snow. => Feu ! Il fait fondre la boule vite. Rouler dedans l'éteint, mais coûte jusqu'au tiers de votre neige.
 star reached => étoile atteinte

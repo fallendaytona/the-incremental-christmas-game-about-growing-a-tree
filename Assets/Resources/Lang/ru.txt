@@ -607,7 +607,7 @@ Keep holding and press {forward} to push. {left} and {right} steer. It grows as 
 Snow melts, so sell it. Push the ball into the stone basin under the tree. => Снег тает, так что продавайте его. Закатите шар в каменную чашу под ёлкой.
 The tree grew, and you earned Jollars. Press {order} to order equipment. => Ёлка выросла, и вы заработали джолларов. Нажмите {order}, чтобы заказать снаряжение.
 The sold ball is gone. Hold {grip} on any snow to roll the next one. {Kick} kicks. => Проданный шар исчез. Удерживайте {grip} на любом снегу, чтобы катить следующий. {Kick} — пинок.
-Too big for now. The tag shows the ball size you need. Hold {run} to charge: it takes slightly bigger things. => Пока слишком велико. Бирка показывает нужный размер шара. Удерживайте {run}, чтобы зарядиться: так берутся немного более крупные вещи.
+Too big for now. The tag shows the ball size you need. => Пока слишком велико. Бирка показывает нужный размер шара.
 You can replant now, on the order sheet ({order}). You lose this tree and get Seeds for it: each one makes every sale pay 25% more, for ever. => Теперь можно пересадить ёлку, в листе заказа ({order}). Вы теряете эту ёлку и получаете за неё семена: каждое семя навсегда повышает доход от продаж на 25%.
 Fire! It melts the ball fast. Rolling into it puts it out, but costs up to a third of your snow. => Огонь! Он быстро топит шар. Если прокатиться через него, огонь погаснет, но это стоит до трети вашего снега.
 star reached => звезда достигнута
