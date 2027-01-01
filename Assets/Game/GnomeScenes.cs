@@ -243,7 +243,7 @@ namespace ChristmasTree
         /// <summary>Every scene by its number: the arrival, one for each new tier of the contract, the party.</summary>
         GnomeScene[] Scenes() { return new GnomeScene[] { new GnomeArrival(this), new TeamBuilding(this), new Promotion(this), new Strike(this), new StarTower(this), new GnomeFinale(this) }; }
 
-        public string NameOf(Gnome g) { return GnomeLines.Names[crew.IndexOf(g) % GnomeLines.Names.Length]; }
+        public string NameOf(Gnome g) { return Lang.T(GnomeLines.Names[crew.IndexOf(g) % GnomeLines.Names.Length]); }
 
         /// <summary>Says exactly this, whoever else is talking. In a close-up the bubble has to be told where it is in the picture.</summary>
         public void Line(Gnome who, string sound, string line, float loud = 0.55f, Vector3? beside = null)

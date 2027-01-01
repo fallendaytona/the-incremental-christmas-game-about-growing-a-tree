@@ -144,7 +144,7 @@ namespace ChristmasTree
             {
                 string line = Lang.T(english);
                 if (english == "{gnomes}")
-                    for (int i = 0; i < GnomeLines.Names.Length; i++) Add(roll, "cast", Lang.F("{0}: {1}", GnomeLines.Names[i], Lang.T(Words.GnomeCredits[i])));
+                    for (int i = 0; i < GnomeLines.Names.Length; i++) Add(roll, "cast", Lang.F("{0}: {1}", Lang.T(GnomeLines.Names[i]), Lang.T(Words.GnomeCredits[i])));
                 else if (line.StartsWith("## ")) Add(roll, "heading", line.Substring(3));
                 else if (line.StartsWith("# ")) Add(roll, "big", line.Substring(2));
                 else if (line.StartsWith("- ")) Add(roll, "small", line.Substring(2));
