@@ -508,8 +508,8 @@ namespace ChristmasTree
         void Buy(Upgrade u)
         {
             if (screen != Screen_.Sheet) return;
-            // Only the first purchase of each upgrade gets a small moment; repeats are silent.
-            bool first = Game.Level(u) == 0;
+            // Only the first purchase of each upgrade gets a small moment. Replanting clears the levels but not what has been shown.
+            bool first = Game.Level(u) == 0 && Game.S.TierSeen[(int)u] == 0 && !(u == Upgrade.Gnomes && Game.S.GnomesMet);
             if (!Game.Buy(u)) return;
             if (first) Hud.Bought(u);
             int tier = Game.Tier(u);

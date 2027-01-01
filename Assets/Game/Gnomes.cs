@@ -1137,8 +1137,8 @@ namespace ChristmasTree
         void Staff()
         {
             int want = Wanted;
-            // Only the first hiring comes by crate; later hires are simply at work. The rehearsal warms the crate up.
-            bool byCrate = hired == 0 || rehearsing;
+            // Crates are for the first hiring ever; later hires are simply at work. The rehearsal warms the crate up.
+            bool byCrate = rehearsing || (hired == 0 && !game.S.GnomesMet);
             while (hired < want)
             {
                 owed[hired] = 0;
