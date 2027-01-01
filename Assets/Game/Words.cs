@@ -40,6 +40,7 @@ namespace ChristmasTree
             { "Just-in-Time Objects", "Objects return 8% sooner" },
             { "Zoning Exemption", "+4% ball size limit" },
             { "Gnome Management", "+20% gnome income. Adds a clipboard." },
+            { "Growth Fertiliser", "The tree grows 10% faster" },
         };
 
         // Same order as the Look enum. As many names as there are heights in Wardrobe.Unlock.
@@ -66,6 +67,25 @@ namespace ChristmasTree
             { "Gingerbread Middle Manager", "+25% snow per object", "Holds everything together. Nobody knows how." },
             { "Paper Snowflake", "Doubles snow gained by rolling", "Each one is unique. Please use the template." },
             { "Candle Burnt at Both Ends", "Objects return 30% sooner", "Our employee of the month, eleven years running." },
+        };
+
+        // Same order as the Achievement enum: name, what earns it.
+        public static readonly string[,] Achievements =
+        {
+            { "First Invoice", "Sell a snowball." },
+            { "Ten Figures and Counting", "Earn a billion Jollars in one career." },
+            { "Clearing the Desk", "Absorb 100 things." },
+            { "Hostile Takeover", "Absorb 5,000 things." },
+            { "Upper Management", "Roll a snowball 10 m across." },
+            { "Too Big to Fail", "Roll a snowball 24 m across." },
+            { "Merger", "Roll one snowball over another." },
+            { "Diversified Portfolio", "Have five snowballs lying about at once." },
+            { "Fire Drill", "Put out a fire by rolling into it." },
+            { "Outsourcing", "Hire the gnomes." },
+            { "Fully Invested", "Buy every level of one piece of equipment." },
+            { "Restructuring", "Replant the tree." },
+            { "Serial Restructuring", "Replant the tree five times." },
+            { "Target Met", "Touch the North Star." },
         };
 
         // One per milestone.
@@ -330,7 +350,7 @@ namespace ChristmasTree
             double after = 1 + Tuning.SeedBonus * (g.S.Seeds + g.SeedsOnReplant);
             return Lang.T("We propose to fell a perfectly good tree in order to grow the same tree faster. The board is thrilled.") + "\n\n"
                 + Lang.T("You lose: tree height, Jollars, upgrades, ornaments and open areas.") + "\n"
-                + Lang.T("You keep: your Seeds, your clothes and your statistics.") + "\n"
+                + Lang.T("You keep: your Seeds, your clothes, your achievements and your statistics.") + "\n"
                 + Lang.F("You gain: {0}. From then on every sale pays {1} instead of {2}, in this tree and every later one.", Seeds(g.SeedsOnReplant), Multiplier(after), Multiplier(g.SeedMultiplier));
         }
 

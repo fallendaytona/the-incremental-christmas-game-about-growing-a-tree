@@ -137,6 +137,8 @@ public class PlayTests
         g.Parked += b => swapped = true;
         g.Taken += b => swapped = true;
         g.Absorbed += i => grown += Cube(g.Props[i].Size);
+        double merged = 0;
+        g.Merged += b => merged += Math.Max(0, Cube(b.Diameter) - Cube(g.StartDiameter));
         g.PropReturned += i => Assert.IsTrue(g.Props[i].X == g.Props[i].HomeX && g.Props[i].Z == g.Props[i].HomeZ, "came back somewhere else");
         var player = new Wanderer(g, seed);
         for (; step < 12000; step++)
@@ -145,7 +147,7 @@ public class PlayTests
             bool had = s.HasBall;
             float d = s.BallDiameter, x = s.BallX, z = s.BallZ;
             double water = s.Water;
-            grown = 0;
+            grown = merged = 0;
             swapped = false;
             player.Tick();
             string at = "step " + step + ": ";
@@ -156,8 +158,8 @@ public class PlayTests
             {
                 double cap = g.Cap;
                 Assert.LessOrEqual(s.BallDiameter, Math.Max(d, cap) + 1e-3, at + "grew past the cap");
-                // Snow comes from the ground that was covered and from props, never from nowhere.
-                double most = g.RollGain * s.BallDiameter * s.BallDiameter * FromTree(s.BallX - x, s.BallZ - z) + g.Density * grown;
+                // Snow comes from the ground that was covered, props and smaller balls, never from nowhere.
+                double most = g.RollGain * s.BallDiameter * s.BallDiameter * FromTree(s.BallX - x, s.BallZ - z) + g.Density * grown + merged;
                 Assert.LessOrEqual(Cube(s.BallDiameter) - Cube(d), most + 1e-5 * Math.Max(1, Cube(d)), at + "snow from nowhere");
             }
             Assert.IsNull(Wrong(g), at);

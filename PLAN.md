@@ -68,7 +68,7 @@ Pause menu, requisition sheet, ornament choice and confirmation dialogs pause ev
 - Development builds have a debug menu (F1: noclip, areas, money and so on). Using it switches saving off until the title screen.
 - Numbers are `double`, shown with suffixes.
 
-Non-goals: other platforms, controller support, localisation, multiplayer, cloud save, achievements.
+Non-goals: other platforms, controller support, localisation, multiplayer, cloud save.
 
 ## Milestones
 0. First third-person version: done, replaced by the milestones below.

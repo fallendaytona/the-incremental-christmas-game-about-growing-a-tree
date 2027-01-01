@@ -1314,7 +1314,7 @@ namespace ChristmasTree
             else if (s.FlatFor > 0)
             {
                 s.FlatFor -= dt;
-                if (s.FlatFor <= 0) Say("Spring", new Vector3(s.At.x, 0.4f, s.At.y), 0.16f, 0.9f, 20);
+                if (s.FlatFor <= 0) Say("Wood", new Vector3(s.At.x, 0.4f, s.At.y), 0.12f, 1.3f, 20);
             }
             bool flat = s.FlatFor > 0;
             float size = Mathf.Max(0, s.Size.To(s.Wanted() ? 1 : 0, 2.6f, 0.45f, dt)), h = Mathf.Max(0.04f, s.Height.To(flat ? 0.05f : 1, flat ? 9 : 2.6f, flat ? 1 : 0.24f, dt));

@@ -230,7 +230,7 @@ namespace ChristmasTree
             {
                 Brazier b = game.Braziers[i];
                 float r = b.Radius;
-                var h = new Heater { Cart = b.Swing > 0, Size = r * 0.55f, Seed = i * 3.1f, Coals = new Material(Kit.Surface), Wheels = new Transform[b.Swing > 0 ? 4 : 0] };
+                var h = new Heater { Cart = b.Swing > 0, Size = r * Tuning.FireSize, Seed = i * 3.1f, Coals = new Material(Kit.Surface), Wheels = new Transform[b.Swing > 0 ? 4 : 0] };
                 h.Root = Kit.Make("Heater", h.Cart ? cart : stand, transform);
                 h.Root.localScale = Vector3.one * h.Size;
                 for (int k = 0; k < h.Wheels.Length; k++) h.Wheels[k] = Kit.Make("Wheel", wheel, h.Root, new Vector3(k % 2 == 0 ? -0.33f : 0.33f, 0.16f, k < 2 ? -0.29f : 0.29f));

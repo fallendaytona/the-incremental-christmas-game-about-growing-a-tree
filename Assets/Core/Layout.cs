@@ -73,12 +73,84 @@ namespace ChristmasTree.Core
                     // Every second fire patrols, so no route is safe for ever.
                     float swing = n % 2 == 1 ? 0.55f : 0f;
                     var fire = new Brazier { Distance = r, Angle = (float)a, Radius = 2.5f + 2.5f * ring, Swing = swing, Pace = (1.1f + 0.9f * ring) / (0.55f * r) };
-                    fire.MoveTo(0);
                     fires.Add(fire);
                 }
             }
             props = list.ToArray();
             braziers = fires.ToArray();
+            // Only now, so that no draw of the props moves: every fire goes where nothing solid stands in its way.
+            for (int i = 0, ring = 0, left = BraziersPerRing[0]; i < braziers.Length; i++, left--)
+            {
+                if (left == 0) left = BraziersPerRing[++ring];
+                Settle(braziers, i, ring, props);
+                braziers[i].MoveTo(0);
+            }
+        }
+
+        /// <summary>How far along each avenue the lamps of a ring stand.</summary>
+        public static IEnumerable<float> LampRows(int ring)
+        {
+            float from = ring == 0 ? 9 : Tuning.RingOuter[ring - 1] + 5;
+            for (float r = from; r < Tuning.RingOuter[ring] - 3; r += 10 + ring * 7) yield return r;
+        }
+
+        /// <summary>How far beside the avenue's middle that lamp stands. Side counts the avenues in quarter turns.</summary>
+        public static float LampAcross(int ring, float r, int side)
+        {
+            float x = 2.4f + r * 0.03f;
+            return ((int)Math.Round(r / (10 + ring * 7)) + side) % 2 == 0 ? x : -x;
+        }
+
+        /// <summary>Whether something round touches a fire anywhere on its round.</summary>
+        public static bool InLane(Brazier f, float x, float z, float radius)
+        {
+            double turn = Math.IEEERemainder(Math.Atan2(z, x) - f.Angle, Math.PI * 2);
+            double a = f.Angle + Math.Max(-f.Swing, Math.Min(f.Swing, turn));
+            double dx = x - f.Distance * Math.Cos(a), dz = z - f.Distance * Math.Sin(a), clear = f.Radius * Tuning.FireSpace + radius;
+            return dx * dx + dz * dz < clear * clear;
+        }
+
+        /// <summary>Moves fire i from where it was drawn to the nearest try that is free. A patrol shortens its round if it must.</summary>
+        static void Settle(Brazier[] fires, int i, int ring, Prop[] props)
+        {
+            float inner = ring == 0 ? Tuning.RingInnerStart : Tuning.RingOuter[ring - 1], outer = Tuning.RingOuter[ring];
+            Brazier f = fires[i];
+            float drawn = f.Angle, share = ((f.Distance - inner) / (outer - inner) - 0.2f) / 0.6f, peak = f.Pace * f.Swing * f.Distance;
+            foreach (float swing in f.Swing > 0 ? new[] { 0.55f, 0.4f, 0.3f, 0.2f, 0.12f, 0.07f } : new[] { 0f })
+                for (int t = 0; t < 600; t++)
+                {
+                    double s = share + t * 0.618034;
+                    f.Distance = Lerp(inner, outer, 0.2f + 0.6f * (float)(s - Math.Floor(s)));
+                    f.Angle = drawn + t * 2.3999632f;
+                    f.Swing = swing;
+                    // A shorter round is driven as fast as a long one.
+                    if (swing > 0) f.Pace = peak / (swing * f.Distance);
+                    if (!IsClear(fires, i, f, props)) continue;
+                    fires[i] = f;
+                    return;
+                }
+            throw new InvalidOperationException("No room for fire " + i);
+        }
+
+        static bool IsClear(Brazier[] fires, int i, Brazier f, Prop[] props)
+        {
+            foreach (Prop p in props) if (p.Size > Tuning.ShoveMax && InLane(f, p.X, p.Z, p.Size * 0.5f)) return false;
+            for (int ring = 0; ring < Tuning.RingOuter.Length; ring++)
+                foreach (float r in LampRows(ring))
+                    for (int side = 0; side < 4; side++)
+                    {
+                        float across = LampAcross(ring, r, side), post = 0.3f * (1 + ring * 0.35f);
+                        double q = side * Math.PI / 2, x = across * Math.Cos(q) + r * Math.Sin(q), z = r * Math.Cos(q) - across * Math.Sin(q);
+                        if (InLane(f, (float)x, (float)z, post)) return false;
+                    }
+            int steps = 1 + (int)(2 * f.Swing * f.Distance / (f.Radius * Tuning.FireSpace));
+            for (int k = 0; k <= steps; k++)
+            {
+                double a = f.Angle - f.Swing + 2 * f.Swing * k / steps;
+                float x = f.Distance * (float)Math.Cos(a), z = f.Distance * (float)Math.Sin(a);
+                for (int other = 0; other < i; other++) if (InLane(fires[other], x, z, f.Radius * Tuning.FireSpace)) return false;
+            }
+            return true;
         }
 
         static Prop Place(Random random, List<Prop> placed, int tier, int ring, float inner, float outer)

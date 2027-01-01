@@ -23,6 +23,42 @@ public class RulesTests
         s.Milestones = Tuning.MilestoneHeights.Count(h => h <= height);
     }
 
+    [Test]
+    public void AchievementIsToldOnceAndSurvivesReplanting()
+    {
+        var g = NewGame(s => { AtHeight(s, Tuning.ReplantHeight + 1); s.PropsAbsorbed = 100; });
+        int told = 0;
+        g.Achieved += a => { if (a == Achievement.Replant) told++; };
+        Assert.IsTrue(g.Replant());
+        g.Step(Dt, 0, 0);
+        g.Step(Dt, 0, 0);
+        Assert.AreEqual(1, told);
+        Assert.IsTrue(g.S.Achievements[(int)Achievement.Absorb100], "kept through the replant");
+    }
+
+    [Test]
+    public void OldSaveIsGrantedWhatItEarnedAndShortListsKeepTheirs()
+    {
+        var s = new GameState { Won = true, Replants = 5, Achievements = new[] { false, true } };
+        Assert.IsTrue(s.Sanitise());
+        Assert.AreEqual(GameState.AchievementCount, s.Achievements.Length);
+        Assert.IsTrue(s.Achievements[1]);
+        new Game(s);
+        Assert.IsTrue(s.Achievements[(int)Achievement.Star]);
+        Assert.IsTrue(s.Achievements[(int)Achievement.Replant5]);
+        var back = JsonUtility.FromJson<GameState>(JsonUtility.ToJson(s));
+        CollectionAssert.AreEqual(s.Achievements, back.Achievements);
+    }
+
+    [Test]
+    public void MaxedBoughtJustBeforeReplantingStillCounts()
+    {
+        var g = NewGame(s => { AtHeight(s, Tuning.ReplantHeight + 1); s.Cheer = 1e12; s.Upgrades[(int)Upgrade.Steering] = Tuning.UpgradeMax[(int)Upgrade.Steering] - 1; });
+        Assert.IsTrue(g.Buy(Upgrade.Steering));
+        Assert.IsTrue(g.Replant());
+        Assert.IsTrue(g.S.Achievements[(int)Achievement.Maxed]);
+    }
+
     static void PutAtBasin(Game g) { g.S.BallX = 0; g.S.BallZ = -(Tuning.BasinRadius + g.S.BallDiameter * 0.5f - 0.1f); }
     static void PutAway(Game g) { g.S.BallX = 0; g.S.BallZ = -7f - g.S.BallDiameter; }
 
@@ -302,6 +338,58 @@ public class RulesTests
         water = after.S.Water;
         Assert.Greater(after.ApplyOffline(3600), 0);
         Assert.Greater(after.S.Water, water);
+    }
+
+    // ---- Snow and fire ----
+
+    [TestCase(0.5f, 0)]
+    [TestCase(0.9f, 1)]
+    public void OnlyAClearlySmallerRestingBallIsTakenUp(float share, int left)
+    {
+        var g = new Game(new GameState { HasBall = true, BallX = 0, BallZ = -6, BallDiameter = 1.6f });
+        g.S.Resting.Add(new SnowBall { X = 0, Z = -6.5f, Diameter = 1.6f * share });
+        g.NoMelt = true;
+        g.Step(0.001f, 0, 0);
+        Assert.AreEqual(left, g.S.Resting.Count);
+        Assert.AreEqual(left == 0, g.S.Achievements[(int)Achievement.Merge]);
+        if (left == 0) Assert.Greater(g.S.BallDiameter, 1.6f);
+    }
+
+    [TestCase(0.9f, false)]
+    [TestCase(1.2f, true)]
+    public void OnlyABallAsBigAsTheHeaterKnocksItOut(float share, bool doused)
+    {
+        var g = new Game(new GameState { HasBall = true, Milestones = 2 });
+        Brazier f = g.Braziers.First(b => b.Swing == 0);
+        g.S.BallDiameter = f.Radius * Tuning.FireSize * share;
+        g.S.BallX = f.X; g.S.BallZ = f.Z + 0.01f;
+        bool out_ = false;
+        g.Doused += _ => out_ = true;
+        g.Step(0.001f, 0, 0);
+        Assert.AreEqual(doused, out_);
+        Assert.AreEqual(doused, g.S.Achievements[(int)Achievement.Douse]);
+    }
+
+    [Test]
+    public void NoFireStandsOrDrivesInABigPropOrAnotherFire()
+    {
+        var g = new Game(new GameState());
+        for (int i = 0; i < g.Braziers.Length; i++)
+            foreach (Prop p in g.Props)
+                if (p.Size > Tuning.ShoveMax) Assert.IsFalse(Layout.InLane(g.Braziers[i], p.X, p.Z, p.Size * 0.5f), "fire " + i);
+        Assert.AreEqual(20, g.Braziers.Count(b => b.Swing > 0));
+    }
+
+    [Test]
+    public void FertiliserGrowsTheTreeFasterButPaysNoMore()
+    {
+        var g = new Game(new GameState { Cheer = 1e9, BestHeight = 1000 });
+        Assert.IsTrue(g.Buy(Upgrade.Fertiliser));
+        double cheer = g.S.Cheer, water = g.S.Water;
+        g.S.Upgrades[(int)Upgrade.Gnomes] = 1;
+        g.S.BestDeposit = 1000;
+        g.Step(1f, 0, 0);
+        Assert.AreEqual((g.S.Cheer - cheer) * 1.1, g.S.Water - water, 1e-6);
     }
 
     // ---- Layout ----
