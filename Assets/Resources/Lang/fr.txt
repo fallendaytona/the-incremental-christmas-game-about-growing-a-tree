@@ -929,3 +929,5 @@ You keep: your Seeds, your clothes, your achievements and your statistics. => Vo
 {0}: {1} => {0} : {1}
 Achievements => Succès
 Recognition, unpaid => Reconnaissance, non rémunérée
+Memo: a fresh start => Mémo : un nouveau départ
+The old tree has been let go. We thank it for its service and wish it well in the fireplace. => Le vieil arbre a été libéré. Nous le remercions pour ses services et lui souhaitons bonne chance dans la cheminée.

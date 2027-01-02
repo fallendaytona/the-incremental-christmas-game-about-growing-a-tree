@@ -929,3 +929,5 @@ You keep: your Seeds, your clothes, your achievements and your statistics. => Co
 {0}: {1} => {0}: {1}
 Achievements => Logros
 Recognition, unpaid => Reconocimiento, sin pagar
+Memo: a fresh start => Memorando: un nuevo comienzo
+The old tree has been let go. We thank it for its service and wish it well in the fireplace. => Se ha dejado ir al árbol viejo. Le agradecemos sus servicios y le deseamos lo mejor en la chimenea.

@@ -929,3 +929,5 @@ You keep: your Seeds, your clothes, your achievements and your statistics. => В
 {0}: {1} => {0}: {1}
 Achievements => Достижения
 Recognition, unpaid => Признание, безвозмездно
+Memo: a fresh start => Меморандум: новое начало
+The old tree has been let go. We thank it for its service and wish it well in the fireplace. => Старое дерево отпустили. Благодарим его за службу и желаем удачи в камине.
